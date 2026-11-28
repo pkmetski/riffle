@@ -47,27 +47,39 @@ class StorytellerSidecarFetcherTest {
         "Audio/track1.mp3" to ByteArray(1024),
     )
 
-    private fun fetcher(
-        bundleApi: StorytellerBundleApi,
-        fullBundleApi: StorytellerBundleApi = bundleApi,
-    ) = AndroidStorytellerSidecarFetcher(
+    private fun fetcher(bundleApi: StorytellerBundleApi) = AndroidStorytellerSidecarFetcher(
         bundleApi = bundleApi,
-        fullBundleApi = fullBundleApi,
         tempDir = { tmp.root },
         dispatchers = com.riffle.core.domain.DefaultDispatcherProvider,
     )
+
+    private fun bundleApi(
+        sidecar: () -> InputStream,
+        full: () -> InputStream = { throw AssertionError("full download should not be triggered") },
+    ) = object : StorytellerBundleApi {
+        override suspend fun <T> streamSidecar(
+            baseUrl: String,
+            bookId: String,
+            token: String,
+            insecureAllowed: Boolean,
+            block: suspend (StorytellerBundleStream) -> T,
+        ): NetworkResult<T> = NetworkResult.Success(block(StorytellerBundleStream(sidecar())))
+
+        override suspend fun <T> downloadBundle(
+            baseUrl: String,
+            bookId: String,
+            token: String,
+            insecureAllowed: Boolean,
+            block: suspend (StorytellerBundleStream) -> T,
+        ): NetworkResult<T> = NetworkResult.Success(block(StorytellerBundleStream(full())))
+    }
 
     @Test
     fun `standard ordering — keeps non-audio entries and stops before pulling the audio bytes`() = runTest {
         val counting = CountingInputStream(ByteArrayInputStream(standardBundle))
         val result = fetcher(
-            bundleApi = StorytellerBundleApi { _, _, _, _ ->
-                NetworkResult.Success(StorytellerBundleStream(counting))
-            },
             // Full download must NOT be called — standard ordering should succeed on the fast path.
-            fullBundleApi = StorytellerBundleApi { _, _, _, _ ->
-                throw AssertionError("full download should not be triggered for standard-ordering bundle")
-            },
+            bundleApi(sidecar = { counting }),
         ).fetch("http://st", "42", "tok", false)
 
         assertTrue(result is StorytellerSidecarFetcher.FetchResult.Success)
@@ -83,20 +95,10 @@ class StorytellerSidecarFetcherTest {
     @Test
     fun `non-standard ordering — SMIL after audio is captured via full-download fallback`() = runTest {
         val result = fetcher(
-            bundleApi = StorytellerBundleApi { _, _, _, _ ->
-                NetworkResult.Success(
-                    StorytellerBundleStream(
-                        ByteArrayInputStream(nonStandardBundle),
-                    )
-                )
-            },
-            fullBundleApi = StorytellerBundleApi { _, _, _, _ ->
-                NetworkResult.Success(
-                    StorytellerBundleStream(
-                        ByteArrayInputStream(nonStandardBundle),
-                    )
-                )
-            },
+            bundleApi(
+                sidecar = { ByteArrayInputStream(nonStandardBundle) },
+                full = { ByteArrayInputStream(nonStandardBundle) },
+            ),
         ).fetch("http://st", "42", "tok", false)
 
         assertTrue(result is StorytellerSidecarFetcher.FetchResult.Success)
@@ -112,20 +114,10 @@ class StorytellerSidecarFetcherTest {
         // Both the fast streaming attempt and the full-download fallback return the SMIL-less bundle.
         // ZipFile confirms no SMIL exists anywhere → definitively unaligned.
         val result = fetcher(
-            bundleApi = StorytellerBundleApi { _, _, _, _ ->
-                NetworkResult.Success(
-                    StorytellerBundleStream(
-                        ByteArrayInputStream(smilLessBundle),
-                    )
-                )
-            },
-            fullBundleApi = StorytellerBundleApi { _, _, _, _ ->
-                NetworkResult.Success(
-                    StorytellerBundleStream(
-                        ByteArrayInputStream(smilLessBundle),
-                    )
-                )
-            },
+            bundleApi(
+                sidecar = { ByteArrayInputStream(smilLessBundle) },
+                full = { ByteArrayInputStream(smilLessBundle) },
+            ),
         ).fetch("http://st", "42", "tok", false)
 
         assertTrue(result is StorytellerSidecarFetcher.FetchResult.NotAligned)
@@ -133,11 +125,24 @@ class StorytellerSidecarFetcherTest {
 
     @Test
     fun `returns NetworkError when the bundle transport fails`() = runTest {
-        val result = fetcher(
-            bundleApi = StorytellerBundleApi { _, _, _, _ ->
-                NetworkResult.Offline(RuntimeException("offline"))
-            },
-        ).fetch("http://st", "42", "tok", false)
+        val offlineApi = object : StorytellerBundleApi {
+            override suspend fun <T> streamSidecar(
+                baseUrl: String,
+                bookId: String,
+                token: String,
+                insecureAllowed: Boolean,
+                block: suspend (StorytellerBundleStream) -> T,
+            ): NetworkResult<T> = NetworkResult.Offline(RuntimeException("offline"))
+
+            override suspend fun <T> downloadBundle(
+                baseUrl: String,
+                bookId: String,
+                token: String,
+                insecureAllowed: Boolean,
+                block: suspend (StorytellerBundleStream) -> T,
+            ): NetworkResult<T> = NetworkResult.Offline(RuntimeException("offline"))
+        }
+        val result = fetcher(offlineApi).fetch("http://st", "42", "tok", false)
 
         assertTrue(result is StorytellerSidecarFetcher.FetchResult.NetworkError)
     }
