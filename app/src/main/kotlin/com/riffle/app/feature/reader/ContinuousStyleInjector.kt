@@ -174,18 +174,18 @@ internal object ContinuousStyleInjector {
     }
 
     /**
-     * A `<style>` block that hides every top-level `<body>` child outside the 0-based inclusive
-     * range [[firstChildIndex], [lastChildIndex]], so a sliced chapter's sub-WebView lays out only
-     * its own blocks (≤ the GPU raster limit) at internal-scroll 0. `display:none` removes the
-     * hidden blocks' height, so the slice's blocks sit at the top of the body. The trailing hide is
-     * a harmless no-op for the final slice (those children don't exist).
+     * JS (an IIFE) that hides every sliceable block outside the 0-based inclusive range
+     * [[firstChildIndex], [lastChildIndex]] so a sliced chapter's sub-WebView lays out only its own
+     * blocks (≤ the GPU raster limit) at internal-scroll 0. It first descends through single-child
+     * wrappers (`<body><div>…`) to the real block level — the SAME descent the offset measurement
+     * uses, so indices agree — then `display:none`-s the out-of-range children, collapsing their
+     * height so the slice's blocks sit at the top.
      */
-    fun sliceHideCss(firstChildIndex: Int, lastChildIndex: Int): String = buildString {
-        append("<style>")
-        if (firstChildIndex > 0) append("body > :nth-child(-n+$firstChildIndex){display:none !important}")
-        append("body > :nth-child(n+${lastChildIndex + 2}){display:none !important}")
-        append("</style>")
-    }
+    fun sliceHideJs(firstChildIndex: Int, lastChildIndex: Int): String =
+        "(function(){var n=document.body;if(!n)return;" +
+            "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+            "var c=n.children;for(var i=0;i<c.length;i++){" +
+            "c[i].style.display=(i<$firstChildIndex||i>$lastChildIndex)?'none':'';}})()"
 
     /**
      * Injects ReadiumCSS + the user-settings `style` attribute into a raw EPUB chapter [html],

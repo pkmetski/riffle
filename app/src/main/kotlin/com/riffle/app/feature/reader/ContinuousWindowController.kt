@@ -596,132 +596,134 @@ internal class ContinuousWindowController(
             addView(wv, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, placeholder))
         }
 
+    /** Primary chapter WebView → its sibling slice WebViews (empty when the chapter fits one slice). */
+    private val sliceSiblings = mutableMapOf<ChapterWebView, MutableList<ChapterWebView>>()
+
+    /** Content height a chapter's slices were last built for, to avoid rebuilding on every re-measure. */
+    private val slicedAtHeight = mutableMapOf<ChapterWebView, Int>()
+
     /**
-     * Apply a measured chapter height: the slot grows to the full [contentPx] so the outer scroll
-     * geometry ([buildWindow], [ContinuousPositionTracker]) sees the whole chapter, while the
-     * WebView itself is capped to a renderable window ([ContinuousPositionTracker.chapterWebViewHeight]).
+     * Apply a measured chapter height. The slot grows to the full [contentPx] so the outer scroll
+     * geometry ([buildWindow], [ContinuousPositionTracker]) sees the whole chapter. A chapter that
+     * fits the GPU raster limit renders in the single [wv] at full height (no internal scroll). A
+     * taller chapter is split into stacked sub-WebViews — [wv] becomes slice 0, siblings render the
+     * rest — each at internal-scroll 0, so Chromium has no window scroll to drift.
      */
     private fun applyChapterHeight(wv: ChapterWebView, contentPx: Int) {
+        android.util.Log.d("DEBUG-SLICE", "applyHeight ch=${wv.chapterHref} content=$contentPx max=$maxRenderableHeightPx n=${webViews.size} containerH=${container.height}")
         if (slotOf(wv).layoutParams.height != contentPx) {
             wv.contentHeightChangedAtMs = android.os.SystemClock.uptimeMillis()
         }
         slotOf(wv).layoutParams = slotOf(wv).layoutParams.also { it.height = contentPx }
-        val vh = port.viewportHeightPx.takeIf { it > 0 } ?: placeholderHeight
-        val wvHeight = ContinuousPositionTracker.chapterWebViewHeight(
-            contentHeightPx = contentPx,
-            viewportHeightPx = vh,
-            maxRenderableHeightPx = maxRenderableHeightPx,
-        )
-        wv.layoutParams = wv.layoutParams.also { it.height = wvHeight }
-        syncChapterWindows()
-        // The layout pass triggered by the height change above updates wv.height asynchronously.
-        // Until the layout runs, syncChapterWindows above reads wv.height as either the initial
-        // placeholder or the previous cap — both may produce a maxOffset that Chromium then clamps
-        // once the view is re-measured. A second sync after the layout corrects the translationY/
-        // scrollY pair so the end of long chapters is never permanently cut off.
-        //
-        // postAfterLayout (= doOnNextLayout on ContinuousReaderView) is required here, NOT a bare
-        // port.post. port.post queues on the Handler and runs BEFORE the Choreographer-driven
-        // layout traversal, so wv.height would still be the old placeholder when it fires.
-        // doOnNextLayout fires once the outer view's onLayout returns — by that point the full
-        // descendant tree (including wv) has been measured and laid out, so wv.height == wvHeight.
-        port.postAfterLayout {
-            syncChapterWindows()
+        if (contentPx <= maxRenderableHeightPx) {
+            // Fits the GPU limit: render the whole chapter at full height, no slicing, no window.
+            clearSlices(wv)
+            wv.layoutParams = wv.layoutParams.also { it.height = contentPx }
+            wv.translationY = 0f
+        } else {
+            // Too tall for one WebView: keep it ≤ limit until the async slice build lands.
+            wv.layoutParams = wv.layoutParams.also { it.height = contentPx.coerceAtMost(maxRenderableHeightPx) }
+            if (slicedAtHeight[wv] != contentPx) rebuildSlices(wv, contentPx)
+        }
+    }
+
+    /** Remove and recycle any sibling slice WebViews of [primary]. */
+    private fun clearSlices(primary: ChapterWebView) {
+        slicedAtHeight.remove(primary)
+        val siblings = sliceSiblings.remove(primary) ?: return
+        val slot = primary.parent as? android.view.ViewGroup
+        for (sib in siblings) {
+            slot?.removeView(sib)
+            recycle(sib)
         }
     }
 
     /**
-     * Slide every chapter WebView's rendering window to the band of its slot that is under (or
-     * nearest to) the viewport. The WebView is translated down by the offset inside its slot and
-     * scrolled internally by the same amount, so content stays put on screen while the rows
-     * Chromium actually rasterises follow the reader. Pure arithmetic plus a translation and a
-     * WebView scroll (no layout), so it runs on every outer scroll change and height change.
+     * Split [primary]'s chapter (full height [contentPx]) into GPU-fit slices: [primary] keeps slice
+     * 0 (its other blocks hidden), one sibling WebView per further slice, each stacked below at its
+     * slice height and each at internal-scroll 0. Measures block offsets first (async).
      */
-    private fun syncChapterWindows() {
-        if (syncingWindows) return
-        syncingWindows = true
-        try {
-            val scrollY = port.currentScrollY
-            val vh = port.viewportHeightPx
-            var top = 0
-            for (i in webViews.indices) {
-                val wv = webViews[i]
-                val contentH = measuredHeights.getOrElse(i) { 0 }
-                // Use the WebView's actual measured height, not its layoutParams.height.
-                // applyChapterHeight may have just updated layoutParams before the layout pass
-                // runs (e.g. when the GPU max is learned on first hardware draw and the cap
-                // widens from 4096 to 8400 px). Using layoutParams.height here would translate
-                // the WebView assuming the larger height, but the view still renders at the old
-                // smaller height — shifting the window up and leaving a blank gap at the chapter's
-                // bottom until the next layout + scroll update.
-                val wvH = wv.height.takeIf { it > 0 } ?: (wv.layoutParams?.height?.takeIf { it > 0 } ?: contentH)
-                val offset = ContinuousPositionTracker.chapterWebViewWindowOffset(
-                    slotTop = top,
-                    contentHeightPx = contentH,
-                    webViewHeightPx = wvH,
-                    currentOffsetPx = wv.windowOffsetPx,
-                    scrollY = scrollY,
-                    viewportHeightPx = vh,
-                )
-                if (offset != null) {
-                    wv.windowOffsetPx = offset
-                    wv.translationY = offset.toFloat()
-                    wv.scrollTo(0, offset)
-                }
-                top += contentH
+    private fun rebuildSlices(primary: ChapterWebView, contentPx: Int) {
+        slicedAtHeight[primary] = contentPx
+        primary.measureBlockOffsets { offsets ->
+            if (webViews.indexOf(primary) < 0 || slicedAtHeight[primary] != contentPx) return@measureBlockOffsets
+            val slices = ContinuousPositionTracker.computeChapterSlices(offsets, contentPx, maxRenderableHeightPx)
+            android.util.Log.d("DEBUG-SLICE", "chapter=${primary.chapterHref} content=$contentPx max=$maxRenderableHeightPx slices=${slices.size} ${slices.joinToString { "[${it.firstChildIndex}-${it.lastChildIndex}:${it.heightPx}]" }}")
+            clearSlices(primary)
+            slicedAtHeight[primary] = contentPx
+            if (slices.size <= 1) {
+                primary.layoutParams = primary.layoutParams.also { it.height = contentPx.coerceAtMost(maxRenderableHeightPx) }
+                return@measureBlockOffsets
             }
-        } finally {
-            syncingWindows = false
+            val slot = primary.parent as? android.view.ViewGroup ?: return@measureBlockOffsets
+            // Slice 0 → the primary. Stop it reporting height (it now measures only its slice, but
+            // the slot/geometry must stay at the full chapter height).
+            primary.onHeightMeasured = null
+            injectSliceCss(primary, slices[0])
+            primary.translationY = 0f
+            primary.layoutParams = primary.layoutParams.also { it.height = slices[0].heightPx }
+            var top = slices[0].heightPx
+            val siblings = mutableListOf<ChapterWebView>()
+            for (k in 1 until slices.size) {
+                val slice = slices[k]
+                val sib = makeSliceSibling(primary, slot, top, slice)
+                siblings.add(sib)
+                top += slice.heightPx
+            }
+            sliceSiblings[primary] = siblings
         }
     }
+
+    /** Create, bind, position and load a sibling slice WebView for [primary]'s chapter. */
+    private fun makeSliceSibling(
+        primary: ChapterWebView,
+        slot: android.view.ViewGroup,
+        topPx: Int,
+        slice: ContinuousPositionTracker.ChapterSlice,
+    ): ChapterWebView {
+        val sib = obtainWebView()
+        publication?.let { sib.setPublication(it) }
+        binder.bind(sib, annotationsAvailable = annotationsAvailable, readaloudAvailable = readaloudAvailable)
+        sib.onPlayFromHere = { text, evalJs -> onPlayFromHereSelection?.invoke(sib.chapterHref, text, evalJs) }
+        sib.onPageFinished = {
+            injectSliceCss(sib, slice)
+            sib.evaluateJavascript(SELECTION_SPAN_TRACKER_JS, null as ((String?) -> Unit)?)
+            decorations.onChapterLoaded(sib, onAnnotationsApplied = { onAnnotationHighlightsApplied(sib) })
+        }
+        slot.addView(sib, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, slice.heightPx))
+        sib.translationY = topPx.toFloat()
+        sib.loadChapter(primary.chapterHref, primary.chapterUrl ?: return sib, formattingPrefs)
+        return sib
+    }
+
+    /** Hide the blocks outside [slice]'s range in an already-loaded slice WebView. */
+    private fun injectSliceCss(wv: ChapterWebView, slice: ContinuousPositionTracker.ChapterSlice) {
+        wv.evaluateJavascript(
+            ContinuousStyleInjector.sliceHideJs(slice.firstChildIndex, slice.lastChildIndex),
+            null as ((String?) -> Unit)?,
+        )
+    }
+
+    /**
+     * No-op since chapter slicing replaced internal-scroll windowing (the Chromium-drift source).
+     * Every chapter now renders at full height — one WebView if it fits the GPU limit, else stacked
+     * slice sub-WebViews positioned once in [rebuildSlices] — all at internal-scroll 0, so there is
+     * no render window to slide. Kept as a named seam because the scroll/measure paths still call it.
+     */
+    private fun syncChapterWindows() = Unit
 
     /**
      * Chromium moved a chapter WebView's own scroll offset. Applies
      * [ContinuousPositionTracker.internalScrollCorrection]: adopt sub-CSS-px rounding, fold an
      * unmanaged scroll into the outer scroll, or leave a mid-reflow clamp alone.
      */
-    private fun onWebViewInternalScroll(wv: ChapterWebView, scrollY: Int) {
-        if (syncingWindows || foldingInternalScroll) return
-        val wanted = wv.windowOffsetPx
-        val maxSc = wv.internalMaxScrollY()
-        val msSettle = android.os.SystemClock.uptimeMillis() - wv.contentHeightChangedAtMs
-        val decision = ContinuousPositionTracker.internalScrollCorrection(
-            reportedPx = scrollY,
-            wantedPx = wanted,
-            density = wv.resources.displayMetrics.density,
-            maxScrollPx = maxSc,
-            msSinceContentHeightChange = msSettle,
-        )
-        when (decision) {
-            ContinuousPositionTracker.InternalScrollCorrection.NONE -> Unit
-            ContinuousPositionTracker.InternalScrollCorrection.CLAMP_TO_MAX -> {
-                // JS Math.ceil vs Chromium floor: wantedPx is 1 device px above maxSc, and
-                // Chromium has drifted significantly below maxSc. Push it back to maxSc WITHOUT
-                // updating windowOffsetPx or translationY — moving translationY here would shift
-                // the WebView so it no longer covers the chapter end (blank page bug). The
-                // subsequent onScrollChanged(maxSc) hits the normal sub-px ADOPT path.
-                wv.scrollTo(0, maxSc)
-            }
-            ContinuousPositionTracker.InternalScrollCorrection.ADOPT -> {
-                wv.windowOffsetPx = scrollY
-                wv.translationY = scrollY.toFloat()
-            }
-            ContinuousPositionTracker.InternalScrollCorrection.FOLD_INTO_OUTER_SCROLL -> {
-                // Adopt the new offset (translation follows, so the content stays where Chromium
-                // put it) and move the outer scroll by the same amount: the user sees the page
-                // scroll, exactly as if the gesture had been the reader's own. The scroll
-                // listener then re-slides every window for the new position.
-                foldingInternalScroll = true
-                try {
-                    wv.windowOffsetPx = scrollY
-                    wv.translationY = scrollY.toFloat()
-                    port.scrollBy(scrollY - wanted)
-                } finally {
-                    foldingInternalScroll = false
-                }
-            }
-        }
-    }
+    /**
+     * No-op since slicing replaced internal-scroll windowing. Slice WebViews render their content at
+     * full height (internal-scroll 0), so Chromium never moves their scroll — there is nothing to
+     * fold or clamp, and the drift this used to fight cannot occur.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun onWebViewInternalScroll(wv: ChapterWebView, scrollY: Int) = Unit
 
     private fun clearLandingHold() {
         landingHoldTargetY = -1
@@ -752,6 +754,9 @@ internal class ContinuousWindowController(
      * Detach [wv] from active use and pool it for reuse (or destroy it if the pool is full).
      */
     private fun recycle(wv: ChapterWebView) {
+        // A recycled primary takes its sibling slice WebViews with it (no-op for a sibling, which
+        // has none of its own).
+        clearSlices(wv)
         wv.onHeightMeasured = null
         wv.onPageFinished = null
         wv.onDomReady = null
@@ -2032,6 +2037,7 @@ internal class ContinuousWindowController(
      * re-entrantly inside [android.widget.OverScroller]'s computeScroll.
      */
     fun handleScrollChange(scrollY: Int) {
+        android.util.Log.d("DEBUG-SLICE", "scroll y=$scrollY max=${port.maxScrollY} containerH=${container.height} n=${webViews.size} heights=${measuredHeights.joinToString()}")
         syncChapterWindows()
         if (shiftInProgress) return
         val window = buildWindow()
