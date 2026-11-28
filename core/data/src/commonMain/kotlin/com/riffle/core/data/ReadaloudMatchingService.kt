@@ -92,12 +92,23 @@ open class ReadaloudMatchingService(
 
             for ((absSourceId, serverCandidates) in candidatesByAbsServer) {
                 if (absSourceId in userConfirmedAbsServers) continue
-                // Re-match every pass. An earlier short-circuit that skipped matching whenever any
-                // auto-link already existed kept only the first slot fresh, so the sweep deleted a
-                // book's other slots (ebook + audiobook) and a full match silently decayed to
-                // "partially matched" — and never recovered, because the skip also prevented the
-                // missing slot from being re-discovered. Redundant DB writes are still avoided by
-                // the per-link upsert guard below, so re-matching costs CPU, not write amplification.
+                // If confirmed auto-links for this (book, server) pair already exist, skip the
+                // O(candidates) match computation entirely — the heap pressure from
+                // normaliseTokens/joinToString on large libraries OOMs when the reader has WebViews
+                // loaded. Keep EVERY existing slot fresh, not just the first: a book legitimately
+                // links to several ABS items (ebook + audiobook), and marking only one fresh let the
+                // sweep delete the rest, decaying a full match to "partially matched" each pass.
+                val existingAutoLinks = existingLinks.filter {
+                    !it.userConfirmed &&
+                        it.absSourceId == absSourceId &&
+                        it.storytellerSourceId == book.sourceId &&
+                        it.storytellerBookId == book.itemId &&
+                        it.state == ReadaloudLinkEntity.STATE_CONFIRMED
+                }
+                if (existingAutoLinks.isNotEmpty()) {
+                    existingAutoLinks.forEach { freshAutoSlots += it.absSourceId to it.absLibraryItemId }
+                    continue
+                }
                 when (val outcome = ReadaloudMatcher.match(book.toStorytellerBook(), serverCandidates)) {
                     is MatchOutcome.Confirmed -> outcome.links.forEach { match ->
                         val slot = match.absServerUuid to match.absLibraryItemId

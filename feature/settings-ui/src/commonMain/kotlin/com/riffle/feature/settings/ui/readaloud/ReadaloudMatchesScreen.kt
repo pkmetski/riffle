@@ -69,14 +69,13 @@ import com.riffle.feature.designsystem.generated.resources.ui_readaloud_matches
 import com.riffle.feature.settings.ui.generated.resources.*
 import com.riffle.feature.settings.ui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.viewmodel.koinViewModel
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadaloudMatchesScreen(
     onNavigateBack: () -> Unit,
-    viewModel: ReadaloudMatchesViewModel = koinViewModel(),
+    viewModel: ReadaloudMatchesViewModel,
 ) {
     val review by viewModel.review.collectAsState()
     val tokens by viewModel.tokensByServer.collectAsState()
