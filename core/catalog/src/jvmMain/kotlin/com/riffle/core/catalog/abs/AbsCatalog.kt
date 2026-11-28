@@ -512,7 +512,7 @@ class AbsCatalog(
                     block(
                         object : CatalogFileStream {
                             override val contentLength: Long = body.contentLength
-                            override val channel: ByteReadChannel = ByteReadChannel(body.inputStream.readBytes())
+                            override val channel: ByteReadChannel = body.inputStream.toByteReadChannel()
                         },
                     )
                 }

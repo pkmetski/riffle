@@ -31,6 +31,8 @@ import com.riffle.core.models.SourceType
 import com.riffle.core.network.AbsBookmarkApi
 import com.riffle.core.network.AbsLibraryApi
 import com.riffle.core.network.AbsFileDownloadApi
+import com.riffle.core.network.AbsFileStream
+import com.riffle.core.network.HttpByteStream
 import com.riffle.core.network.AbsPlaybackApi
 import com.riffle.core.network.AbsServerInfoApi
 import com.riffle.core.network.AbsSessionApi
@@ -62,6 +64,8 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.utils.io.readRemaining
 import io.ktor.utils.io.core.readBytes
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.http.Headers
+import java.io.InputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -136,6 +140,45 @@ class AbsCatalogTest {
     }
 
     // endregion
+
+    // Regression: readBytes() eagerly buffered the whole ebook into one ByteArray → 300 MB OOM on large files.
+    @Test fun `withFileStream streams lazily and does not buffer the whole file`() = runTest {
+        val declaredLength = 64L * 1024 * 1024
+        val source = CountingInputStream(declaredLength)
+        val streamingApi = object : AbsFileDownloadApi {
+            override suspend fun <T> streamFile(
+                baseUrl: String,
+                itemId: String,
+                fileIno: String,
+                token: String,
+                insecureAllowed: Boolean,
+                block: suspend (AbsFileStream) -> T,
+            ): NetworkResult<T> =
+                NetworkResult.Success(block(HttpByteStream(source, declaredLength, 200, Headers.Empty)))
+        }
+        val streamingCatalog = AbsCatalog(
+            config = config,
+            libraryApi = libraryApi,
+            fileDownloadApi = streamingApi,
+            playbackApi = playbackApi,
+            sessionApi = sessionApi,
+            bookmarkApi = bookmarkApi,
+            serverInfoApi = serverInfoApi,
+            clock = clock,
+            httpClient = HttpClient(MockEngine { respond("") }),
+        )
+
+        var readWhenStreamHandedOver = -1L
+        streamingCatalog.withFileStream("item-1", BookFormat.Epub, handleHint = "ino-1") {
+            readWhenStreamHandedOver = source.bytesRead
+        }
+
+        assertTrue(
+            "withFileStream must stream, not buffer the whole file: $readWhenStreamHandedOver of " +
+                "$declaredLength bytes were already read before the caller touched the channel",
+            readWhenStreamHandedOver in 0 until (1L * 1024 * 1024),
+        )
+    }
 
     @Test fun `importBook forwards metadata and ordered source files`() = runTest {
         val sourceBytes = "epub".encodeToByteArray()
@@ -1282,6 +1325,27 @@ class AbsCatalogTest {
 }
 
 // region fakes
+
+private class CountingInputStream(private val sizeBytes: Long) : InputStream() {
+    var bytesRead: Long = 0L
+        private set
+    private var pos = 0L
+
+    override fun read(): Int {
+        if (pos >= sizeBytes) return -1
+        pos++
+        bytesRead++
+        return 0
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (pos >= sizeBytes) return -1
+        val n = minOf(len.toLong(), sizeBytes - pos).toInt()
+        pos += n
+        bytesRead += n
+        return n
+    }
+}
 
 private class FakeAbsLibraryApi : AbsLibraryApi {
     var libraries: List<NetworkLibrary> = emptyList()
