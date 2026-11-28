@@ -394,7 +394,13 @@ object ContinuousPositionTracker {
      * px (bottom of the last child minus the slice's top, with the final slice extending to the
      * chapter's full content height so trailing padding is covered).
      */
-    data class ChapterSlice(val firstChildIndex: Int, val lastChildIndex: Int, val heightPx: Int)
+    data class ChapterSlice(
+        val firstChildIndex: Int,
+        val lastChildIndex: Int,
+        val heightPx: Int,
+        val pixelTopPx: Int = 0,
+        val banded: Boolean = false,
+    )
 
     /**
      * Split a chapter into render slices each no taller than [maxRenderableHeightPx] (the GPU raster
@@ -413,7 +419,7 @@ object ContinuousPositionTracker {
             return listOf(ChapterSlice(0, 0, contentHeightPx.coerceAtLeast(0)))
         }
         val cap = maxRenderableHeightPx.coerceAtLeast(1)
-        val slices = mutableListOf<ChapterSlice>()
+        val blockSlices = mutableListOf<ChapterSlice>()
         var origin = 0
         var sliceStart = 0
         for (i in blockBottomOffsetsPx.indices) {
@@ -421,13 +427,31 @@ object ContinuousPositionTracker {
             if (i == sliceStart) continue
             if (blockBottomOffsetsPx[i] - origin > cap) {
                 val prevBottom = blockBottomOffsetsPx[i - 1]
-                slices.add(ChapterSlice(sliceStart, i - 1, prevBottom - origin))
+                blockSlices.add(ChapterSlice(sliceStart, i - 1, prevBottom - origin))
                 origin = prevBottom
                 sliceStart = i
             }
         }
-        slices.add(ChapterSlice(sliceStart, blockBottomOffsetsPx.lastIndex, contentHeightPx - origin))
-        return slices
+        blockSlices.add(ChapterSlice(sliceStart, blockBottomOffsetsPx.lastIndex, contentHeightPx - origin))
+        return blockSlices.flatMap { slice -> bandIfOverCap(slice, cap) }
+    }
+
+    /**
+     * A block slice taller than [cap] (a single block that cannot be split at a block boundary) is
+     * divided into stacked pixel bands, each ≤ [cap] px. Each band renders the same block range with
+     * its container clipped to the band height and the content shifted up by [ChapterSlice.pixelTopPx]
+     * — so no band WebView lays out past the GPU raster limit and none is internally scrolled.
+     */
+    private fun bandIfOverCap(slice: ChapterSlice, cap: Int): List<ChapterSlice> {
+        if (slice.heightPx <= cap) return listOf(slice)
+        val bands = mutableListOf<ChapterSlice>()
+        var top = 0
+        while (top < slice.heightPx) {
+            val h = minOf(cap, slice.heightPx - top)
+            bands.add(ChapterSlice(slice.firstChildIndex, slice.lastChildIndex, h, pixelTopPx = top, banded = true))
+            top += h
+        }
+        return bands
     }
 
     /**

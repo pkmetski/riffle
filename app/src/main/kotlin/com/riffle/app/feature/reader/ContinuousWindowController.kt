@@ -259,7 +259,7 @@ internal class ContinuousWindowController(
     /** Owns annotation + search decoration state and the apply-to-window loops. */
     private val decorations = ContinuousDecorationController(
         port = object : ContinuousDecorationController.Port {
-            override fun forEachLoadedWebView(block: (ChapterWebViewLike) -> Unit) = webViews.forEach(block)
+            override fun forEachLoadedWebView(block: (ChapterWebViewLike) -> Unit) = allLoadedWebViews().forEach(block)
             override fun findLoadedWebView(href: String): ChapterWebViewLike? =
                 webViews.firstOrNull { it.chapterHref == href }
             override fun scrollTo(y: Int) = port.scrollTo(y)
@@ -289,7 +289,7 @@ internal class ContinuousWindowController(
      */
     override fun applyHighlightDomPatch(patch: com.riffle.feature.reader.highlights.HighlightsDomPatch) {
         val js = patch.applyJs()
-        for (wv in webViews) {
+        for (wv in allLoadedWebViews()) {
             wv.evaluateJavascript(js, null as ((String?) -> Unit)?)
         }
     }
@@ -370,6 +370,7 @@ internal class ContinuousWindowController(
         firstRevealGatedOnPaint = false
         // Mirror the cross-window navigateTo teardown so stale WebViews from the initial open do
         // not pollute webViewIndexFor lookups in the next window's postLandAt closure.
+        destroyAllSliceSiblings()
         webViews.forEach { it.destroy() }
         webViews.clear()
         measuredHeights.clear()
@@ -602,6 +603,23 @@ internal class ContinuousWindowController(
     /** Content height a chapter's slices were last built for, to avoid rebuilding on every re-measure. */
     private val slicedAtHeight = mutableMapOf<ChapterWebView, Int>()
 
+    /** A sliced primary's original height-measured handler, restored when the chapter is un-sliced. */
+    private val savedHeightHandlers = mutableMapOf<ChapterWebView, (Int) -> Unit>()
+
+    /** Every live chapter WebView, primaries and their sibling slices, for broadcast loops. */
+    private fun allLoadedWebViews(): List<ChapterWebView> = webViews + sliceSiblings.values.flatten()
+
+    /** Destroy and forget every sibling slice WebView across all chapters (teardown paths only). */
+    private fun destroyAllSliceSiblings() {
+        sliceSiblings.values.flatten().forEach { sib ->
+            (sib.parent as? android.view.ViewGroup)?.removeView(sib)
+            sib.destroy()
+        }
+        sliceSiblings.clear()
+        slicedAtHeight.clear()
+        savedHeightHandlers.clear()
+    }
+
     /**
      * Apply a measured chapter height. The slot grows to the full [contentPx] so the outer scroll
      * geometry ([buildWindow], [ContinuousPositionTracker]) sees the whole chapter. A chapter that
@@ -619,16 +637,20 @@ internal class ContinuousWindowController(
             clearSlices(wv)
             wv.layoutParams = wv.layoutParams.also { it.height = contentPx }
             wv.translationY = 0f
-        } else {
-            // Too tall for one WebView: keep it ≤ limit until the async slice build lands.
+        } else if (slicedAtHeight[wv] != contentPx) {
+            // Too tall for one WebView and not yet sliced at this height: keep it ≤ limit until the
+            // async slice build lands, then rebuild. Already-sliced-at-this-height re-applies (e.g.
+            // the maxRenderableHeightPx setter re-running every chapter) must NOT reset the primary
+            // back to the cap — that would strand its blank tail over sibling slice 1.
             wv.layoutParams = wv.layoutParams.also { it.height = contentPx.coerceAtMost(maxRenderableHeightPx) }
-            if (slicedAtHeight[wv] != contentPx) rebuildSlices(wv, contentPx)
+            rebuildSlices(wv, contentPx)
         }
     }
 
     /** Remove and recycle any sibling slice WebViews of [primary]. */
     private fun clearSlices(primary: ChapterWebView) {
         slicedAtHeight.remove(primary)
+        savedHeightHandlers.remove(primary)?.let { primary.onHeightMeasured = it }
         val siblings = sliceSiblings.remove(primary) ?: return
         for (sib in siblings) {
             // Detach via the sibling's OWN parent, not primary.parent — removeTop() may already have
@@ -656,7 +678,11 @@ internal class ContinuousWindowController(
             }
             val slot = primary.parent as? android.view.ViewGroup ?: return@measureBlockOffsets
             // Slice 0 → the primary. Stop it reporting height (it now measures only its slice, but
-            // the slot/geometry must stay at the full chapter height).
+            // the slot/geometry must stay at the full chapter height). Save the handler so un-slicing
+            // (e.g. on a font change) can restore full-height measurement and re-slice from scratch.
+            if (!savedHeightHandlers.containsKey(primary)) {
+                primary.onHeightMeasured?.let { savedHeightHandlers[primary] = it }
+            }
             primary.onHeightMeasured = null
             injectSliceCss(primary, slices[0])
             primary.translationY = 0f
@@ -708,10 +734,15 @@ internal class ContinuousWindowController(
         return sib
     }
 
-    /** Hide the blocks outside [slice]'s range in an already-loaded slice WebView. */
+    /** Hide the blocks outside [slice]'s range (and, for a banded slice, clip + shift to its band). */
     private fun injectSliceCss(wv: ChapterWebView, slice: ContinuousPositionTracker.ChapterSlice) {
         wv.evaluateJavascript(
-            ContinuousStyleInjector.sliceHideJs(slice.firstChildIndex, slice.lastChildIndex),
+            ContinuousStyleInjector.sliceHideJs(
+                slice.firstChildIndex,
+                slice.lastChildIndex,
+                pixelTopPx = slice.pixelTopPx,
+                bandHeightPx = if (slice.banded) slice.heightPx else 0,
+            ),
             null as ((String?) -> Unit)?,
         )
     }
@@ -1110,6 +1141,7 @@ internal class ContinuousWindowController(
         } else {
             (allChapters.getOrNull(topIndex)?.link?.href?.toString() ?: "") to 0f
         }
+        destroyAllSliceSiblings()
         webViews.forEach { it.destroy() }
         webViews.clear()
         measuredHeights.clear()
@@ -1132,6 +1164,17 @@ internal class ContinuousWindowController(
         if (prefs == formattingPrefs) return
         val styleJs = ContinuousStyleInjector.buildLiveUpdateJs(formattingPrefs, prefs)
         formattingPrefs = prefs
+        // Collapse any sliced (tall) chapter back to a single full-height WebView first: clearSlices
+        // removes the siblings and restores the primary's height-measured handler, and showing all
+        // blocks undoes the slice CSS. The remeasure below then sees the new full-height layout and
+        // re-slices from scratch at the new font size.
+        webViews.toList().forEach { primary ->
+            if (slicedAtHeight.containsKey(primary)) {
+                clearSlices(primary)
+                primary.evaluateJavascript(ContinuousStyleInjector.sliceShowAllJs(), null as ((String?) -> Unit)?)
+                primary.layoutParams = primary.layoutParams.also { it.height = maxRenderableHeightPx }
+            }
+        }
         webViews.forEach { wv -> wv.reinjectAndRemeasure(styleJs) }
     }
 
@@ -1226,6 +1269,7 @@ internal class ContinuousWindowController(
                 port.post { land() }
             }
         } else {
+            destroyAllSliceSiblings()
             webViews.forEach { it.destroy() }
             webViews.clear()
             measuredHeights.clear()
@@ -2282,6 +2326,7 @@ internal class ContinuousWindowController(
             val href = wv.chapterHref.substringBefore('#')
             if (href.isNotEmpty()) savedChapterHtmlBytes[href] = bytes
         }
+        destroyAllSliceSiblings()
         webViews.forEach { it.destroy() }
         webViews.clear()
         recycledViews.forEach { it.destroy() }

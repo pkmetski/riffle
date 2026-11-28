@@ -42,17 +42,24 @@ class ChapterSlicingTest {
     }
 
     @Test
-    fun `single block taller than cap is its own slice`() {
+    fun `single block taller than cap is split into pixel bands`() {
         val slices = ContinuousPositionTracker.computeChapterSlices(
             blockBottomOffsetsPx = listOf(20000),
             contentHeightPx = 20000,
             maxRenderableHeightPx = 8192,
         )
-        assertEquals(listOf(ContinuousPositionTracker.ChapterSlice(0, 0, 20000)), slices)
+        assertEquals(
+            listOf(
+                ContinuousPositionTracker.ChapterSlice(0, 0, 8192, pixelTopPx = 0, banded = true),
+                ContinuousPositionTracker.ChapterSlice(0, 0, 8192, pixelTopPx = 8192, banded = true),
+                ContinuousPositionTracker.ChapterSlice(0, 0, 3616, pixelTopPx = 16384, banded = true),
+            ),
+            slices,
+        )
     }
 
     @Test
-    fun `giant block mid-chapter flushes then stands alone`() {
+    fun `giant block mid-chapter flushes then bands`() {
         val slices = ContinuousPositionTracker.computeChapterSlices(
             blockBottomOffsetsPx = listOf(4000, 24000, 28000),
             contentHeightPx = 28000,
@@ -61,8 +68,26 @@ class ChapterSlicingTest {
         assertEquals(
             listOf(
                 ContinuousPositionTracker.ChapterSlice(0, 0, 4000),
-                ContinuousPositionTracker.ChapterSlice(1, 1, 20000),
+                ContinuousPositionTracker.ChapterSlice(1, 1, 8192, pixelTopPx = 0, banded = true),
+                ContinuousPositionTracker.ChapterSlice(1, 1, 8192, pixelTopPx = 8192, banded = true),
+                ContinuousPositionTracker.ChapterSlice(1, 1, 3616, pixelTopPx = 16384, banded = true),
                 ContinuousPositionTracker.ChapterSlice(2, 2, 4000),
+            ),
+            slices,
+        )
+    }
+
+    @Test
+    fun `over-cap final slice from trailing padding is banded`() {
+        val slices = ContinuousPositionTracker.computeChapterSlices(
+            blockBottomOffsetsPx = listOf(9000),
+            contentHeightPx = 9000,
+            maxRenderableHeightPx = 8192,
+        )
+        assertEquals(
+            listOf(
+                ContinuousPositionTracker.ChapterSlice(0, 0, 8192, pixelTopPx = 0, banded = true),
+                ContinuousPositionTracker.ChapterSlice(0, 0, 808, pixelTopPx = 8192, banded = true),
             ),
             slices,
         )

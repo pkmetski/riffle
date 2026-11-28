@@ -1113,4 +1113,33 @@ class ContinuousStyleInjectorTest {
         val js = ContinuousStyleInjector.sliceHideJs(firstChildIndex = 0, lastChildIndex = 1)
         assertTrue("keeps 0..1", js.contains("(i<0||i>1)"))
     }
+
+    @Test
+    fun `sliceHideJs without band params emits no clip or shift`() {
+        val js = ContinuousStyleInjector.sliceHideJs(firstChildIndex = 0, lastChildIndex = 2)
+        assertTrue("no container clip", !js.contains("overflow"))
+        assertTrue("no content shift", !js.contains("marginTop"))
+    }
+
+    @Test
+    fun `sliceHideJs banded clips the container to the band height and shifts the block up`() {
+        val js = ContinuousStyleInjector.sliceHideJs(
+            firstChildIndex = 1,
+            lastChildIndex = 1,
+            pixelTopPx = 8192,
+            bandHeightPx = 8192,
+        )
+        assertTrue("clips container to band height", js.contains("n.style.height='8192px'"))
+        assertTrue("hides overflow", js.contains("n.style.overflow='hidden'"))
+        assertTrue("shifts the sliced block up by the band top", js.contains("c[1].style.marginTop='-8192px'"))
+    }
+
+    @Test
+    fun `sliceShowAllJs clears the clip, shift and display on every block`() {
+        val js = ContinuousStyleInjector.sliceShowAllJs()
+        assertTrue("clears container height", js.contains("n.style.height=''"))
+        assertTrue("clears overflow", js.contains("n.style.overflow=''"))
+        assertTrue("restores display", js.contains("style.display=''"))
+        assertTrue("clears the band shift", js.contains("style.marginTop=''"))
+    }
 }
