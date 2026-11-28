@@ -35,6 +35,7 @@ import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 import com.riffle.feature.designsystem.generated.resources.ui_retry
 import com.riffle.feature.shellui.UpdateState
 import com.riffle.feature.shellui.updateDrawerRowContainerColor
+import com.riffle.feature.shellui.updateDrawerRowContentColor
 import org.jetbrains.compose.resources.stringResource as composeStringResource
 
 @Composable
@@ -50,6 +51,8 @@ internal fun UpdateDrawerRow(
         shape = RectangleShape,
         colors = NavigationDrawerItemDefaults.colors(
             unselectedContainerColor = updateDrawerRowContainerColor(MaterialTheme.colorScheme),
+            unselectedTextColor = updateDrawerRowContentColor(MaterialTheme.colorScheme),
+            unselectedIconColor = updateDrawerRowContentColor(MaterialTheme.colorScheme),
         ),
         modifier = Modifier.testTag(TestTags.NAV_DRAWER_UPDATE),
     )

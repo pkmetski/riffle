@@ -27,6 +27,7 @@ import com.riffle.feature.shellui.AppShell
 import com.riffle.feature.shellui.AppShellSlots
 import com.riffle.feature.shellui.StartupUpdateViewModel
 import com.riffle.feature.shellui.updateDrawerRowContainerColor
+import com.riffle.feature.shellui.updateDrawerRowContentColor
 import com.riffle.feature.source.ui.localfiles.AddLocalFilesCommonViewModel
 import com.riffle.feature.source.ui.localfiles.AddLocalFilesScreen
 import com.riffle.shared.generated.resources.Res
@@ -123,6 +124,8 @@ fun HomeScreen() {
                         shape = RectangleShape,
                         colors = NavigationDrawerItemDefaults.colors(
                             unselectedContainerColor = updateDrawerRowContainerColor(MaterialTheme.colorScheme),
+                            unselectedTextColor = updateDrawerRowContentColor(MaterialTheme.colorScheme),
+                            unselectedIconColor = updateDrawerRowContentColor(MaterialTheme.colorScheme),
                         ),
                         modifier = Modifier.testTag(TestTags.NAV_DRAWER_UPDATE),
                     )

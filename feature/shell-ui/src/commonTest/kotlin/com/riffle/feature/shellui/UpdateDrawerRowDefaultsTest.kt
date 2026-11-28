@@ -21,4 +21,11 @@ class UpdateDrawerRowDefaultsTest {
         val scheme = lightColorScheme(tertiaryContainer = Color(0xFF112233))
         assertNotEquals(legacyYellow, updateDrawerRowContainerColor(scheme))
     }
+
+    @Test
+    fun contentColorPairsWithTertiaryContainer() {
+        val onTertiary = Color(0xFFEEDDCC)
+        val scheme = lightColorScheme(onTertiaryContainer = onTertiary)
+        assertEquals(onTertiary, updateDrawerRowContentColor(scheme))
+    }
 }
