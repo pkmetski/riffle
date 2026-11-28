@@ -18,12 +18,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,6 +34,7 @@ import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 import com.riffle.feature.designsystem.generated.resources.ui_retry
 import com.riffle.feature.shellui.UpdateState
+import com.riffle.feature.shellui.updateDrawerRowContainerColor
 import org.jetbrains.compose.resources.stringResource as composeStringResource
 
 @Composable
@@ -48,7 +48,9 @@ internal fun UpdateDrawerRow(
         selected = false,
         onClick = onClick,
         shape = RectangleShape,
-        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color(0xFFFFF9C4)),
+        colors = NavigationDrawerItemDefaults.colors(
+            unselectedContainerColor = updateDrawerRowContainerColor(MaterialTheme.colorScheme),
+        ),
         modifier = Modifier.testTag(TestTags.NAV_DRAWER_UPDATE),
     )
 }
