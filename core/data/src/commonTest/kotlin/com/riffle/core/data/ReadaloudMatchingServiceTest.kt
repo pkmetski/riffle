@@ -406,11 +406,10 @@ class ReadaloudMatchingServiceTest {
 
     @Test
     fun `confirmed auto-link already exists — skips match computation and no upsert is attempted`() = runTest {
-        // Regression: on every library refresh reconcileLinks ran the O(candidates) match loop even
-        // when every link was already correct. With the reader open and 3 WebViews filling ~500MB
-        // heap, the normaliseTokens/joinToString calls OOM'd. The fix short-circuits the inner loop
-        // when findByStorytellerBook already returns a confirmed auto-link for the (book, server)
-        // pair — no match call, no upsert, existing row kept fresh.
+        // A book whose single auto-link is already correct must not be rewritten: re-matching may run,
+        // but the per-link upsert guard skips the redundant DB write (which would otherwise cascade
+        // through the observeAll Flow on every refresh) and the existing row is kept fresh for the
+        // sweep. Redundant writes stay suppressed even though the inner match loop is no longer skipped.
         val items = StubLibraryItemDao(
             storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
             abs = listOf(row("abs-1", "ebook", isbn = "9780261103573")),
@@ -433,6 +432,82 @@ class ReadaloudMatchingServiceTest {
 
         assertTrue(links.upserts.isEmpty(), "no upsert when confirmed auto-link already exists")
         assertTrue(links.deletions.isEmpty(), "existing confirmed auto-link must survive the sweep")
+    }
+
+    @Test
+    fun `both ebook and audiobook auto-links for one book survive the next reconcile`() = runTest {
+        // Regression: a full match (ebook item + audiobook item on the same ABS source) was
+        // downgraded to "partially matched" on the next reconcile. The skip-optimization used
+        // find{} (first existing link only), kept just that one slot fresh, and the sweep deleted
+        // the other — so one of the two slots vanished every pass. Both must survive.
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(
+                row("abs-1", "ebook", isbn = "9780261103573"),
+                row("abs-1", "audio", isbn = "9780261103573"),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1",
+                    absLibraryItemId = "ebook",
+                    storytellerSourceId = "st-1",
+                    storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED,
+                    userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1",
+                    absLibraryItemId = "audio",
+                    storytellerSourceId = "st-1",
+                    storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED,
+                    userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links).reconcileLinks()
+
+        assertTrue(links.deletions.isEmpty(), "neither the ebook nor the audiobook slot may be swept")
+        assertTrue(links.upserts.isEmpty(), "both slots already exist — nothing to rewrite")
+    }
+
+    @Test
+    fun `a partially-matched book re-acquires its missing slot on the next reconcile`() = runTest {
+        // Recovery: a book left with only one of its two ABS slots (because an earlier bug swept the
+        // other) must be restored to a full match. Re-matching discovers the missing ebook item and
+        // re-links it rather than leaving the book stuck "partially matched" forever.
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(
+                row("abs-1", "ebook", isbn = "9780261103573"),
+                row("abs-1", "audio", isbn = "9780261103573"),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1",
+                    absLibraryItemId = "audio",
+                    storytellerSourceId = "st-1",
+                    storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED,
+                    userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links).reconcileLinks()
+
+        assertEquals(listOf("abs-1" to "ebook"), links.upserts.map { it.absSourceId to it.absLibraryItemId })
+        assertTrue(links.deletions.isEmpty(), "the surviving audio slot must not be swept")
     }
 
     @Test

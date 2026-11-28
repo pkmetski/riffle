@@ -92,21 +92,12 @@ open class ReadaloudMatchingService(
 
             for ((absSourceId, serverCandidates) in candidatesByAbsServer) {
                 if (absSourceId in userConfirmedAbsServers) continue
-                // If a confirmed auto-link for this (book, server) pair already exists, skip the
-                // O(candidates) match computation entirely — there's nothing to update and the
-                // heap pressure from normaliseTokens/joinToString on large libraries causes OOM
-                // when the reader has WebViews loaded.
-                val existingAutoLink = existingLinks.find {
-                    !it.userConfirmed &&
-                        it.absSourceId == absSourceId &&
-                        it.storytellerSourceId == book.sourceId &&
-                        it.storytellerBookId == book.itemId &&
-                        it.state == ReadaloudLinkEntity.STATE_CONFIRMED
-                }
-                if (existingAutoLink != null) {
-                    freshAutoSlots += existingAutoLink.absSourceId to existingAutoLink.absLibraryItemId
-                    continue
-                }
+                // Re-match every pass. An earlier short-circuit that skipped matching whenever any
+                // auto-link already existed kept only the first slot fresh, so the sweep deleted a
+                // book's other slots (ebook + audiobook) and a full match silently decayed to
+                // "partially matched" — and never recovered, because the skip also prevented the
+                // missing slot from being re-discovered. Redundant DB writes are still avoided by
+                // the per-link upsert guard below, so re-matching costs CPU, not write amplification.
                 when (val outcome = ReadaloudMatcher.match(book.toStorytellerBook(), serverCandidates)) {
                     is MatchOutcome.Confirmed -> outcome.links.forEach { match ->
                         val slot = match.absServerUuid to match.absLibraryItemId
