@@ -630,9 +630,10 @@ internal class ContinuousWindowController(
     private fun clearSlices(primary: ChapterWebView) {
         slicedAtHeight.remove(primary)
         val siblings = sliceSiblings.remove(primary) ?: return
-        val slot = primary.parent as? android.view.ViewGroup
         for (sib in siblings) {
-            slot?.removeView(sib)
+            // Detach via the sibling's OWN parent, not primary.parent — removeTop() may already have
+            // detached the primary from the slot, which would otherwise strand the siblings attached.
+            (sib.parent as? android.view.ViewGroup)?.removeView(sib)
             recycle(sib)
         }
     }
@@ -739,6 +740,9 @@ internal class ContinuousWindowController(
 
     private fun obtainWebView(): ChapterWebView {
         val recycled = recycledViews.removeFirstOrNull()
+        // Defensive: a pooled view must never still be attached, or addView() throws
+        // "already has a parent". Guards against any detach the recycle path missed.
+        (recycled?.parent as? android.view.ViewGroup)?.removeView(recycled)
         return (recycled ?: ChapterWebView(context)).also { wv ->
             // Route JS console errors/warnings to the ReaderDecoration log channel so the in-app
             // debug screen surfaces DOM-side throws (e.g. #428's createTreeWalker-on-null-body)
