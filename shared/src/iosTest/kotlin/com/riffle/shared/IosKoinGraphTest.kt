@@ -55,6 +55,7 @@ import com.riffle.feature.library.PlaylistDetailViewModel
 import com.riffle.feature.library.ReadaloudOfflineDownloader
 import com.riffle.feature.player.ReadaloudHandoff
 import com.riffle.feature.reader.PdfReaderViewModel
+import com.riffle.feature.settings.ui.readaloud.ReadaloudMatchesViewModel
 import com.riffle.feature.reader.ReaderSyncFactoryInterface
 import com.riffle.feature.reader.SharedPdfRepository
 import com.riffle.feature.source.ui.ProgressSyncTrigger
@@ -302,6 +303,10 @@ class IosKoinGraphTest {
 
         val search = koin.get<AnnotationSearchViewModel> { parametersOf("lib-7", "C++ & 50%") }
         assertEquals("C++ & 50%", search.query)
+
+        // Mirrors AppShell's manual-host resolution; the sourceId arrives as a Koin parameter, not a
+        // graph-bound SavedStateHandle, so this crashes if the factory stops building the handle itself.
+        assertNotNull(koin.get<ReadaloudMatchesViewModel> { parametersOf("source-7") })
     }
 
     /**
