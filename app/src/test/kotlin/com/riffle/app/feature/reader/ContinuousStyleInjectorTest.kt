@@ -1097,4 +1097,20 @@ class ContinuousStyleInjectorTest {
             js.contains("if (!document.body) return { fullText: '', nodes: [] };"),
         )
     }
+
+    @Test
+    fun `sliceHideCss hides body children outside the slice range`() {
+        // Slice renders 0-based children [2, 4] (1-based 3..5). Hide the first 2 and everything
+        // from the 6th on, so only the slice's blocks lay out — at internal-scroll 0.
+        val css = ContinuousStyleInjector.sliceHideCss(firstChildIndex = 2, lastChildIndex = 4)
+        assertTrue("hides leading blocks", css.contains(":nth-child(-n+2){display:none"))
+        assertTrue("hides trailing blocks", css.contains(":nth-child(n+6){display:none"))
+    }
+
+    @Test
+    fun `sliceHideCss for the first slice hides only trailing blocks`() {
+        val css = ContinuousStyleInjector.sliceHideCss(firstChildIndex = 0, lastChildIndex = 1)
+        assertFalse("no leading hide when slice starts at 0", css.contains(":nth-child(-n+0)"))
+        assertTrue("hides from 3rd on", css.contains(":nth-child(n+3){display:none"))
+    }
 }
