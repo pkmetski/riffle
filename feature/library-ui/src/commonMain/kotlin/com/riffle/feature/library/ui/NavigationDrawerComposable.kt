@@ -178,7 +178,6 @@ private fun DrawerSheetContent(
             }
         }
         if (updateRow != null) {
-            HorizontalDivider()
             updateRow()
         }
         HorizontalDivider()
