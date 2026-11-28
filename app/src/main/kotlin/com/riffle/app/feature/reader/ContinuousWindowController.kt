@@ -610,7 +610,6 @@ internal class ContinuousWindowController(
      * rest — each at internal-scroll 0, so Chromium has no window scroll to drift.
      */
     private fun applyChapterHeight(wv: ChapterWebView, contentPx: Int) {
-        android.util.Log.d("DEBUG-SLICE", "applyHeight ch=${wv.chapterHref} content=$contentPx max=$maxRenderableHeightPx n=${webViews.size} containerH=${container.height}")
         if (slotOf(wv).layoutParams.height != contentPx) {
             wv.contentHeightChangedAtMs = android.os.SystemClock.uptimeMillis()
         }
@@ -648,7 +647,6 @@ internal class ContinuousWindowController(
         primary.measureBlockOffsets { offsets ->
             if (webViews.indexOf(primary) < 0 || slicedAtHeight[primary] != contentPx) return@measureBlockOffsets
             val slices = ContinuousPositionTracker.computeChapterSlices(offsets, contentPx, maxRenderableHeightPx)
-            android.util.Log.d("DEBUG-SLICE", "chapter=${primary.chapterHref} content=$contentPx max=$maxRenderableHeightPx slices=${slices.size} ${slices.joinToString { "[${it.firstChildIndex}-${it.lastChildIndex}:${it.heightPx}]" }}")
             clearSlices(primary)
             slicedAtHeight[primary] = contentPx
             if (slices.size <= 1) {
@@ -2037,7 +2035,6 @@ internal class ContinuousWindowController(
      * re-entrantly inside [android.widget.OverScroller]'s computeScroll.
      */
     fun handleScrollChange(scrollY: Int) {
-        android.util.Log.d("DEBUG-SLICE", "scroll y=$scrollY max=${port.maxScrollY} containerH=${container.height} n=${webViews.size} heights=${measuredHeights.joinToString()}")
         syncChapterWindows()
         if (shiftInProgress) return
         val window = buildWindow()
