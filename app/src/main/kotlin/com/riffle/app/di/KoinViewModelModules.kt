@@ -386,9 +386,9 @@ private val settingsViewModelModule = module {
             statusStore = get(),
         )
     }
-    viewModel {
+    viewModel { params ->
         ReadaloudMatchesViewModel(
-            savedStateHandle = get(),
+            savedStateHandle = SavedStateHandle(mapOf("sourceId" to params.get<String>())),
             reviewRepository = get(),
             reviewActions = get(),
             sourceRepository = get(),

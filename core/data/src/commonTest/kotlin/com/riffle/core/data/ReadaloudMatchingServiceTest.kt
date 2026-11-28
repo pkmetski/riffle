@@ -436,6 +436,50 @@ class ReadaloudMatchingServiceTest {
     }
 
     @Test
+    fun `both ebook and audiobook auto-links for one book survive the next reconcile`() = runTest {
+        // Regression: a full match (ebook item + audiobook item on the same ABS source) was
+        // downgraded to "partially matched" on the next reconcile. The skip-optimization used
+        // find{} (first existing link only), kept just that one slot fresh, and the sweep deleted
+        // the other — so one of the two slots vanished every pass. Both must survive.
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(
+                row("abs-1", "ebook", isbn = "9780261103573"),
+                row("abs-1", "audio", isbn = "9780261103573"),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1",
+                    absLibraryItemId = "ebook",
+                    storytellerSourceId = "st-1",
+                    storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED,
+                    userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1",
+                    absLibraryItemId = "audio",
+                    storytellerSourceId = "st-1",
+                    storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED,
+                    userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links).reconcileLinks()
+
+        assertTrue(links.deletions.isEmpty(), "neither the ebook nor the audiobook slot may be swept")
+        assertTrue(links.upserts.isEmpty(), "both slots already exist — nothing to rewrite")
+    }
+
+    @Test
     fun `stale candidates are cleared every pass`() = runTest {
         val items = StubLibraryItemDao(
             storyteller = listOf(row("st-1", "42", title = "Dune", author = "Frank Herbert")),

@@ -915,12 +915,7 @@ private val coreDataStreamingAudioModule = module {
 
     single<StorytellerSidecarFetcher> {
         AndroidStorytellerSidecarFetcher(
-            bundleApi = { url, bookId, token, insecure ->
-                get<StorytellerBundleApiImpl>().streamSidecar(url, bookId, token, insecure)
-            },
-            fullBundleApi = { url, bookId, token, insecure ->
-                get<StorytellerBundleApiImpl>().downloadBundle(url, bookId, token, insecure)
-            },
+            bundleApi = get<StorytellerBundleApiImpl>(),
             tempDir = { androidContext().cacheDir },
             dispatchers = get(),
         )

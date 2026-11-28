@@ -47,8 +47,14 @@ import com.riffle.core.network.NetworkUserMediaProgress
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -260,6 +266,40 @@ class AbsCommonCatalogTest {
         clock = FixedClock(5_000L),
         httpClient = HttpClient(MockEngine { respond("") }),
     )
+
+    // iOS counterpart to AbsCatalogTest's streaming regression: the shared withFileStream path hands
+    // the live response channel straight through, so a large ebook is never buffered whole.
+    @Test
+    fun withFileStreamDeliversBodyThroughStreamingChannel() = runTest {
+        val payload = ByteArray(4096) { (it % 251).toByte() }
+        val streamingCatalog = AbsCommonCatalog(
+            config = config,
+            libraryApi = FakeLibraryApi(),
+            sessionApi = RecordingSessionApi(),
+            serverInfoApi = FakeServerInfoApi("2.17.0"),
+            playbackApi = RecordingPlaybackApi(),
+            bookmarkApi = RecordingBookmarkApi(),
+            clock = FixedClock(5_000L),
+            httpClient = HttpClient(
+                MockEngine {
+                    respond(
+                        content = payload,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                },
+            ),
+        )
+
+        var observedLength = -1L
+        val received = streamingCatalog.withFileStream("item-1", BookFormat.Epub, handleHint = "ino-1") { stream ->
+            observedLength = stream.contentLength
+            stream.channel.readRemaining().readByteArray()
+        }
+
+        assertEquals(payload.size.toLong(), observedLength)
+        assertContentEquals(payload, received)
+    }
 
     @Test
     fun isAnAudiobookProgressPeerSoTheRegistryRoutesBothMediaToIt() {

@@ -1,31 +1,44 @@
 package com.riffle.core.network
 
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.header
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.io.InputStream
 
-/** A streaming Storyteller bundle response — caller must close [body]. */
+/** A live, streaming Storyteller bundle body — valid only for the duration of the stream block. */
 data class StorytellerBundleStream(val body: InputStream)
 
-fun interface StorytellerBundleApi {
-    suspend fun downloadBundle(
+/**
+ * Streaming access to the Storyteller `/synced` bundle (ADR 0027/0040). [block] runs while the
+ * response is open and bytes arrive on demand, so the hundreds-of-MB readaloud bundle is never
+ * buffered into memory — the earlier `client.get()` form forced Ktor to save the whole body first,
+ * which OOM'd the 512 MB heap on large books.
+ */
+interface StorytellerBundleApi {
+    /** Bounded-timeout stream for sidecar extraction so a wedged generation fails instead of hanging. */
+    suspend fun <T> streamSidecar(
         baseUrl: String,
         bookId: String,
         token: String,
         insecureAllowed: Boolean,
-    ): NetworkResult<StorytellerBundleStream>
+        block: suspend (StorytellerBundleStream) -> T,
+    ): NetworkResult<T>
+
+    /** Unbounded stream for the full offline bundle download. */
+    suspend fun <T> downloadBundle(
+        baseUrl: String,
+        bookId: String,
+        token: String,
+        insecureAllowed: Boolean,
+        block: suspend (StorytellerBundleStream) -> T,
+    ): NetworkResult<T>
 }
 
 fun interface StorytellerBundleProbeApi {
@@ -39,63 +52,52 @@ fun interface StorytellerBundleProbeApi {
 
 class StorytellerBundleApiImpl(
     private val client: HttpClient,
-    // Overridable so tests can assert the bounded-timeout fallback without waiting the full window.
     private val sidecarCallTimeoutSeconds: Long = SIDECAR_CALL_TIMEOUT_SECONDS,
     private val sidecarStreamTimeoutSeconds: Long = SIDECAR_STREAM_TIMEOUT_SECONDS,
 ) : StorytellerBundleApi, StorytellerBundleProbeApi {
 
-    /**
-     * Streaming GET of `/synced` for sidecar extraction (ADR 0040) — same as [downloadBundle] but on a
-     * BOUNDED timeout so a wedged generation fails instead of hanging the background prepare forever.
-     */
-    suspend fun streamSidecar(
+    override suspend fun <T> streamSidecar(
         baseUrl: String,
         bookId: String,
         token: String,
         insecureAllowed: Boolean,
-    ): NetworkResult<StorytellerBundleStream> =
-        openStream(sidecarStreamTimeoutSeconds * 1_000L, baseUrl, bookId, token, insecureAllowed)
+        block: suspend (StorytellerBundleStream) -> T,
+    ): NetworkResult<T> =
+        withBundleStream(sidecarStreamTimeoutSeconds * 1_000L, baseUrl, bookId, token, insecureAllowed, block)
 
-    override suspend fun downloadBundle(
+    override suspend fun <T> downloadBundle(
         baseUrl: String,
         bookId: String,
         token: String,
         insecureAllowed: Boolean,
-    ): NetworkResult<StorytellerBundleStream> =
-        openStream(Long.MAX_VALUE, baseUrl, bookId, token, insecureAllowed)
+        block: suspend (StorytellerBundleStream) -> T,
+    ): NetworkResult<T> =
+        withBundleStream(Long.MAX_VALUE, baseUrl, bookId, token, insecureAllowed, block)
 
-    private suspend fun openStream(
+    private suspend fun <T> withBundleStream(
         timeoutMs: Long,
         baseUrl: String,
         bookId: String,
         token: String,
         insecureAllowed: Boolean,
-    ): NetworkResult<StorytellerBundleStream> {
+        block: suspend (StorytellerBundleStream) -> T,
+    ): NetworkResult<T> {
         val effectiveClient = if (insecureAllowed) client.withInsecureTls() else client
-        return try {
-            val response = effectiveClient.get("$baseUrl/api/books/$bookId/synced") {
-                header(HttpHeaders.Authorization, "Bearer $token")
-                timeout {
-                    connectTimeoutMillis = 30_000L
-                    requestTimeoutMillis = timeoutMs
-                    socketTimeoutMillis = if (timeoutMs == Long.MAX_VALUE) {
-                        Long.MAX_VALUE
-                    } else {
-                        timeoutMs
+        return KtorClassifier.classify {
+            effectiveClient.withHttpByteStream(
+                url = "$baseUrl/api/books/$bookId/synced",
+                headers = mapOf(HttpHeaders.Authorization to "Bearer $token"),
+                configureRequest = {
+                    timeout {
+                        connectTimeoutMillis = 30_000L
+                        requestTimeoutMillis = timeoutMs
+                        socketTimeoutMillis = if (timeoutMs == Long.MAX_VALUE) Long.MAX_VALUE else timeoutMs
                     }
-                }
+                },
+            ) { response ->
+                currentCoroutineContext().ensureActive()
+                block(StorytellerBundleStream(body = response.inputStream))
             }
-            val channel = response.bodyAsChannel()
-            if (!response.status.isSuccess()) {
-                channel.cancel(IOException("HTTP ${response.status.value}"))
-                return NetworkResult.Offline(IOException("HTTP ${response.status.value}"))
-            }
-            // get() suspends through Storyteller's slow /synced header wait; if the coroutine was
-            // cancelled, cancel the channel before the scope discards the (otherwise leaked) Success.
-            currentCoroutineContext().ensureActive()
-            NetworkResult.Success(StorytellerBundleStream(body = channel.toInputStream()))
-        } catch (e: IOException) {
-            NetworkResult.Offline(e)
         }
     }
 

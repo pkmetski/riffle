@@ -51,14 +51,40 @@ class StorytellerBundleApiTest {
             bookId = "42",
             token = "tkn",
             insecureAllowed = false,
-        )
+        ) { it.body.readBytes() }
 
         val recorded = server.takeRequest()
         assertEquals("/api/books/42/synced", recorded.path)
         assertEquals("Bearer tkn", recorded.getHeader("Authorization"))
         assertTrue(result is NetworkResult.Success)
-        val readBytes = (result as NetworkResult.Success).value.body.use { it.readBytes() }
-        assertEquals(bytes.toList(), readBytes.toList())
+        assertEquals(bytes.toList(), (result as NetworkResult.Success).value.toList())
+    }
+
+    // Regression for the 300 MB OOM: client.get() buffered the whole /synced body into memory before
+    // the caller read a byte. Streaming must let the block read a prefix without draining the body.
+    @Test fun downloadBundle_streamsBody_withoutBufferingWholeResponse() = runBlocking {
+        val size = 8 * 1024 * 1024
+        server.enqueue(
+            MockResponse()
+                .setBody(Buffer().write(ByteArray(size)))
+                .throttleBody(64 * 1024, 50, TimeUnit.MILLISECONDS),
+        )
+
+        val start = System.nanoTime()
+        val result = api.downloadBundle(
+            baseUrl = server.url("/").toString().trimEnd('/'),
+            bookId = "42",
+            token = "tkn",
+            insecureAllowed = false,
+        ) { stream -> stream.body.read(ByteArray(100)) }
+        val elapsedMs = (System.nanoTime() - start) / 1_000_000
+
+        assertTrue("Expected Success but got $result", result is NetworkResult.Success)
+        assertTrue(
+            "Reading a 100-byte prefix of an 8 MB throttled body took ${elapsedMs}ms — the impl is " +
+                "buffering the whole response instead of streaming",
+            elapsedMs < 2_000,
+        )
     }
 
     @Test fun downloadBundle_nonSuccess_returnsNetworkError() = runTest {
@@ -69,15 +95,14 @@ class StorytellerBundleApiTest {
             bookId = "42",
             token = "tkn",
             insecureAllowed = false,
-        )
+        ) { it.body.readBytes() }
 
         assertTrue(result is NetworkResult.Offline)
     }
 
     @Test fun downloadBundle_cancelledDuringSlowHeaderWait_doesNotLeakConnection() = runBlocking {
-        // Storyteller takes 1.5–5s to answer /synced; if the reader navigates away in that window
-        // the coroutine is cancelled and withContext discards the returned Success(body) — the open
-        // InputStream (and its connection) leaks unless the API closes it on cancellation.
+        // Storyteller takes 1.5–5s to answer /synced; if the reader navigates away in that window the
+        // coroutine is cancelled mid-request. The streaming execute() scope must close the connection.
         val acquired = AtomicInteger()
         val released = AtomicInteger()
         val countingClient = OkHttpClient.Builder()
@@ -96,17 +121,17 @@ class StorytellerBundleApiTest {
         )
 
         val job = launch(Dispatchers.IO) {
-            // Caller never reaches its body.use{} — it is cancelled mid-request.
+            // Caller never reaches its block — it is cancelled mid-request.
             leakApi.downloadBundle(
                 baseUrl = server.url("/").toString().trimEnd('/'),
                 bookId = "42",
                 token = "tkn",
                 insecureAllowed = false,
-            )
+            ) { it.body.readBytes() }
         }
         delay(100)
         job.cancel()
-        job.join() // returns once the blocking execute() unwinds and withContext observes the cancel
+        job.join() // returns once the blocking execute() unwinds and observes the cancel
 
         // Allow the connection-release callback to settle after the body is closed.
         var waited = 0
@@ -190,7 +215,7 @@ class StorytellerBundleApiTest {
             bookId = "42",
             token = "tkn",
             insecureAllowed = false,
-        )
+        ) { it.body.readBytes() }
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
 
         assertTrue("Expected NetworkError on a wedged /synced but got $result", result is NetworkResult.Offline)

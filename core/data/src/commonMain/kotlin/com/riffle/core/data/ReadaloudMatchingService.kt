@@ -92,19 +92,21 @@ open class ReadaloudMatchingService(
 
             for ((absSourceId, serverCandidates) in candidatesByAbsServer) {
                 if (absSourceId in userConfirmedAbsServers) continue
-                // If a confirmed auto-link for this (book, server) pair already exists, skip the
-                // O(candidates) match computation entirely — there's nothing to update and the
-                // heap pressure from normaliseTokens/joinToString on large libraries causes OOM
-                // when the reader has WebViews loaded.
-                val existingAutoLink = existingLinks.find {
+                // If confirmed auto-links for this (book, server) pair already exist, skip the
+                // O(candidates) match computation entirely — the heap pressure from
+                // normaliseTokens/joinToString on large libraries OOMs when the reader has WebViews
+                // loaded. Keep EVERY existing slot fresh, not just the first: a book legitimately
+                // links to several ABS items (ebook + audiobook), and marking only one fresh let the
+                // sweep delete the rest, decaying a full match to "partially matched" each pass.
+                val existingAutoLinks = existingLinks.filter {
                     !it.userConfirmed &&
                         it.absSourceId == absSourceId &&
                         it.storytellerSourceId == book.sourceId &&
                         it.storytellerBookId == book.itemId &&
                         it.state == ReadaloudLinkEntity.STATE_CONFIRMED
                 }
-                if (existingAutoLink != null) {
-                    freshAutoSlots += existingAutoLink.absSourceId to existingAutoLink.absLibraryItemId
+                if (existingAutoLinks.isNotEmpty()) {
+                    existingAutoLinks.forEach { freshAutoSlots += it.absSourceId to it.absLibraryItemId }
                     continue
                 }
                 when (val outcome = ReadaloudMatcher.match(book.toStorytellerBook(), serverCandidates)) {
