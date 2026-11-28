@@ -389,6 +389,48 @@ object ContinuousPositionTracker {
     }
 
     /**
+     * A contiguous run of top-level `<body>` children rendered as one sub-WebView. [firstChildIndex]
+     * and [lastChildIndex] are 0-based, inclusive; [heightPx] is the slice's rendered height in CSS
+     * px (bottom of the last child minus the slice's top, with the final slice extending to the
+     * chapter's full content height so trailing padding is covered).
+     */
+    data class ChapterSlice(val firstChildIndex: Int, val lastChildIndex: Int, val heightPx: Int)
+
+    /**
+     * Split a chapter into render slices each no taller than [maxRenderableHeightPx] (the GPU raster
+     * limit), so every slice can be rendered in its own WebView at internal-scroll 0 — nothing for
+     * Chromium to drift. Greedy fill at block boundaries ([blockBottomOffsetsPx] is the ascending
+     * cumulative bottom edge of each top-level `<body>` child). A chapter that fits the cap returns a
+     * single slice (pre-#1100 full-height rendering); a single block taller than the cap becomes its
+     * own over-tall slice rather than being dropped.
+     */
+    fun computeChapterSlices(
+        blockBottomOffsetsPx: List<Int>,
+        contentHeightPx: Int,
+        maxRenderableHeightPx: Int,
+    ): List<ChapterSlice> {
+        if (blockBottomOffsetsPx.isEmpty()) {
+            return listOf(ChapterSlice(0, 0, contentHeightPx.coerceAtLeast(0)))
+        }
+        val cap = maxRenderableHeightPx.coerceAtLeast(1)
+        val slices = mutableListOf<ChapterSlice>()
+        var origin = 0
+        var sliceStart = 0
+        for (i in blockBottomOffsetsPx.indices) {
+            // The first child of a slice always joins it, even when it alone exceeds the cap.
+            if (i == sliceStart) continue
+            if (blockBottomOffsetsPx[i] - origin > cap) {
+                val prevBottom = blockBottomOffsetsPx[i - 1]
+                slices.add(ChapterSlice(sliceStart, i - 1, prevBottom - origin))
+                origin = prevBottom
+                sliceStart = i
+            }
+        }
+        slices.add(ChapterSlice(sliceStart, blockBottomOffsetsPx.lastIndex, contentHeightPx - origin))
+        return slices
+    }
+
+    /**
      * Where a chapter WebView's window should start inside its slot's content for the given outer
      * scroll position, or `null` if it is already at [currentOffsetPx].
      *
