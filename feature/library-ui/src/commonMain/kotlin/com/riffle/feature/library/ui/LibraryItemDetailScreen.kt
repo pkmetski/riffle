@@ -64,6 +64,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.riffle.core.catalog.CatalogImportPhase
 import com.riffle.core.domain.AudiobookChapter
@@ -152,7 +153,30 @@ import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 import com.riffle.feature.source.ui.generated.resources.Res as SourceRes
 
 private const val READ_PROGRESS_THRESHOLD = 0.99f
-private const val EXPANDED_WIDTH_BREAKPOINT_DP = 600
+internal const val EXPANDED_WIDTH_BREAKPOINT_DP = 600
+
+// Short-but-wide windows (landscape phones) must fall through to the phone layout, or the fixed-height left pane clips the CTAs.
+internal const val EXPANDED_HEIGHT_BREAKPOINT_DP = 540
+
+internal fun useTwoPaneDetailLayout(widthDp: Float, heightDp: Float): Boolean =
+    widthDp >= EXPANDED_WIDTH_BREAKPOINT_DP && heightDp >= EXPANDED_HEIGHT_BREAKPOINT_DP
+
+internal data class CoverDimensions(val widthDp: Float, val heightDp: Float)
+
+internal fun coverDimensions(
+    availableWidthDp: Float,
+    isAudiobook: Boolean,
+    maxHeightDp: Float? = null,
+): CoverDimensions {
+    val ratio = if (isAudiobook) 1f else 1.5f
+    var width = availableWidthDp
+    var height = width * ratio
+    if (maxHeightDp != null && height > maxHeightDp) {
+        height = maxHeightDp
+        width = height / ratio
+    }
+    return CoverDimensions(widthDp = width, heightDp = height)
+}
 
 /**
  * Item detail screen — the full-parity shared implementation rendered by both Android and iOS.
@@ -292,8 +316,12 @@ fun LibraryItemDetailScreen(
         onConfirmOverwrite = { destination, library -> vm.importToDestination(destination, library) },
     )
 
-    val isExpandedWidth = with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.width.toDp() >= EXPANDED_WIDTH_BREAKPOINT_DP.dp
+    val containerSize = LocalWindowInfo.current.containerSize
+    val isExpandedLayout = with(LocalDensity.current) {
+        useTwoPaneDetailLayout(
+            widthDp = containerSize.width.toDp().value,
+            heightDp = containerSize.height.toDp().value,
+        )
     }
 
     when (val state = uiState) {
@@ -314,7 +342,7 @@ fun LibraryItemDetailScreen(
                 onEditMetadata = onEditMetadata,
                 messages = messages,
             ) { innerPadding ->
-                if (isExpandedWidth) {
+                if (isExpandedLayout) {
                     DetailContentTablet(
                         modifier = Modifier.padding(innerPadding),
                         state = state,
@@ -830,48 +858,55 @@ private fun DetailContentTablet(
     }
 
     Row(modifier = modifier.fillMaxSize()) {
-        // Left pane — cover + primary CTAs (non-scrolling)
-        Column(
+        // Left pane — cover + primary CTAs. Scrollable so the CTAs stay reachable on short windows.
+        BoxWithConstraints(
             modifier = Modifier
                 .testTag(TestTags.LIBRARY_ITEM_DETAIL_LEFT_PANE_TAG)
                 .widthIn(max = 360.dp)
-                .fillMaxHeight()
-                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxHeight(),
         ) {
-            CoverBox(item = state.item, token = token)
-            TitleWithReadaloudBadge(
-                title = state.item.title,
-                hasReadaloud = state.capabilities.hasReadaloud,
-                onReadaloudClick = { onFacet(FacetType.READALOUD, state.item.id) },
-            )
-            AuthorByline(author = state.item.author, onAuthorClick = { onFacet(FacetType.AUTHOR, it) })
-            AudiobookDurationLine(item = state.item)
-            ReadingProgressIndicator(item = state.item)
-            ActionRow(
-                item = state.item,
-                isInToRead = state.isInToRead,
-                isInAnyPlaylist = isInAnyPlaylist,
-                capabilities = state.capabilities,
-                downloadState = downloadState,
-                isCachedOrDownloaded = state.isCachedOrDownloaded,
-                isOffline = state.isOffline,
-                audiobookDownloadState = audiobookDownloadState,
-                readaloudDownloadState = readaloudDownloadState,
-                onRead = onRead,
-                onListen = onListen,
-                onMarkAsRead = onMarkAsRead,
-                onMarkAsUnread = onMarkAsUnread,
-                onToggleToRead = onToggleToRead,
-                onAddToPlaylist = onAddToPlaylist,
-                onDownload = onDownload,
-                onRemove = onRemove,
-                onDownloadAudiobook = onDownloadAudiobook,
-                onRemoveAudiobook = onRemoveAudiobook,
-                onDownloadReadaloud = onDownloadReadaloud,
-                onRemoveReadaloud = onRemoveReadaloud,
-            )
+            val coverMaxHeight = maxHeight * 0.55f
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CoverBox(item = state.item, token = token, maxHeight = coverMaxHeight)
+                TitleWithReadaloudBadge(
+                    title = state.item.title,
+                    hasReadaloud = state.capabilities.hasReadaloud,
+                    onReadaloudClick = { onFacet(FacetType.READALOUD, state.item.id) },
+                )
+                AuthorByline(author = state.item.author, onAuthorClick = { onFacet(FacetType.AUTHOR, it) })
+                AudiobookDurationLine(item = state.item)
+                ReadingProgressIndicator(item = state.item)
+                ActionRow(
+                    item = state.item,
+                    isInToRead = state.isInToRead,
+                    isInAnyPlaylist = isInAnyPlaylist,
+                    capabilities = state.capabilities,
+                    downloadState = downloadState,
+                    isCachedOrDownloaded = state.isCachedOrDownloaded,
+                    isOffline = state.isOffline,
+                    audiobookDownloadState = audiobookDownloadState,
+                    readaloudDownloadState = readaloudDownloadState,
+                    onRead = onRead,
+                    onListen = onListen,
+                    onMarkAsRead = onMarkAsRead,
+                    onMarkAsUnread = onMarkAsUnread,
+                    onToggleToRead = onToggleToRead,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onDownload = onDownload,
+                    onRemove = onRemove,
+                    onDownloadAudiobook = onDownloadAudiobook,
+                    onRemoveAudiobook = onRemoveAudiobook,
+                    onDownloadReadaloud = onDownloadReadaloud,
+                    onRemoveReadaloud = onRemoveReadaloud,
+                )
+            }
         }
         // Right pane — metadata (scrolling)
         Column(
@@ -912,18 +947,21 @@ private fun DetailContentTablet(
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun CoverBox(item: LibraryItem, token: String, modifier: Modifier = Modifier) {
-    // BoxWithConstraints gives us the real available width before we commit to a size, letting us
-    // derive an exact portrait height (width × 3/2 for books, square for audiobooks) without
-    // relying on aspectRatio modifier — which fights iOS CMP's scroll-propagated large minWidth
-    // and produces broken layout. requiredHeight bypasses the scroll's infinite-height constraint.
+internal fun CoverBox(item: LibraryItem, token: String, modifier: Modifier = Modifier, maxHeight: Dp? = null) {
+    // BoxWithConstraints gives us the real available width before we commit to a size; requiredHeight bypasses the scroll's infinite-height constraint. maxHeight caps the cover so CTAs stay on-screen in short panes.
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .testTag(TestTags.BOOK_DETAIL_COVER),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        val w = maxWidth
-        val h = if (item.isAudiobookOnly) w else (w.value * 3f / 2f).dp
+        val dims = coverDimensions(
+            availableWidthDp = maxWidth.value,
+            isAudiobook = item.isAudiobookOnly,
+            maxHeightDp = maxHeight?.value,
+        )
+        val w = dims.widthDp.dp
+        val h = dims.heightDp.dp
         Box(
             modifier = Modifier
                 .width(w)

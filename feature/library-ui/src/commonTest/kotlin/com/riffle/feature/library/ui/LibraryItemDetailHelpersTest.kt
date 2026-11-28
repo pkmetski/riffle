@@ -5,8 +5,86 @@ import androidx.compose.ui.text.font.FontWeight
 import com.riffle.core.models.TocEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LibraryItemDetailHelpersTest {
+
+    // useTwoPaneDetailLayout ------------------------------------------------------
+
+    @Test
+    fun twoPaneRequiresBothWidthAndHeight() {
+        assertTrue(useTwoPaneDetailLayout(widthDp = 1000f, heightDp = 800f))
+        assertTrue(useTwoPaneDetailLayout(widthDp = 800f, heightDp = 1200f))
+    }
+
+    @Test
+    fun landscapePhoneUsesPhoneLayout() {
+        assertFalse(useTwoPaneDetailLayout(widthDp = 900f, heightDp = 400f))
+    }
+
+    @Test
+    fun phonePortraitUsesPhoneLayout() {
+        assertFalse(useTwoPaneDetailLayout(widthDp = 400f, heightDp = 850f))
+    }
+
+    @Test
+    fun twoPaneBoundaryExactlyMeetsBreakpoints() {
+        assertTrue(
+            useTwoPaneDetailLayout(
+                widthDp = EXPANDED_WIDTH_BREAKPOINT_DP.toFloat(),
+                heightDp = EXPANDED_HEIGHT_BREAKPOINT_DP.toFloat(),
+            ),
+        )
+        assertFalse(
+            useTwoPaneDetailLayout(
+                widthDp = EXPANDED_WIDTH_BREAKPOINT_DP.toFloat(),
+                heightDp = EXPANDED_HEIGHT_BREAKPOINT_DP - 1f,
+            ),
+        )
+        assertFalse(
+            useTwoPaneDetailLayout(
+                widthDp = EXPANDED_WIDTH_BREAKPOINT_DP - 1f,
+                heightDp = EXPANDED_HEIGHT_BREAKPOINT_DP.toFloat(),
+            ),
+        )
+    }
+
+    // coverDimensions -------------------------------------------------------------
+
+    @Test
+    fun coverDimensionsBookIsPortraitWhenUnconstrained() {
+        assertEquals(CoverDimensions(360f, 540f), coverDimensions(availableWidthDp = 360f, isAudiobook = false))
+    }
+
+    @Test
+    fun coverDimensionsAudiobookIsSquareWhenUnconstrained() {
+        assertEquals(CoverDimensions(360f, 360f), coverDimensions(availableWidthDp = 360f, isAudiobook = true))
+    }
+
+    @Test
+    fun coverDimensionsBookClampsHeightAndShrinksWidth() {
+        assertEquals(
+            CoverDimensions(200f, 300f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = false, maxHeightDp = 300f),
+        )
+    }
+
+    @Test
+    fun coverDimensionsAudiobookClampsToSquare() {
+        assertEquals(
+            CoverDimensions(200f, 200f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = true, maxHeightDp = 200f),
+        )
+    }
+
+    @Test
+    fun coverDimensionsIgnoresCapAboveNaturalHeight() {
+        assertEquals(
+            CoverDimensions(360f, 540f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = false, maxHeightDp = 600f),
+        )
+    }
 
     // formatCompactDuration -------------------------------------------------------
 
