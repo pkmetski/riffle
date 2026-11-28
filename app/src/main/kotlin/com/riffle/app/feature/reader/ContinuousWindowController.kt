@@ -684,7 +684,20 @@ internal class ContinuousWindowController(
         publication?.let { sib.setPublication(it) }
         binder.bind(sib, annotationsAvailable = annotationsAvailable, readaloudAvailable = readaloudAvailable)
         sib.onPlayFromHere = { text, evalJs -> onPlayFromHereSelection?.invoke(sib.chapterHref, text, evalJs) }
+        var styledAtDomReady = false
+        sib.onDomReady = {
+            if (!styledAtDomReady) {
+                styledAtDomReady = true
+                sib.injectStylesAndMeasure(
+                    ContinuousStyleInjector.buildStyleSetJs(formattingPrefs),
+                    domReadyMeasure = true,
+                )
+                injectSliceCss(sib, slice)
+            }
+        }
         sib.onPageFinished = {
+            val styleJs = ContinuousStyleInjector.buildStyleSetJs(formattingPrefs)
+            if (styledAtDomReady) sib.remeasure() else sib.injectStylesAndMeasure(styleJs)
             injectSliceCss(sib, slice)
             sib.evaluateJavascript(SELECTION_SPAN_TRACKER_JS, null as ((String?) -> Unit)?)
             decorations.onChapterLoaded(sib, onAnnotationsApplied = { onAnnotationHighlightsApplied(sib) })
