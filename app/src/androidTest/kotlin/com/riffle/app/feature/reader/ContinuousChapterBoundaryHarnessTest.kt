@@ -357,23 +357,25 @@ class ContinuousChapterBoundaryHarnessTest : KoinTest {
         var tallestWebViewH = -1
         var tallestSlotH = -1
         var viewportH = 0
+        var maxRenderable = 0
         composeTestRule.activityRule.scenario.onActivity {
             val tallest = loadedWebViews(reader).maxByOrNull { it.slot.height }
             tallestWebViewH = tallest?.height ?: -1
             tallestSlotH = tallest?.slot?.height ?: -1
             viewportH = reader.height
+            maxRenderable = reader.maxRenderableHeightPxForTest
         }
         assertTrue(
-            "the tallest loaded chapter must be taller than the WebView window " +
-                "(slot=$tallestSlotH, viewport=$viewportH) for this assertion to be meaningful",
-            tallestSlotH > viewportH * ContinuousPositionTracker.WEBVIEW_WINDOW_VIEWPORTS,
+            "the tallest loaded chapter must be taller than one renderable WebView " +
+                "(slot=$tallestSlotH, maxRenderable=$maxRenderable) for this assertion to be meaningful",
+            tallestSlotH > maxRenderable,
         )
         assertTrue(
-            "a chapter WebView must be capped to at most WEBVIEW_WINDOW_VIEWPORTS viewports " +
-                "(wv=$tallestWebViewH, slot=$tallestSlotH, viewport=$viewportH); a WebView laid " +
-                "out at full content height cannot be drawn past the GPU max texture height and " +
+            "a chapter WebView (slice 0) must be capped to at most the GPU raster limit " +
+                "(wv=$tallestWebViewH, slot=$tallestSlotH, maxRenderable=$maxRenderable); a WebView " +
+                "laid out at full content height cannot be drawn past the GPU max texture height and " +
                 "the reading position renders blank",
-            tallestWebViewH in 1..(viewportH * ContinuousPositionTracker.WEBVIEW_WINDOW_VIEWPORTS),
+            tallestWebViewH in 1..maxRenderable,
         )
     }
 
