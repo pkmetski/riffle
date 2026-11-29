@@ -5,11 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * [AudiobookPlayerUiState.hasMultipleChapters] drives whether the player exposes any chapter
- * affordances (the Chapters pill, the prev/next-chapter transport buttons). A book needs MORE THAN
- * ONE chapter for there to be anywhere to navigate.
- */
 class AudiobookChapterVisibilityTest {
 
     private fun chapter(index: Int) =

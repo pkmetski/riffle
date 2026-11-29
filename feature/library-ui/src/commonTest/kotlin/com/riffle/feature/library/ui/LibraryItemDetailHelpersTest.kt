@@ -303,8 +303,6 @@ class LibraryItemDetailHelpersTest {
     }
 
     // multiChapterListOrNull ------------------------------------------------------
-    // The audiobook detail "chapters" row only appears when a book has MORE THAN ONE chapter; a
-    // single-chapter (or chapterless) audiobook has nothing to navigate, so the row is suppressed.
 
     private fun chapter(index: Int) =
         AudiobookChapter(index = index, startSec = index * 60.0, endSec = (index + 1) * 60.0, title = "Ch $index")

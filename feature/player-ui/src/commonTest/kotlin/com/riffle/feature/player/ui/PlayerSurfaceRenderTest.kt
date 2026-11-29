@@ -286,10 +286,6 @@ class PlayerSurfaceRenderTest {
         onNodeWithContentDescription("Rewind 15 seconds").assertIsDisplayed()
     }
 
-    /**
-     * A multi-chapter audiobook keeps the prev/next-chapter transport buttons — there is somewhere
-     * to jump to.
-     */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun prevAndNextChapterButtonsShowForAMultiChapterBook() = runComposeUiTest {
@@ -298,10 +294,6 @@ class PlayerSurfaceRenderTest {
         onNodeWithTag(TestTags.PLAYER_NEXT_CHAPTER).assertIsDisplayed()
     }
 
-    /**
-     * A single-chapter audiobook has no chapters to jump between, so the prev/next-chapter transport
-     * buttons are hidden entirely (not merely disabled).
-     */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun prevAndNextChapterButtonsAreHiddenForASingleChapterBook() = runComposeUiTest {

@@ -7,11 +7,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import com.riffle.feature.designsystem.TestTags
 import kotlin.test.Test
 
-/**
- * The quiet pill row under the scrubber. The Chapters pill only appears for a multi-chapter book;
- * a single-chapter audiobook has nothing to list, so only the Bookmarks pill remains. Runs for real
- * on `:feature:player-ui:iosSimulatorArm64Test`, so this is the iOS-path assertion too.
- */
+/** The Chapters pill appears only for a multi-chapter book; Bookmarks always remains. */
 class PlayerListPillsRenderTest {
 
     private val labels = testPlayerChromeLabels
