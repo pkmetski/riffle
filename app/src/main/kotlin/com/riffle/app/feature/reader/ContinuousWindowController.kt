@@ -1349,6 +1349,51 @@ internal class ContinuousWindowController(
         }
     }
 
+    /**
+     * Resolve a fragment anchor's full-chapter device-Y, trying [primary] then its sibling slices.
+     * A block in a later slice is display:none in the primary (resolves to null), so fall through to
+     * the sibling that renders it and shift its own offset by that sibling's translationY into
+     * full-chapter coordinates.
+     */
+    private fun resolveAnchorAcrossSlices(primary: ChapterWebView, fragment: String, callback: (Int?) -> Unit) {
+        primary.anchorOffsetTopDevicePx(fragment) { primaryOffset ->
+            if (primaryOffset != null) callback(primaryOffset)
+            else resolveAcrossSiblings(primary, { wv, cb -> wv.anchorOffsetTopDevicePx(fragment, cb) }, callback)
+        }
+    }
+
+    /** Like [resolveAnchorAcrossSlices] for an annotation mark's device-Y. */
+    private fun resolveAnnotationAcrossSlices(
+        primary: ChapterWebView,
+        id: String,
+        imageSrc: String?,
+        callback: (Int?) -> Unit,
+    ) {
+        primary.annotationOffsetTopDevicePx(id, imageSrc) { primaryOffset ->
+            if (primaryOffset != null) callback(primaryOffset)
+            else resolveAcrossSiblings(primary, { wv, cb -> wv.annotationOffsetTopDevicePx(id, imageSrc, cb) }, callback)
+        }
+    }
+
+    private fun resolveAcrossSiblings(
+        primary: ChapterWebView,
+        query: (ChapterWebView, (Int?) -> Unit) -> Unit,
+        callback: (Int?) -> Unit,
+    ) {
+        val siblings = sliceSiblings[primary].orEmpty()
+        fun tryAt(i: Int) {
+            if (i >= siblings.size) {
+                callback(null)
+                return
+            }
+            val sib = siblings[i]
+            query(sib) { off ->
+                if (off != null) callback(off + sib.translationY.toInt()) else tryAt(i + 1)
+            }
+        }
+        tryAt(0)
+    }
+
     private fun scrollToLoadedChapter(
         target: String,
         progression: Float,
@@ -1375,7 +1420,7 @@ internal class ContinuousWindowController(
 
         fun landOnAnchorOrProgression() {
             if (fragment.isNotEmpty()) {
-                wv.anchorOffsetTopDevicePx(fragment) { anchorOffset ->
+                resolveAnchorAcrossSlices(wv, fragment) { anchorOffset ->
                     val offset = anchorOffset ?: (progression * slot.height).toInt()
                     go(ContinuousPositionTracker.anchorLandingScrollY(slot.top, offset, port.viewportHeightPx, alignToTop))
                 }
@@ -1394,7 +1439,7 @@ internal class ContinuousWindowController(
         // For TYPE_IMAGE annotations imageSrc provides an img[src$="filename"] fallback because no
         // <mark> is injected for figures.
         if (focusAnnotationId != null) {
-            wv.annotationOffsetTopDevicePx(focusAnnotationId, imageSrc = imageSrc) { annOffset ->
+            resolveAnnotationAcrossSlices(wv, focusAnnotationId, imageSrc) { annOffset ->
                 if (annOffset != null) {
                     go(ContinuousPositionTracker.anchorLandingScrollY(slot.top, annOffset, port.viewportHeightPx, alignToTop))
                 } else {

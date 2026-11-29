@@ -624,6 +624,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                     document.querySelector("[id='$esc'], [name='$esc'], a[name='$esc']");
             if (!e) return -1;
             var r = e.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return -1;
             var y = r.top + (window.pageYOffset || document.documentElement.scrollTop || 0);
             return Math.max(0, Math.round(y * (window.devicePixelRatio || 1)));
         })()"""
@@ -676,6 +677,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
             $imgFallback
             if (!e) return -1;
             var r = e.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return -1;
             var y = r.top + (window.pageYOffset || document.documentElement.scrollTop || 0);
             return Math.max(0, Math.round(y * (window.devicePixelRatio || 1)));
         })()"""
