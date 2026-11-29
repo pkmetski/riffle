@@ -389,6 +389,72 @@ object ContinuousPositionTracker {
     }
 
     /**
+     * A contiguous run of top-level `<body>` children rendered as one sub-WebView. [firstChildIndex]
+     * and [lastChildIndex] are 0-based, inclusive; [heightPx] is the slice's rendered height in CSS
+     * px (bottom of the last child minus the slice's top, with the final slice extending to the
+     * chapter's full content height so trailing padding is covered).
+     */
+    data class ChapterSlice(
+        val firstChildIndex: Int,
+        val lastChildIndex: Int,
+        val heightPx: Int,
+        val pixelTopPx: Int = 0,
+        val banded: Boolean = false,
+    )
+
+    /**
+     * Split a chapter into render slices each no taller than [maxRenderableHeightPx] (the GPU raster
+     * limit), so every slice can be rendered in its own WebView at internal-scroll 0 — nothing for
+     * Chromium to drift. Greedy fill at block boundaries ([blockBottomOffsetsPx] is the ascending
+     * cumulative bottom edge of each top-level `<body>` child). A chapter that fits the cap returns a
+     * single slice (pre-#1100 full-height rendering); a single block taller than the cap becomes its
+     * own over-tall slice rather than being dropped.
+     */
+    fun computeChapterSlices(
+        blockBottomOffsetsPx: List<Int>,
+        contentHeightPx: Int,
+        maxRenderableHeightPx: Int,
+    ): List<ChapterSlice> {
+        if (blockBottomOffsetsPx.isEmpty()) {
+            return listOf(ChapterSlice(0, 0, contentHeightPx.coerceAtLeast(0)))
+        }
+        val cap = maxRenderableHeightPx.coerceAtLeast(1)
+        val blockSlices = mutableListOf<ChapterSlice>()
+        var origin = 0
+        var sliceStart = 0
+        for (i in blockBottomOffsetsPx.indices) {
+            // The first child of a slice always joins it, even when it alone exceeds the cap.
+            if (i == sliceStart) continue
+            if (blockBottomOffsetsPx[i] - origin > cap) {
+                val prevBottom = blockBottomOffsetsPx[i - 1]
+                blockSlices.add(ChapterSlice(sliceStart, i - 1, prevBottom - origin))
+                origin = prevBottom
+                sliceStart = i
+            }
+        }
+        blockSlices.add(ChapterSlice(sliceStart, blockBottomOffsetsPx.lastIndex, contentHeightPx - origin))
+        return blockSlices.flatMap { slice -> bandIfOverCap(slice, cap) }
+    }
+
+    /**
+     * A block slice taller than [cap] (a single block that cannot be split at a block boundary) is
+     * divided into stacked pixel bands, each ≤ [cap] px. Each band renders the same block range with
+     * its container clipped to the band height and the content shifted up by [ChapterSlice.pixelTopPx]
+     * — so no band WebView lays out past the GPU raster limit and none is internally scrolled.
+     */
+    private fun bandIfOverCap(slice: ChapterSlice, cap: Int): List<ChapterSlice> {
+        if (slice.heightPx <= cap) return listOf(slice)
+        val bands = mutableListOf<ChapterSlice>()
+        var top = 0
+        while (top < slice.heightPx) {
+            val h = minOf(cap, slice.heightPx - top)
+            bands.add(ChapterSlice(slice.firstChildIndex, slice.lastChildIndex, h, pixelTopPx = top, banded = true))
+            top += h
+        }
+        return bands
+    }
+
+    /**
      * Where a chapter WebView's window should start inside its slot's content for the given outer
      * scroll position, or `null` if it is already at [currentOffsetPx].
      *

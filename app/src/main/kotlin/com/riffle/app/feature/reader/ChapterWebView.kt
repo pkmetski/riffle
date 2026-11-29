@@ -188,6 +188,28 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
     /** Chromium's current maximum internal scroll Y (content height minus view height, floor 0). */
     internal fun internalMaxScrollY(): Int = (computeVerticalScrollRange() - height).coerceAtLeast(0)
 
+    /**
+     * Report the cumulative bottom edge (device px) of each top-level `<body>` child, ascending, so
+     * the controller can split a too-tall chapter into GPU-fit slices at block boundaries. Rects are
+     * CSS px; multiplied by density to match the device-px content heights the controller tracks.
+     */
+    internal fun measureBlockOffsets(callback: (List<Int>) -> Unit) {
+        evaluateJavascript(
+            "(function(){var n=document.body;if(!n)return '';" +
+                // Descend through single-child wrappers (body>div>section>…) to the real block level.
+                "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+                "var c=n.children,o=[];for(var i=0;i<c.length;i++){var r=c[i].getBoundingClientRect();" +
+                "o.push(Math.ceil(r.bottom+(window.pageYOffset||0)));}return o.join(',');})()",
+        ) { raw ->
+            val density = resources.displayMetrics.density
+            val cssPx = raw?.trim('"', ' ')
+                ?.split(',')
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?: emptyList()
+            callback(cssPx.map { (it * density).toInt() })
+        }
+    }
+
     /** When true, the text-selection menu offers "Highlight" (books with annotations UI). */
     override var annotationsAvailable: Boolean = false
 
@@ -284,6 +306,9 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
      * measure anything.
      */
     private var expectedChapterUrl: String? = null
+
+    /** The URL this WebView last loaded via [loadChapter] — used to load sibling slice WebViews. */
+    internal val chapterUrl: String? get() = expectedChapterUrl
 
     /** Must be called before [loadChapter] so [shouldInterceptRequest] can serve EPUB resources. */
     fun setPublication(pub: Publication) {
@@ -599,6 +624,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                     document.querySelector("[id='$esc'], [name='$esc'], a[name='$esc']");
             if (!e) return -1;
             var r = e.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return -1;
             var y = r.top + (window.pageYOffset || document.documentElement.scrollTop || 0);
             return Math.max(0, Math.round(y * (window.devicePixelRatio || 1)));
         })()"""
@@ -651,6 +677,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
             $imgFallback
             if (!e) return -1;
             var r = e.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return -1;
             var y = r.top + (window.pageYOffset || document.documentElement.scrollTop || 0);
             return Math.max(0, Math.round(y * (window.devicePixelRatio || 1)));
         })()"""

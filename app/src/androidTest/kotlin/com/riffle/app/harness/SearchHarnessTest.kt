@@ -72,10 +72,26 @@ class SearchHarnessTest : KoinTest {
         assertReaderReady()
 
         showTopAppBar()
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
+        // The Search icon can disappear between the waitUntil pass and performClick if the reader
+        // chrome re-hides on a slow runner. Retry: re-show the chrome, re-find, and click again —
+        // same resilience as AnnotationFocusHarnessTest.navigateWithSearch.
+        var searchClicked = false
+        repeat(4) {
+            if (searchClicked) return@repeat
+            try {
+                composeTestRule.waitUntil(timeoutMillis = 5_000) {
+                    composeTestRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
+                }
+                composeTestRule.onNodeWithContentDescription("Search").performClick()
+                searchClicked = true
+            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                showTopAppBar()
+            } catch (_: AssertionError) {
+                composeTestRule.waitForIdle()
+                showTopAppBar()
+            }
         }
-        composeTestRule.onNodeWithContentDescription("Search").performClick()
+        if (!searchClicked) throw AssertionError("Search button not clickable after 4 attempts")
 
         // Search field must appear
         composeTestRule.waitUntil(timeoutMillis = 5_000) {

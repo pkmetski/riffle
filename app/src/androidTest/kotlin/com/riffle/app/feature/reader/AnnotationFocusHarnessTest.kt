@@ -350,7 +350,7 @@ class AnnotationFocusHarnessTest : KoinTest {
         if (webViews.isEmpty()) return FocusResult(false, "no visible WebView")
         // Find the WebView whose phrase rect resolves, and read its rect + viewport.
         for (wv in webViews) {
-            val raw = evalJs(wv, phraseRectJs(phrase))
+            val raw = evalJs(wv, phraseRectJs(phrase, orientation))
             val parts = raw.takeIf { it != "null" && it != "NO_WEBVIEW" && it.isNotBlank() }?.split(',')
             if (parts == null || parts.size < 4) continue
             val left = parts[0].toDoubleOrNull() ?: continue
@@ -386,11 +386,18 @@ class AnnotationFocusHarnessTest : KoinTest {
         return FocusResult(false, "phrase rect not resolvable in any WebView (${webViews.size} candidates)")
     }
 
-    private fun phraseRectJs(phrase: String): String {
+    private fun phraseRectJs(phrase: String, orientation: ReaderOrientation): String {
         val p = org.json.JSONObject.quote(phrase)
+        // Continuous only: each sliced chapter sub-WebView holds the FULL chapter DOM with
+        // out-of-range blocks display:none, so the phrase text can appear in a WebView that does not
+        // render it (zero rect). Skip those zero-rect occurrences and keep walking so the rect comes
+        // from the slice that actually renders the phrase. Paginated/vertical use a single Readium
+        // WebView per chapter with no display:none slices, so their zero-rect handling is unchanged.
+        val skipHidden = if (orientation == ReaderOrientation.Continuous) "if(b.width===0&&b.height===0)continue;" else ""
         return "(function(){var P=$p;var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null,false),n;" +
             "while(n=w.nextNode()){var i=n.nodeValue.indexOf(P);if(i>=0){var r=document.createRange();" +
             "r.setStart(n,i);r.setEnd(n,Math.min(n.nodeValue.length,i+P.length));var b=r.getBoundingClientRect();" +
+            skipHidden +
             "return Math.round(b.left)+','+Math.round(b.top)+','+window.innerWidth+','+window.innerHeight;}}return 'null';})()"
     }
 

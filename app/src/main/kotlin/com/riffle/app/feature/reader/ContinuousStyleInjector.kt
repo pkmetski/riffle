@@ -174,6 +174,44 @@ internal object ContinuousStyleInjector {
     }
 
     /**
+     * JS (an IIFE) that hides every sliceable block outside the 0-based inclusive range
+     * [[firstChildIndex], [lastChildIndex]] so a sliced chapter's sub-WebView lays out only its own
+     * blocks (≤ the GPU raster limit) at internal-scroll 0. It first descends through single-child
+     * wrappers (`<body><div>…`) to the real block level — the SAME descent the offset measurement
+     * uses, so indices agree — then `display:none`-s the out-of-range children, collapsing their
+     * height so the slice's blocks sit at the top.
+     */
+    fun sliceHideJs(
+        firstChildIndex: Int,
+        lastChildIndex: Int,
+        pixelTopPx: Int = 0,
+        bandHeightPx: Int = 0,
+    ): String =
+        "(function(){var n=document.body;if(!n)return;" +
+            "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+            "var c=n.children;for(var i=0;i<c.length;i++){" +
+            "c[i].style.display=(i<$firstChildIndex||i>$lastChildIndex)?'none':'';}" +
+            // Band a single block taller than the raster cap: clip the descended container to the
+            // band height and shift the block up by the band's top, so each band WebView lays out
+            // only ≤ cap px at internal-scroll 0 (nothing to drift, nothing past the GPU limit).
+            (
+                if (bandHeightPx > 0) {
+                    "n.style.height='${bandHeightPx}px';n.style.overflow='hidden';" +
+                        "if(c[$firstChildIndex])c[$firstChildIndex].style.marginTop='${-pixelTopPx}px';"
+                } else {
+                    ""
+                }
+                ) +
+            "})()"
+
+    /** Undo [sliceHideJs]: show every block, clear the band clip and shift, so the full chapter lays out. */
+    fun sliceShowAllJs(): String =
+        "(function(){var n=document.body;if(!n)return;" +
+            "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+            "n.style.height='';n.style.overflow='';var c=n.children;" +
+            "for(var i=0;i<c.length;i++){c[i].style.display='';c[i].style.marginTop='';}})()"
+
+    /**
      * Injects ReadiumCSS + the user-settings `style` attribute into a raw EPUB chapter [html],
      * returning the styled HTML. Mirrors Readium's `ReadiumCss.injectHtml`.
      */

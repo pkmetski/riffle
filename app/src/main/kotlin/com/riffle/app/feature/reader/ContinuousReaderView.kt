@@ -388,6 +388,9 @@ internal class ContinuousReaderView @JvmOverloads constructor(
         super.dispatchDraw(canvas)
     }
 
+    /** The GPU raster cap every chapter WebView (slice) is kept at or below. For harness assertions. */
+    internal val maxRenderableHeightPxForTest: Int get() = controller.maxRenderableHeightPx
+
     /**
      * Block all scroll-into-view requests bubbling up from a child [ChapterWebView]. WebView passes
      * its whole-chapter-tall content rect when tracking a selection; NestedScrollView's default
