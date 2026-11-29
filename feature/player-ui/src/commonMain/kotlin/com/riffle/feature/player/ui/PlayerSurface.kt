@@ -103,7 +103,9 @@ data class PlayerSurfaceState(
     val sleepTimer: SleepTimerMode = SleepTimerMode.None,
     val skipIntervalSeconds: Int = 30,
     val rewindIntervalSeconds: Int = 15,
-)
+) {
+    val hasMultipleChapters: Boolean get() = chapterStartsSec.size > 1
+}
 
 /** Callbacks the surface invokes. [onSeek] takes an absolute global position in seconds. */
 data class PlayerSurfaceActions(
@@ -452,14 +454,16 @@ private fun TransportRow(
             )
         }
         Spacer(Modifier.size(10.dp))
-        IconButton(
-            onClick = actions.onPreviousChapter,
-            enabled = state.canPreviousChapter,
-            modifier = Modifier.size(secondaryButton).testTag(TestTags.PLAYER_PREV_CHAPTER),
-        ) {
-            Icon(PlayerGlyphs.SkipPrevious, contentDescription = labels.previousChapter, modifier = Modifier.size(secondaryIcon))
+        if (state.hasMultipleChapters) {
+            IconButton(
+                onClick = actions.onPreviousChapter,
+                enabled = state.canPreviousChapter,
+                modifier = Modifier.size(secondaryButton).testTag(TestTags.PLAYER_PREV_CHAPTER),
+            ) {
+                Icon(PlayerGlyphs.SkipPrevious, contentDescription = labels.previousChapter, modifier = Modifier.size(secondaryIcon))
+            }
+            Spacer(Modifier.size(10.dp))
         }
-        Spacer(Modifier.size(10.dp))
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primary,
@@ -474,13 +478,15 @@ private fun TransportRow(
                 )
             }
         }
-        Spacer(Modifier.size(10.dp))
-        IconButton(
-            onClick = actions.onNextChapter,
-            enabled = state.canNextChapter,
-            modifier = Modifier.size(secondaryButton).testTag(TestTags.PLAYER_NEXT_CHAPTER),
-        ) {
-            Icon(PlayerGlyphs.SkipNext, contentDescription = labels.nextChapter, modifier = Modifier.size(secondaryIcon))
+        if (state.hasMultipleChapters) {
+            Spacer(Modifier.size(10.dp))
+            IconButton(
+                onClick = actions.onNextChapter,
+                enabled = state.canNextChapter,
+                modifier = Modifier.size(secondaryButton).testTag(TestTags.PLAYER_NEXT_CHAPTER),
+            ) {
+                Icon(PlayerGlyphs.SkipNext, contentDescription = labels.nextChapter, modifier = Modifier.size(secondaryIcon))
+            }
         }
         Spacer(Modifier.size(10.dp))
         IconButton(onClick = actions.onForward, modifier = Modifier.size(secondaryButton).testTag(TestTags.AUDIOBOOK_FORWARD)) {

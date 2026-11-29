@@ -46,6 +46,9 @@ class PlayerSurfaceRenderTest {
         sleepTimer: SleepTimerMode = SleepTimerMode.None,
         facts: String? = null,
         description: String? = null,
+        chapterStartsSec: List<Double> = listOf(0.0, 1_200.0, 2_400.0),
+        canPreviousChapter: Boolean = true,
+        canNextChapter: Boolean = true,
     ) = PlayerSurfaceState(
         title = "A Title",
         author = "An Author",
@@ -55,10 +58,10 @@ class PlayerSurfaceRenderTest {
         durationSec = durationSec,
         bufferedPositionSec = 900.0,
         currentChapterTitle = "Chapter One",
-        chapterStartsSec = listOf(0.0, 1_200.0, 2_400.0),
+        chapterStartsSec = chapterStartsSec,
         bookmarkPositionsSec = listOf(300.0),
-        canPreviousChapter = true,
-        canNextChapter = true,
+        canPreviousChapter = canPreviousChapter,
+        canNextChapter = canNextChapter,
         facts = facts,
         description = description,
         sleepTimer = sleepTimer,
@@ -279,6 +282,35 @@ class PlayerSurfaceRenderTest {
     @Test
     fun theSkipButtonsAnnounceTheConfiguredInterval() = runComposeUiTest {
         setContent { Player(state()) }
+        onNodeWithContentDescription("Forward 30 seconds").assertIsDisplayed()
+        onNodeWithContentDescription("Rewind 15 seconds").assertIsDisplayed()
+    }
+
+    /**
+     * A multi-chapter audiobook keeps the prev/next-chapter transport buttons — there is somewhere
+     * to jump to.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun prevAndNextChapterButtonsShowForAMultiChapterBook() = runComposeUiTest {
+        setContent { Player(state(chapterStartsSec = listOf(0.0, 1_200.0, 2_400.0))) }
+        onNodeWithTag(TestTags.PLAYER_PREV_CHAPTER).assertIsDisplayed()
+        onNodeWithTag(TestTags.PLAYER_NEXT_CHAPTER).assertIsDisplayed()
+    }
+
+    /**
+     * A single-chapter audiobook has no chapters to jump between, so the prev/next-chapter transport
+     * buttons are hidden entirely (not merely disabled).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun prevAndNextChapterButtonsAreHiddenForASingleChapterBook() = runComposeUiTest {
+        setContent {
+            Player(state(chapterStartsSec = listOf(0.0), canPreviousChapter = false, canNextChapter = false))
+        }
+        onNodeWithTag(TestTags.PLAYER_PREV_CHAPTER).assertDoesNotExist()
+        onNodeWithTag(TestTags.PLAYER_NEXT_CHAPTER).assertDoesNotExist()
+        // The surrounding transport is untouched.
         onNodeWithContentDescription("Forward 30 seconds").assertIsDisplayed()
         onNodeWithContentDescription("Rewind 15 seconds").assertIsDisplayed()
     }

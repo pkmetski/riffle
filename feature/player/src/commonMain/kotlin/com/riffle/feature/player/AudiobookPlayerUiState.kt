@@ -45,4 +45,6 @@ data class AudiobookPlayerUiState(
     // with the Settings steppers.
     val skipIntervalSeconds: Int = SkipIntervals.DEFAULT.forwardSec,
     val rewindIntervalSeconds: Int = SkipIntervals.DEFAULT.backwardSec,
-)
+) {
+    val hasMultipleChapters: Boolean get() = chapters.size > 1
+}

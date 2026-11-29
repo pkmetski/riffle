@@ -101,7 +101,6 @@ import com.riffle.feature.library.ui.generated.resources.ui_audiobook_duration_l
 import com.riffle.feature.library.ui.generated.resources.ui_by
 import com.riffle.feature.library.ui.generated.resources.ui_cannot_upload_title
 import com.riffle.feature.library.ui.generated.resources.ui_chapters_count
-import com.riffle.feature.library.ui.generated.resources.ui_chapters_count_one
 import com.riffle.feature.library.ui.generated.resources.ui_duration_total
 import com.riffle.feature.library.ui.generated.resources.ui_duration_total_remaining
 import com.riffle.feature.library.ui.generated.resources.ui_edit_metadata
@@ -1323,23 +1322,17 @@ private fun TocRow(tocState: TocState, onOpen: () -> Unit) {
     )
 }
 
+internal fun multiChapterListOrNull(chaptersState: ChaptersState): List<AudiobookChapter>? =
+    (chaptersState as? ChaptersState.Ready)?.chapters?.takeIf { it.size > 1 }
+
 @Composable
 private fun ChaptersRow(chaptersState: ChaptersState, onOpen: () -> Unit) {
-    val ready = chaptersState as? ChaptersState.Ready ?: return
-    if (ready.chapters.isEmpty()) return
+    val chapters = multiChapterListOrNull(chaptersState) ?: return
     ListItem(
-        headlineContent = {
-            Text(
-                if (ready.chapters.size == 1) {
-                    stringResource(Res.string.ui_chapters_count_one)
-                } else {
-                    stringResource(Res.string.ui_chapters_count, ready.chapters.size)
-                }
-            )
-        },
+        headlineContent = { Text(stringResource(Res.string.ui_chapters_count, chapters.size)) },
         leadingContent = { Icon(RiffleIcons.Headphones, contentDescription = null) },
         trailingContent = { Icon(LibraryUiGlyphs.ChevronRight, contentDescription = null) },
-        modifier = Modifier.clickable(onClick = onOpen),
+        modifier = Modifier.clickable(onClick = onOpen).testTag(TestTags.LIBRARY_DETAIL_CHAPTERS_ROW),
     )
 }
 

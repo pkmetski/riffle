@@ -2,10 +2,13 @@ package com.riffle.feature.library.ui
 
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.riffle.core.domain.AudiobookChapter
 import com.riffle.core.models.TocEntry
+import com.riffle.feature.library.ChaptersState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LibraryItemDetailHelpersTest {
@@ -297,5 +300,33 @@ class LibraryItemDetailHelpersTest {
         )
 
         assertEquals(1, topLevelTocCount(named))
+    }
+
+    // multiChapterListOrNull ------------------------------------------------------
+    // The audiobook detail "chapters" row only appears when a book has MORE THAN ONE chapter; a
+    // single-chapter (or chapterless) audiobook has nothing to navigate, so the row is suppressed.
+
+    private fun chapter(index: Int) =
+        AudiobookChapter(index = index, startSec = index * 60.0, endSec = (index + 1) * 60.0, title = "Ch $index")
+
+    @Test
+    fun multiChapterListIsNullWhileLoading() {
+        assertNull(multiChapterListOrNull(ChaptersState.Loading))
+    }
+
+    @Test
+    fun multiChapterListIsNullForNoChapters() {
+        assertNull(multiChapterListOrNull(ChaptersState.Ready(emptyList())))
+    }
+
+    @Test
+    fun multiChapterListIsNullForASingleChapter() {
+        assertNull(multiChapterListOrNull(ChaptersState.Ready(listOf(chapter(0)))))
+    }
+
+    @Test
+    fun multiChapterListReturnsChaptersForTwoOrMore() {
+        val chapters = listOf(chapter(0), chapter(1))
+        assertEquals(chapters, multiChapterListOrNull(ChaptersState.Ready(chapters)))
     }
 }

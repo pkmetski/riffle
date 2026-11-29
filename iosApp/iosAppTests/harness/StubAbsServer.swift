@@ -198,10 +198,13 @@ final class StubAbsServer {
 
     private func audioPlayResponse() -> Data {
         let trackUrl = "/api/items/\(Self.testAudioItemId)/file/audio.mp3"
+        // Two chapters over the 10 s timeline so the player exposes its chapter affordances (the
+        // Chapters pill and the prev/next-chapter transport buttons). A single-chapter book hides
+        // them — see the player chapter-visibility render tests in :feature:player-ui.
         return json(200, """
         {"id":"\(Self.testSessionId)","currentTime":0.0,"duration":10.0,
          "audioTracks":[{"index":0,"startOffset":0.0,"duration":10.0,"contentUrl":"\(trackUrl)","mimeType":"audio/mpeg"}],
-         "chapters":[]}
+         "chapters":[{"id":0,"start":0.0,"end":5.0,"title":"Chapter One"},{"id":1,"start":5.0,"end":10.0,"title":"Chapter Two"}]}
         """)
     }
 
