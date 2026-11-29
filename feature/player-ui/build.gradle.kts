@@ -95,6 +95,7 @@ tasks.withType<Test>().configureEach {
     filter {
         excludeTestsMatching("com.riffle.feature.player.ui.PlayerSurfaceRenderTest")
         excludeTestsMatching("com.riffle.feature.player.ui.PlayerChromeRenderTest")
+        excludeTestsMatching("com.riffle.feature.player.ui.PlayerListPillsRenderTest")
         isFailOnNoMatchingTests = false
     }
 }

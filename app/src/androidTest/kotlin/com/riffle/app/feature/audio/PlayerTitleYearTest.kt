@@ -2,8 +2,10 @@ package com.riffle.app.feature.audio
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.player.CompactDurationLabelTemplates
 import com.riffle.feature.player.ui.PlayerChromeLabels
 import com.riffle.feature.player.ui.PlayerSurface
@@ -88,5 +90,35 @@ class PlayerTitleYearTest {
         }
         rule.onNodeWithText("Andy Weir").assertIsDisplayed()
         rule.onNodeWithText("   ").assertDoesNotExist()
+    }
+
+    @Test
+    fun chapterButtonsShowForAMultiChapterBook() {
+        rule.setContent {
+            PlayerSurface(
+                state = baseState.copy(
+                    chapterStartsSec = listOf(0.0, 100.0, 200.0),
+                    canPreviousChapter = true,
+                    canNextChapter = true,
+                ),
+                actions = noopActions,
+                labels = labels,
+            )
+        }
+        rule.onNodeWithTag(TestTags.PLAYER_PREV_CHAPTER).assertIsDisplayed()
+        rule.onNodeWithTag(TestTags.PLAYER_NEXT_CHAPTER).assertIsDisplayed()
+    }
+
+    @Test
+    fun chapterButtonsAreHiddenForASingleChapterBook() {
+        rule.setContent {
+            PlayerSurface(
+                state = baseState.copy(chapterStartsSec = listOf(0.0)),
+                actions = noopActions,
+                labels = labels,
+            )
+        }
+        rule.onNodeWithTag(TestTags.PLAYER_PREV_CHAPTER).assertDoesNotExist()
+        rule.onNodeWithTag(TestTags.PLAYER_NEXT_CHAPTER).assertDoesNotExist()
     }
 }

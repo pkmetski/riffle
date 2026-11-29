@@ -246,6 +246,7 @@ fun AudiobookPlayerBody(
                         PlayerListPills(
                             bookmarkCount = state.bookmarks.size,
                             labels = labels,
+                            showChapters = state.hasMultipleChapters,
                             onOpenChapters = { openSheet = SheetKind.Chapters },
                             onOpenBookmarks = { openSheet = SheetKind.Bookmarks },
                         )
@@ -380,9 +381,10 @@ private fun ReadAlongDragHandle() {
 
 /** The two quiet affordances under the scrubber: Chapters and the bookmark count. */
 @Composable
-private fun PlayerListPills(
+internal fun PlayerListPills(
     bookmarkCount: Int,
     labels: PlayerChromeLabels,
+    showChapters: Boolean,
     onOpenChapters: () -> Unit,
     onOpenBookmarks: () -> Unit,
 ) {
@@ -390,14 +392,16 @@ private fun PlayerListPills(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
-        AssistChip(
-            onClick = onOpenChapters,
-            modifier = Modifier.testTag(TestTags.PLAYER_CHAPTERS_PILL),
-            label = { Text(labels.chapters) },
-            leadingIcon = {
-                Icon(PlayerGlyphs.MenuBook, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-            },
-        )
+        if (showChapters) {
+            AssistChip(
+                onClick = onOpenChapters,
+                modifier = Modifier.testTag(TestTags.PLAYER_CHAPTERS_PILL),
+                label = { Text(labels.chapters) },
+                leadingIcon = {
+                    Icon(PlayerGlyphs.MenuBook, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                },
+            )
+        }
         AssistChip(
             onClick = onOpenBookmarks,
             modifier = Modifier.testTag(TestTags.PLAYER_BOOKMARKS_PILL),

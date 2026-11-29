@@ -52,6 +52,7 @@ object TestTags {
     const val BOOK_DETAIL_PROGRESS = "book_detail_progress"
     const val BOOK_DETAIL_OVERFLOW = "book_detail_overflow"
     const val BOOK_DETAIL_COVER = "book_detail_cover"
+    const val LIBRARY_DETAIL_CHAPTERS_ROW = "library_detail_chapters_row"
 
     // ── EPUB reader (Android) ─────────────────────────────────────────────────
     const val READER_BACK = "reader_back"
