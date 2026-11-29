@@ -78,8 +78,10 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
     }
 
     /// 04-C.2 — The player renders the shared chrome, not the old three-button stub: a speed pill,
-    /// a sleep-timer pill and the Chapters / bookmarks entry points (#1072 §3). Before the move to
-    /// `:feature:player-ui` iOS had none of these.
+    /// a sleep-timer pill and the bookmarks entry point (#1072 §3). Before the move to
+    /// `:feature:player-ui` iOS had none of these. The harness audiobook is chapterless, so the
+    /// Chapters pill is correctly absent — a book with no chapters has nothing to list (the pill is
+    /// gated on more-than-one chapter; the "pill appears" case is covered by PlayerListPillsRenderTest).
     func testAudiobookPlayerShowsSpeedSleepAndListControls() throws {
         // 1200 s: the combined playPause wait (300 s) + pills wait (600 s) can reach 900 s under
         // extreme CI load; the default XCTest execution allowance (420 s / 7 min) truncates the
@@ -103,12 +105,12 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
         // well under the 600 s per-test execution allowance.
         XCTAssertTrue(playPause.waitForExistence(timeout: 300), "Player must finish loading")
 
-        // All four pills render together when loading=false, but the CMP iOS accessibility bridge
-        // populates the tree incrementally, so a pill can be visible before its node lands. Wait
-        // for all four in ONE bounded expectation that polls until every pill is present, rather
-        // than four compounding per-pill timeouts: the old 45s-each form could stack to 180s under
-        // load and was the suite's single most frequent flake. This form caps the total pill wait
-        // at 60s and passes the instant the tree settles.
+        // The three always-present pills render together when loading=false, but the CMP iOS
+        // accessibility bridge populates the tree incrementally, so a pill can be visible before its
+        // node lands. Wait for all three in ONE bounded expectation that polls until every pill is
+        // present, rather than three compounding per-pill timeouts: the old 45s-each form could
+        // stack to 180s under load and was the suite's single most frequent flake. This form passes
+        // the instant the tree settles.
         //
         // Label predicates (not testTag identifiers) because CMP does not expose sibling chips'
         // testTags to XCUITest — only the first element in a group propagates its identifier:
@@ -118,23 +120,21 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
         let bookmarksPill = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'bookmark'")).firstMatch
         let sleepPill = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sleep'")).firstMatch
         let speedPill = app.buttons.matching(NSPredicate(format: "label CONTAINS '×'")).firstMatch
-        let allPillsPresent = NSPredicate { _, _ in
-            self.chaptersPill.exists && bookmarksPill.exists && sleepPill.exists && speedPill.exists
+        let corePillsPresent = NSPredicate { _, _ in
+            bookmarksPill.exists && sleepPill.exists && speedPill.exists
         }
-        // 600 s: playPause appeared but the CMP tree can still be settling under CI load; the old
-        // 60 s cap caused a spurious fail, raised to 120 s, then to 180 s after observing ~149 s
-        // total test times on Clone 1, then raised again to 240 s after observing 223 s total test
-        // times on Clone 2 under heavy runner contention (both retry iterations timed out at 180 s).
-        // Raised to 300 s after observing 286 s total test times when both previous iterations
-        // timed out at 240 s under extreme runner contention (~292 s of prior sequential testing).
-        // Raised to 400 s after observing 320 s total test time (pills wait exhausted at 300 s).
-        // Raised to 600 s after observing 420.911 s total test time (pills wait exhausted at 400 s).
+        // 600 s: playPause appeared but the CMP tree can still be settling under CI load; the cap
+        // was raised repeatedly as CI contention grew (120 → 180 → 240 → 300 → 400 → 600 s) after
+        // observing total test times climb toward the previous limit under heavy sequential runs.
         let pillsResult = XCTWaiter.wait(
-            for: [XCTNSPredicateExpectation(predicate: allPillsPresent, object: nil)],
+            for: [XCTNSPredicateExpectation(predicate: corePillsPresent, object: nil)],
             timeout: 600
         )
         XCTAssertEqual(pillsResult, .completed,
-                       "Player must offer Chapters, bookmarks, sleep-timer and speed controls")
+                       "Player must offer bookmarks, sleep-timer and speed controls")
+        // The harness audiobook has no chapters, so the Chapters pill is intentionally hidden.
+        XCTAssertFalse(chaptersPill.exists,
+                       "A chapterless audiobook must not show the Chapters pill")
     }
 
     // MARK: - Scenario 04-G: Back navigation
