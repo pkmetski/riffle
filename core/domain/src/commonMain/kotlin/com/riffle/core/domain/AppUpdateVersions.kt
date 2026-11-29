@@ -81,8 +81,7 @@ object AppUpdateVersions {
         return maj * 10000 + min * 100 + pat
     }
 
-    // Suffix-aware unlike versionCodeOf, which collapses pre-releases onto their stable code and so
-    // cannot tell beta.1 from beta.2; this is what distinguishes two pre-releases of the same core.
+    // Suffix-aware unlike versionCodeOf, which collapses pre-releases onto their stable code.
     fun isNewer(candidateVersionName: String, installedVersionName: String): Boolean =
         comparePrecedence(candidateVersionName, installedVersionName) > 0
 
