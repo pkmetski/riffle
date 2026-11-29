@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.Flow
  * On platforms where self-updating is not applicable (e.g. iOS), a no-op implementation is used.
  */
 interface AppUpdateRepository {
-    /** Compares the installed [currentVersionCode] against the latest GitHub release. */
-    suspend fun checkForUpdate(currentVersionCode: Int): UpdateCheckResult
+    /** Compares the installed [currentVersionName] against the latest GitHub release. */
+    suspend fun checkForUpdate(currentVersionName: String): UpdateCheckResult
 
     /**
      * Downloads [update]'s APK into the update cache, emitting download progress, then launches the
@@ -22,11 +22,11 @@ interface AppUpdateRepository {
     fun sweepStaleApks()
 
     /**
-     * Returns all non-draft, non-prerelease releases whose version code is strictly greater than
-     * [sinceVersionCode], newest first. Pass 0 to retrieve the full recent history.
+     * Returns every release strictly newer than [sinceVersionName] by semver precedence, newest
+     * first. Pass a blank string (or "0.0.0") to retrieve the full recent history.
      * Releases with unrecognisable tags are silently skipped. Returns an empty list on network error.
      */
-    suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo>
+    suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo>
 }
 
 /** Outcome of an [AppUpdateRepository.checkForUpdate] call. */

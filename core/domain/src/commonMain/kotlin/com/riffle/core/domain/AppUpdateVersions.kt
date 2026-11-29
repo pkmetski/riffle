@@ -21,15 +21,16 @@ data class ReleaseCandidate(
 object AppUpdateVersions {
 
     /**
-     * Pure comparison of [release] against the installed [currentVersionCode]. An unparseable tag
-     * is a [UpdateCheckResult.Failed]; an equal-or-lower code (e.g. a dev build at a higher code)
-     * is [UpdateCheckResult.UpToDate].
+     * Pure comparison of [release] against the installed [currentVersionName]. An unparseable tag
+     * is a [UpdateCheckResult.Failed]; anything not strictly newer by semver precedence (e.g. the
+     * same build, an older one, or a dev build ahead of the latest release) is
+     * [UpdateCheckResult.UpToDate].
      */
-    fun evaluate(currentVersionCode: Int, release: ReleaseCandidate): UpdateCheckResult {
+    fun evaluate(currentVersionName: String, release: ReleaseCandidate): UpdateCheckResult {
         val versionName = release.tagName.removePrefix("v")
         val versionCode = versionCodeOf(versionName)
             ?: return UpdateCheckResult.Failed("Unrecognized release tag '${release.tagName}'")
-        return if (versionCode <= currentVersionCode) {
+        return if (!isNewer(versionName, currentVersionName)) {
             UpdateCheckResult.UpToDate
         } else {
             UpdateCheckResult.UpdateAvailable(
@@ -44,11 +45,11 @@ object AppUpdateVersions {
         }
     }
 
-    fun listReleasesSince(releases: List<ReleaseCandidate>, sinceVersionCode: Int): List<ReleaseInfo> =
+    fun listReleasesSince(releases: List<ReleaseCandidate>, sinceVersionName: String): List<ReleaseInfo> =
         releases.mapNotNull { release ->
             val versionName = release.tagName.removePrefix("v")
             val versionCode = versionCodeOf(versionName) ?: return@mapNotNull null
-            if (versionCode <= sinceVersionCode) return@mapNotNull null
+            if (!isNewer(versionName, sinceVersionName)) return@mapNotNull null
             ReleaseInfo(
                 versionName = versionName,
                 versionCode = versionCode,
@@ -78,5 +79,56 @@ object AppUpdateVersions {
         if (parts.size != 3) return null
         val (maj, min, pat) = parts.map { it.toIntOrNull() ?: return null }
         return maj * 10000 + min * 100 + pat
+    }
+
+    // Suffix-aware unlike versionCodeOf, which collapses pre-releases onto their stable code and so
+    // cannot tell beta.1 from beta.2; this is what distinguishes two pre-releases of the same core.
+    fun isNewer(candidateVersionName: String, installedVersionName: String): Boolean =
+        comparePrecedence(candidateVersionName, installedVersionName) > 0
+
+    // An unparseable name sorts below every parseable one, so a blank/sentinel "since" includes all.
+    fun comparePrecedence(a: String, b: String): Int {
+        val pa = parse(a)
+        val pb = parse(b)
+        if (pa == null || pb == null) {
+            return (if (pa != null) 1 else 0) - (if (pb != null) 1 else 0)
+        }
+        if (pa.code != pb.code) return pa.code.compareTo(pb.code)
+        return comparePrerelease(pa.prerelease, pb.prerelease)
+    }
+
+    private data class ParsedVersion(val code: Int, val prerelease: List<String>)
+
+    private fun parse(versionName: String): ParsedVersion? {
+        val trimmed = versionName.trim().removePrefix("v")
+        val code = versionCodeOf(trimmed) ?: return null
+        val prerelease = if (trimmed.contains('-')) {
+            trimmed.substringAfter('-').split('.').filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        return ParsedVersion(code, prerelease)
+    }
+
+    private fun comparePrerelease(a: List<String>, b: List<String>): Int {
+        if (a.isEmpty() && b.isEmpty()) return 0
+        if (a.isEmpty()) return 1
+        if (b.isEmpty()) return -1
+        for (i in 0 until minOf(a.size, b.size)) {
+            val cmp = compareIdentifier(a[i], b[i])
+            if (cmp != 0) return cmp
+        }
+        return a.size.compareTo(b.size)
+    }
+
+    private fun compareIdentifier(a: String, b: String): Int {
+        val na = a.toIntOrNull()
+        val nb = b.toIntOrNull()
+        return when {
+            na != null && nb != null -> na.compareTo(nb)
+            na != null -> -1
+            nb != null -> 1
+            else -> a.compareTo(b)
+        }
     }
 }

@@ -22,7 +22,7 @@ class ChangelogViewModel(
 
     init {
         viewModelScope.launch {
-            _state.value = ChangelogUiState.Loaded(appUpdateRepository.listReleasesSince(0))
+            _state.value = ChangelogUiState.Loaded(appUpdateRepository.listReleasesSince(""))
         }
     }
 }

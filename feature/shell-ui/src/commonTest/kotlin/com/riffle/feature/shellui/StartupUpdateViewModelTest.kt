@@ -54,27 +54,27 @@ class StartupUpdateViewModelTest {
 
     private class MutableFakePrefs(
         autoEnabled: Boolean = true,
-        seen: Int = 0,
+        seen: String = "",
     ) : AppUpdatePreferencesStore {
         private val autoFlow = MutableStateFlow(autoEnabled)
         private val betaFlow = MutableStateFlow(false)
         val seenFlow = MutableStateFlow(seen)
         override val autoUpdateEnabled: Flow<Boolean> = autoFlow
         override val betaUpdatesEnabled: Flow<Boolean> = betaFlow
-        override val seenUpdateVersionCode: Flow<Int> = seenFlow
+        override val seenUpdateVersionName: Flow<String> = seenFlow
         override suspend fun setAutoUpdateEnabled(value: Boolean) { autoFlow.value = value }
         override suspend fun setBetaUpdatesEnabled(value: Boolean) { betaFlow.value = value }
-        override suspend fun setSeenUpdateVersionCode(value: Int) { seenFlow.value = value }
+        override suspend fun setSeenUpdateVersionName(value: String) { seenFlow.value = value }
     }
 
     private fun fakeRepo(releases: List<ReleaseInfo> = emptyList()): AppUpdateRepository =
         object : AppUpdateRepository {
-            override suspend fun checkForUpdate(currentVersionCode: Int): UpdateCheckResult =
+            override suspend fun checkForUpdate(currentVersionName: String): UpdateCheckResult =
                 UpdateCheckResult.UpToDate
             override fun downloadAndInstall(update: AvailableUpdate): Flow<UpdateDownloadState> =
                 flowOf(UpdateDownloadState.Installing)
             override fun sweepStaleApks() {}
-            override suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo> = releases
+            override suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo> = releases
         }
 
     private fun viewModel(
@@ -85,7 +85,7 @@ class StartupUpdateViewModelTest {
         appUpdateRepository = repo,
         appUpdatePreferencesStore = prefs,
         clock = clock,
-        currentVersionCode = 0,
+        currentVersionName = "",
     )
 
     @Test
@@ -132,7 +132,7 @@ class StartupUpdateViewModelTest {
 
     @Test
     fun `showDot is true when updateState is non-null and version exceeds seen`() = runTest {
-        val prefs = MutableFakePrefs(seen = 0)
+        val prefs = MutableFakePrefs(seen = "")
         val vm = viewModel(
             repo = fakeRepo(listOf(releaseInfo("1.6.0", 10600))),
             prefs = prefs,
@@ -144,7 +144,7 @@ class StartupUpdateViewModelTest {
 
     @Test
     fun `showDot is false when seenVersionCode equals update versionCode`() = runTest {
-        val prefs = MutableFakePrefs(seen = 10600)
+        val prefs = MutableFakePrefs(seen = "1.6.0")
         val vm = viewModel(
             repo = fakeRepo(listOf(releaseInfo("1.6.0", 10600))),
             prefs = prefs,
@@ -156,7 +156,7 @@ class StartupUpdateViewModelTest {
 
     @Test
     fun `markUpdateSeen writes seenVersionCode and showDot becomes false`() = runTest {
-        val prefs = MutableFakePrefs(seen = 0)
+        val prefs = MutableFakePrefs(seen = "")
         val vm = viewModel(
             repo = fakeRepo(listOf(releaseInfo("1.6.0", 10600))),
             prefs = prefs,
@@ -168,19 +168,19 @@ class StartupUpdateViewModelTest {
         testScheduler.runCurrent()
 
         assertFalse(vm.showDot.value)
-        assertEquals(10600, prefs.seenFlow.first())
+        assertEquals("1.6.0", prefs.seenFlow.first())
     }
 
     @Test
     fun `showDot becomes true again when newer version appears after markUpdateSeen`() = runTest {
-        val prefs = MutableFakePrefs(seen = 0)
+        val prefs = MutableFakePrefs(seen = "")
         val releasesFlow = MutableStateFlow(listOf(releaseInfo("1.6.0", 10600)))
         val clock = MutableClock()
         val repo = object : AppUpdateRepository {
-            override suspend fun checkForUpdate(currentVersionCode: Int) = UpdateCheckResult.UpToDate
+            override suspend fun checkForUpdate(currentVersionName: String) = UpdateCheckResult.UpToDate
             override fun downloadAndInstall(update: AvailableUpdate): Flow<UpdateDownloadState> = flowOf(UpdateDownloadState.Installing)
             override fun sweepStaleApks() {}
-            override suspend fun listReleasesSince(sinceVersionCode: Int) = releasesFlow.value
+            override suspend fun listReleasesSince(sinceVersionName: String) = releasesFlow.value
         }
         val vm = viewModel(repo = repo, prefs = prefs, clock = clock)
         testScheduler.runCurrent()
@@ -226,10 +226,10 @@ class StartupUpdateViewModelTest {
             kotlinx.coroutines.awaitCancellation()
         }
         val repo = object : AppUpdateRepository {
-            override suspend fun checkForUpdate(currentVersionCode: Int) = UpdateCheckResult.UpToDate
+            override suspend fun checkForUpdate(currentVersionName: String) = UpdateCheckResult.UpToDate
             override fun downloadAndInstall(update: AvailableUpdate) = neverCompletes
             override fun sweepStaleApks() {}
-            override suspend fun listReleasesSince(sinceVersionCode: Int) = emptyList<ReleaseInfo>()
+            override suspend fun listReleasesSince(sinceVersionName: String) = emptyList<ReleaseInfo>()
         }
         val vm = viewModel(repo = repo)
         vm.showUpdateSheet()

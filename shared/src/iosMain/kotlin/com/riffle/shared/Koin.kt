@@ -1021,12 +1021,12 @@ private fun iosLibraryModule(
     viewModel { ChangelogViewModel(appUpdateRepository = get()) }
     viewModel {
         val bundle = NSBundle.mainBundle
-        val buildNumber = (bundle.infoDictionary?.get("CFBundleVersion") as? String)?.toIntOrNull() ?: 0
+        val versionName = bundle.infoDictionary?.get("CFBundleShortVersionString") as? String ?: "0.0.0"
         StartupUpdateViewModel(
             appUpdateRepository = get(),
             appUpdatePreferencesStore = get(),
             clock = get(),
-            currentVersionCode = buildNumber,
+            currentVersionName = versionName,
         )
     }
     viewModel {

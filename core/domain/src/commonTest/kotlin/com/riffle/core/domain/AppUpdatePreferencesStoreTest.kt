@@ -23,13 +23,17 @@ class AppUpdatePreferencesStoreTest {
     }
 
     @Test
-    fun seenUpdateVersionCodeDefaultsZero() = runTest {
-        assertEquals(0, fake.seenUpdateVersionCode.first(), "seenUpdateVersionCode should default to 0")
+    fun seenUpdateVersionNameDefaultsEmpty() = runTest {
+        assertEquals("", fake.seenUpdateVersionName.first(), "seenUpdateVersionName should default to empty")
     }
 
     @Test
-    fun setSeenUpdateVersionCodePersists() = runTest {
-        fake.setSeenUpdateVersionCode(42)
-        assertEquals(42, fake.seenUpdateVersionCode.first(), "seenUpdateVersionCode should be 42 after setting 42")
+    fun setSeenUpdateVersionNamePersists() = runTest {
+        fake.setSeenUpdateVersionName("2.51.0-beta.2")
+        assertEquals(
+            "2.51.0-beta.2",
+            fake.seenUpdateVersionName.first(),
+            "seenUpdateVersionName should persist the set value",
+        )
     }
 }

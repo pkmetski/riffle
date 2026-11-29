@@ -182,7 +182,7 @@ class SettingsViewModel constructor(
         }
         _appUpdateState.value = AppUpdateUiState.Checking
         viewModelScope.launch {
-            _appUpdateState.value = when (val result = appUpdateRepository.checkForUpdate(appVersion.code)) {
+            _appUpdateState.value = when (val result = appUpdateRepository.checkForUpdate(appVersion.name)) {
                 is UpdateCheckResult.UpToDate -> AppUpdateUiState.UpToDate
                 is UpdateCheckResult.Failed -> AppUpdateUiState.Failed(result.message)
                 is UpdateCheckResult.UpdateAvailable ->

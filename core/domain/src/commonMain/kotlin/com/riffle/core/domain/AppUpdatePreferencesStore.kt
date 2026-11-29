@@ -5,8 +5,8 @@ import kotlinx.coroutines.flow.Flow
 interface AppUpdatePreferencesStore {
     val autoUpdateEnabled: Flow<Boolean>
     val betaUpdatesEnabled: Flow<Boolean>
-    val seenUpdateVersionCode: Flow<Int>
+    val seenUpdateVersionName: Flow<String>
     suspend fun setAutoUpdateEnabled(value: Boolean)
     suspend fun setBetaUpdatesEnabled(value: Boolean)
-    suspend fun setSeenUpdateVersionCode(value: Int)
+    suspend fun setSeenUpdateVersionName(value: String)
 }

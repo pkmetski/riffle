@@ -39,10 +39,10 @@ class AppUpdateRepositoryImplBetaTest {
         object : AppUpdatePreferencesStore {
             override val autoUpdateEnabled: Flow<Boolean> = flowOf(true)
             override val betaUpdatesEnabled: Flow<Boolean> = flowOf(betaEnabled)
-            override val seenUpdateVersionCode: Flow<Int> = flowOf(0)
+            override val seenUpdateVersionName: Flow<String> = flowOf("")
             override suspend fun setAutoUpdateEnabled(value: Boolean) = Unit
             override suspend fun setBetaUpdatesEnabled(value: Boolean) = Unit
-            override suspend fun setSeenUpdateVersionCode(value: Int) = Unit
+            override suspend fun setSeenUpdateVersionName(value: String) = Unit
         }
 
     @Test
@@ -53,7 +53,7 @@ class AppUpdateRepositoryImplBetaTest {
         }
         val repo = AppUpdateRepositoryImpl(context, releaseApi, installer, DefaultDispatcherProvider, prefsStore(false))
 
-        val result = repo.checkForUpdate(10400)
+        val result = repo.checkForUpdate("1.4.0")
 
         assertEquals(UpdateCheckResult.UpToDate, result)
     }
@@ -72,7 +72,7 @@ class AppUpdateRepositoryImplBetaTest {
         }
         val repo = AppUpdateRepositoryImpl(context, releaseApi, installer, DefaultDispatcherProvider, prefsStore(true))
 
-        val result = repo.checkForUpdate(10400)
+        val result = repo.checkForUpdate("1.4.0")
 
         assertTrue(result is UpdateCheckResult.UpdateAvailable)
         val update = (result as UpdateCheckResult.UpdateAvailable).update
@@ -93,7 +93,7 @@ class AppUpdateRepositoryImplBetaTest {
         }
         val repo = AppUpdateRepositoryImpl(context, releaseApi, installer, DefaultDispatcherProvider, prefsStore(false))
 
-        val results = repo.listReleasesSince(0)
+        val results = repo.listReleasesSince("")
 
         assertTrue(results.none { it.prerelease })
         assertTrue(results.any { it.versionCode == 10400 })

@@ -45,18 +45,19 @@ class IosAppUpdateRepositoryImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun checkForUpdate(currentVersionCode: Int): UpdateCheckResult {
+    override suspend fun checkForUpdate(currentVersionName: String): UpdateCheckResult {
         val includePrereleases = preferencesStore.betaUpdatesEnabled.first()
         val releases = fetchReleases(includePrereleases)
             ?: return UpdateCheckResult.Failed("Could not reach GitHub to check for updates")
-        val latest = releases.maxByOrNull { AppUpdateVersions.versionCodeOf(it.tagName.removePrefix("v")) ?: -1 }
-            ?: return UpdateCheckResult.UpToDate
-        return AppUpdateVersions.evaluate(currentVersionCode, latest)
+        val latest = releases.maxWithOrNull { a, b ->
+            AppUpdateVersions.comparePrecedence(a.tagName.removePrefix("v"), b.tagName.removePrefix("v"))
+        } ?: return UpdateCheckResult.UpToDate
+        return AppUpdateVersions.evaluate(currentVersionName, latest)
     }
 
-    override suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo> {
+    override suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo> {
         val includePrereleases = preferencesStore.betaUpdatesEnabled.first()
-        return AppUpdateVersions.listReleasesSince(fetchReleases(includePrereleases).orEmpty(), sinceVersionCode)
+        return AppUpdateVersions.listReleasesSince(fetchReleases(includePrereleases).orEmpty(), sinceVersionName)
     }
 
     /** iOS cannot install another build of itself; see the class doc. */
