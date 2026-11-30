@@ -1129,7 +1129,7 @@ class ContinuousStyleInjectorTest {
     // The earlier version asserted the raw device-px literals ('8192px' / '-8192px'), which pinned
     // exactly that bug. The clip+shift behaviour is unchanged; only the unit is corrected.
     @Test
-    fun `sliceHideJs banded clips and shifts in CSS px (device px divided by devicePixelRatio)`() {
+    fun `sliceHideJs banded clips the container to the band height and shifts the block up`() {
         val js = ContinuousStyleInjector.sliceHideJs(
             firstChildIndex = 1,
             lastChildIndex = 1,
