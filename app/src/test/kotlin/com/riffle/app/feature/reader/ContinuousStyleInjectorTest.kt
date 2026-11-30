@@ -1121,17 +1121,26 @@ class ContinuousStyleInjectorTest {
         assertTrue("no content shift", !js.contains("marginTop"))
     }
 
+    // bandHeightPx / pixelTopPx are DEVICE px (the slicer measures block offsets in device px),
+    // but n.style.height / marginTop are CSS lengths. The band must divide by devicePixelRatio
+    // before emitting the CSS px, or the upward shift overshoots the block by the dpr factor and
+    // every band past the first renders BLANK (reproduced on an SM-F776B at dpr 2.625: a 16384
+    // device-px band shifted the 13509 CSS-px block to top=-16361, entirely above the viewport).
+    // The earlier version asserted the raw device-px literals ('8192px' / '-8192px'), which pinned
+    // exactly that bug. The clip+shift behaviour is unchanged; only the unit is corrected.
     @Test
-    fun `sliceHideJs banded clips the container to the band height and shifts the block up`() {
+    fun `sliceHideJs banded clips and shifts in CSS px (device px divided by devicePixelRatio)`() {
         val js = ContinuousStyleInjector.sliceHideJs(
             firstChildIndex = 1,
             lastChildIndex = 1,
             pixelTopPx = 8192,
             bandHeightPx = 8192,
         )
-        assertTrue("clips container to band height", js.contains("n.style.height='8192px'"))
+        assertTrue("reads devicePixelRatio to convert device px to CSS px", js.contains("window.devicePixelRatio"))
+        assertTrue("clips container to band height in CSS px", js.contains("n.style.height=(8192/dpr)+'px'"))
         assertTrue("hides overflow", js.contains("n.style.overflow='hidden'"))
-        assertTrue("shifts the sliced block up by the band top", js.contains("c[1].style.marginTop='-8192px'"))
+        assertTrue("shifts the sliced block up by the band top in CSS px", js.contains("c[1].style.marginTop=(-8192/dpr)+'px'"))
+        assertFalse("must NOT emit the raw device-px shift (overshoots by dpr, blanks the band)", js.contains("marginTop='-8192px'"))
     }
 
     @Test
