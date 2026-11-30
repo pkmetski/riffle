@@ -236,22 +236,22 @@ class SettingsViewModelTest {
     }
 
     private val fakeAppUpdateRepo = object : AppUpdateRepository {
-        override suspend fun checkForUpdate(currentVersionCode: Int) = UpdateCheckResult.UpToDate
+        override suspend fun checkForUpdate(currentVersionName: String) = UpdateCheckResult.UpToDate
         override fun downloadAndInstall(update: AvailableUpdate): Flow<UpdateDownloadState> = emptyFlow()
         override fun sweepStaleApks() = Unit
-        override suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo> = emptyList()
+        override suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo> = emptyList()
     }
 
     private val autoUpdateEnabledFlow = MutableStateFlow(true)
     private val betaUpdatesEnabledFlow = MutableStateFlow(false)
-    private val seenUpdateVersionCodeFlow = MutableStateFlow(0)
+    private val seenUpdateVersionNameFlow = MutableStateFlow("")
     private val fakeAppUpdatePreferencesStore = object : AppUpdatePreferencesStore {
         override val autoUpdateEnabled: Flow<Boolean> = autoUpdateEnabledFlow
         override val betaUpdatesEnabled: Flow<Boolean> = betaUpdatesEnabledFlow
-        override val seenUpdateVersionCode: Flow<Int> = seenUpdateVersionCodeFlow
+        override val seenUpdateVersionName: Flow<String> = seenUpdateVersionNameFlow
         override suspend fun setAutoUpdateEnabled(value: Boolean) { autoUpdateEnabledFlow.value = value }
         override suspend fun setBetaUpdatesEnabled(value: Boolean) { betaUpdatesEnabledFlow.value = value }
-        override suspend fun setSeenUpdateVersionCode(value: Int) { seenUpdateVersionCodeFlow.value = value }
+        override suspend fun setSeenUpdateVersionName(value: String) { seenUpdateVersionNameFlow.value = value }
     }
 
     private val reviewsFlow = MutableStateFlow<Map<String, ReadaloudReview>>(emptyMap())
@@ -1014,7 +1014,7 @@ class SettingsViewModelTest {
 
     @Test
     fun setBetaUpdatesEnabledFalseDoesNotResetSeenVersionCode() = runTest {
-        seenUpdateVersionCodeFlow.value = 10500
+        seenUpdateVersionNameFlow.value = "1.5.0"
         val vm = makeViewModel()
         backgroundScope.launch { vm.betaUpdatesEnabled.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1022,7 +1022,7 @@ class SettingsViewModelTest {
         vm.setBetaUpdatesEnabled(false)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertEquals(10500, seenUpdateVersionCodeFlow.value)
+        assertEquals("1.5.0", seenUpdateVersionNameFlow.value)
     }
 
     @Test
@@ -1035,11 +1035,11 @@ class SettingsViewModelTest {
             prerelease = true,
         )
         val repoWithBeta = object : AppUpdateRepository {
-            override suspend fun checkForUpdate(currentVersionCode: Int) =
+            override suspend fun checkForUpdate(currentVersionName: String) =
                 UpdateCheckResult.UpdateAvailable(betaUpdate)
             override fun downloadAndInstall(update: AvailableUpdate): Flow<UpdateDownloadState> = emptyFlow()
             override fun sweepStaleApks() = Unit
-            override suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo> = emptyList()
+            override suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo> = emptyList()
         }
         val vm = SettingsViewModel(
             appVersion = AppVersion("1.0.0-test", 1),
@@ -1104,13 +1104,13 @@ class SettingsViewModelTest {
         )
         // Repo that simulates beta being toggled off while the network request is in flight
         val repoTogglesBeforeReturn = object : AppUpdateRepository {
-            override suspend fun checkForUpdate(currentVersionCode: Int): UpdateCheckResult {
+            override suspend fun checkForUpdate(currentVersionName: String): UpdateCheckResult {
                 betaUpdatesEnabledFlow.value = false
                 return UpdateCheckResult.UpdateAvailable(betaUpdate)
             }
             override fun downloadAndInstall(update: AvailableUpdate): Flow<UpdateDownloadState> = emptyFlow()
             override fun sweepStaleApks() = Unit
-            override suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo> = emptyList()
+            override suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo> = emptyList()
         }
         betaUpdatesEnabledFlow.value = true
         val vm = SettingsViewModel(

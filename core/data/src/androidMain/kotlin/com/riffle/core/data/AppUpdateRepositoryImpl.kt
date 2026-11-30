@@ -31,11 +31,11 @@ class AppUpdateRepositoryImpl constructor(
     private val updateDir: File
         get() = File(context.cacheDir, UPDATE_DIR_NAME)
 
-    override suspend fun checkForUpdate(currentVersionCode: Int): UpdateCheckResult {
+    override suspend fun checkForUpdate(currentVersionName: String): UpdateCheckResult {
         val includePrereleases = preferencesStore.betaUpdatesEnabled.first()
         return when (val result = releaseApi.latestRelease(REPO, includePrereleases)) {
             is GitHubReleaseResult.Failed -> UpdateCheckResult.Failed(result.message)
-            is GitHubReleaseResult.Success -> evaluate(currentVersionCode, result.release)
+            is GitHubReleaseResult.Success -> evaluate(currentVersionName, result.release)
             is GitHubReleaseResult.NoApplicableRelease -> UpdateCheckResult.UpToDate
         }
     }
@@ -61,9 +61,9 @@ class AppUpdateRepositoryImpl constructor(
         updateDir.listFiles()?.forEach { it.delete() }
     }
 
-    override suspend fun listReleasesSince(sinceVersionCode: Int): List<ReleaseInfo> {
+    override suspend fun listReleasesSince(sinceVersionName: String): List<ReleaseInfo> {
         val includePrereleases = preferencesStore.betaUpdatesEnabled.first()
-        return listReleasesSince(releaseApi.listReleases(REPO, includePrereleases), sinceVersionCode)
+        return listReleasesSince(releaseApi.listReleases(REPO, includePrereleases), sinceVersionName)
     }
 
     companion object {
@@ -82,11 +82,11 @@ class AppUpdateRepositoryImpl constructor(
 
         // Version arithmetic lives in core:domain's AppUpdateVersions so Android and iOS cannot
         // disagree on what counts as a newer release; these stay as the Android-facing entry points.
-        fun evaluate(currentVersionCode: Int, release: GitHubRelease): UpdateCheckResult =
-            AppUpdateVersions.evaluate(currentVersionCode, release.asCandidate())
+        fun evaluate(currentVersionName: String, release: GitHubRelease): UpdateCheckResult =
+            AppUpdateVersions.evaluate(currentVersionName, release.asCandidate())
 
-        fun listReleasesSince(releases: List<GitHubRelease>, sinceVersionCode: Int): List<ReleaseInfo> =
-            AppUpdateVersions.listReleasesSince(releases.map { it.asCandidate() }, sinceVersionCode)
+        fun listReleasesSince(releases: List<GitHubRelease>, sinceVersionName: String): List<ReleaseInfo> =
+            AppUpdateVersions.listReleasesSince(releases.map { it.asCandidate() }, sinceVersionName)
 
         fun versionCodeOf(versionName: String): Int? = AppUpdateVersions.versionCodeOf(versionName)
     }

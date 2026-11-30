@@ -744,7 +744,7 @@ private val updateViewModelModule = module {
             appUpdateRepository = get(),
             appUpdatePreferencesStore = get(),
             clock = get(),
-            currentVersionCode = com.riffle.app.BuildConfig.VERSION_CODE,
+            currentVersionName = com.riffle.app.BuildConfig.VERSION_NAME,
         )
     }
     viewModel {

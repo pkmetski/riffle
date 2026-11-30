@@ -93,7 +93,7 @@ class AppUpdateRepositoryImplTest {
     fun `evaluate reports an update when the release is ahead`() {
         val release = GitHubRelease("v1.5.0", "https://example/riffle.apk", 4_200L)
 
-        val result = evaluate(currentVersionCode = 10400, release = release)
+        val result = evaluate(currentVersionName = "1.4.0", release = release)
 
         assertTrue(result is UpdateCheckResult.UpdateAvailable)
         val update = (result as UpdateCheckResult.UpdateAvailable).update
@@ -107,16 +107,16 @@ class AppUpdateRepositoryImplTest {
     fun `evaluate reports up-to-date when the installed build matches or leads`() {
         val release = GitHubRelease("v1.4.0", "https://example/riffle.apk", 1L)
 
-        assertEquals(UpdateCheckResult.UpToDate, evaluate(10400, release))
+        assertEquals(UpdateCheckResult.UpToDate, evaluate("1.4.0", release))
         // A local dev build can carry a higher code than any release; never offer a downgrade.
-        assertEquals(UpdateCheckResult.UpToDate, evaluate(99999, release))
+        assertEquals(UpdateCheckResult.UpToDate, evaluate("99.99.99", release))
     }
 
     @Test
     fun `evaluate fails on an unparseable tag`() {
         val release = GitHubRelease("nightly", "https://example/riffle.apk", 1L)
 
-        val result = evaluate(10400, release)
+        val result = evaluate("1.4.0", release)
 
         assertTrue(result is UpdateCheckResult.Failed)
     }
@@ -140,14 +140,14 @@ class AppUpdateRepositoryImplTest {
     )
 
     @Test
-    fun `listReleasesSince returns only releases newer than sinceVersionCode`() {
+    fun `listReleasesSince returns only releases newer than sinceVersionName`() {
         val releases = listOf(
             release("v1.6.0", "Notes 1.6", publishedAt = "2026-07-28T21:14:00Z"),
             release("v1.5.0", "Notes 1.5"),
             release("v1.4.0", "Notes 1.4"),
         )
 
-        val result = listReleasesSince(releases, sinceVersionCode = 10500)
+        val result = listReleasesSince(releases, sinceVersionName = "1.5.0")
 
         assertEquals(1, result.size)
         assertEquals("1.6.0", result[0].versionName)
@@ -160,13 +160,13 @@ class AppUpdateRepositoryImplTest {
     }
 
     @Test
-    fun `listReleasesSince with sinceVersionCode 0 returns all parseable releases`() {
+    fun `listReleasesSince with blank sinceVersionName returns all parseable releases`() {
         val releases = listOf(
             release("v1.5.0", "Notes 1.5"),
             release("v1.4.0", "Notes 1.4"),
         )
 
-        val result = listReleasesSince(releases, sinceVersionCode = 0)
+        val result = listReleasesSince(releases, sinceVersionName = "")
 
         assertEquals(2, result.size)
     }
@@ -178,7 +178,7 @@ class AppUpdateRepositoryImplTest {
             release("v1.5.0", "Notes"),
         )
 
-        val result = listReleasesSince(releases, sinceVersionCode = 0)
+        val result = listReleasesSince(releases, sinceVersionName = "")
 
         assertEquals(1, result.size)
         assertEquals("1.5.0", result[0].versionName)
@@ -188,7 +188,7 @@ class AppUpdateRepositoryImplTest {
     fun `listReleasesSince returns empty when nothing is newer`() {
         val releases = listOf(release("v1.4.0"))
 
-        val result = listReleasesSince(releases, sinceVersionCode = 10500)
+        val result = listReleasesSince(releases, sinceVersionName = "1.5.0")
 
         assertTrue(result.isEmpty())
     }
@@ -197,8 +197,8 @@ class AppUpdateRepositoryImplTest {
 private object NoOpAppUpdatePreferencesStore : AppUpdatePreferencesStore {
     override val autoUpdateEnabled: Flow<Boolean> = flowOf(true)
     override val betaUpdatesEnabled: Flow<Boolean> = flowOf(false)
-    override val seenUpdateVersionCode: Flow<Int> = flowOf(0)
+    override val seenUpdateVersionName: Flow<String> = flowOf("")
     override suspend fun setAutoUpdateEnabled(value: Boolean) = Unit
     override suspend fun setBetaUpdatesEnabled(value: Boolean) = Unit
-    override suspend fun setSeenUpdateVersionCode(value: Int) = Unit
+    override suspend fun setSeenUpdateVersionName(value: String) = Unit
 }

@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 class IosAppUpdatePreferencesStoreImplTest {
 
-    private val keys = listOf("auto_update_enabled", "beta_updates_enabled", "seen_update_version_code")
+    private val keys = listOf("auto_update_enabled", "beta_updates_enabled", "seen_update_version_name")
 
     @BeforeTest
     fun clear() = keys.forEach { NSUserDefaults.standardUserDefaults.removeObjectForKey(it) }
@@ -27,7 +27,7 @@ class IosAppUpdatePreferencesStoreImplTest {
         val store = buildStore()
 
         assertTrue(store.autoUpdateEnabled.first())
-        assertEquals(0, store.seenUpdateVersionCode.first())
+        assertEquals("", store.seenUpdateVersionName.first())
     }
 
     @Test
@@ -40,25 +40,25 @@ class IosAppUpdatePreferencesStoreImplTest {
     }
 
     @Test
-    fun `setSeenUpdateVersionCode is observable without a restart`() = runTest {
+    fun `setSeenUpdateVersionName is observable without a restart`() = runTest {
         val store = buildStore()
 
-        store.setSeenUpdateVersionCode(42)
+        store.setSeenUpdateVersionName("2.51.0-beta.2")
 
-        assertEquals(42, store.seenUpdateVersionCode.first())
+        assertEquals("2.51.0-beta.2", store.seenUpdateVersionName.first())
     }
 
     @Test
     fun `values persist across store instances`() = runTest {
         buildStore().apply {
             setAutoUpdateEnabled(true)
-            setSeenUpdateVersionCode(7)
+            setSeenUpdateVersionName("1.7.0")
         }
 
         val reopened = buildStore()
 
         assertTrue(reopened.autoUpdateEnabled.first(), "auto-update must survive a new instance")
-        assertEquals(7, reopened.seenUpdateVersionCode.first())
+        assertEquals("1.7.0", reopened.seenUpdateVersionName.first())
     }
 
     @Test
@@ -71,12 +71,12 @@ class IosAppUpdatePreferencesStoreImplTest {
     }
 
     @Test
-    fun `seenUpdateVersionCode persists across store instances`() = runTest {
-        buildStore().setSeenUpdateVersionCode(99)
+    fun `seenUpdateVersionName persists across store instances`() = runTest {
+        buildStore().setSeenUpdateVersionName("9.9.9")
 
         val reopened = buildStore()
 
-        assertEquals(99, reopened.seenUpdateVersionCode.first(), "seenUpdateVersionCode must survive a new instance")
+        assertEquals("9.9.9", reopened.seenUpdateVersionName.first(), "seen version name must survive a new instance")
     }
 
     @Test
@@ -93,8 +93,8 @@ class IosAppUpdatePreferencesStoreImplTest {
     }
 
     @Test
-    fun `seenUpdateVersionCode defaults to zero`() = runTest {
+    fun `seenUpdateVersionName defaults to empty`() = runTest {
         val store = buildStore()
-        assertEquals(0, store.seenUpdateVersionCode.first(), "seenUpdateVersionCode should default to 0")
+        assertEquals("", store.seenUpdateVersionName.first(), "seen version name should default to empty")
     }
 }

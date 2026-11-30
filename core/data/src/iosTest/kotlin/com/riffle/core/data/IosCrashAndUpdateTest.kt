@@ -197,15 +197,15 @@ class IosCrashAndUpdateTest {
     private class FakeUpdatePreferencesStore(betaEnabled: Boolean) : AppUpdatePreferencesStore {
         override val autoUpdateEnabled: Flow<Boolean> = flowOf(true)
         override val betaUpdatesEnabled: Flow<Boolean> = flowOf(betaEnabled)
-        override val seenUpdateVersionCode: Flow<Int> = flowOf(0)
+        override val seenUpdateVersionName: Flow<String> = flowOf("")
         override suspend fun setAutoUpdateEnabled(value: Boolean) = Unit
         override suspend fun setBetaUpdatesEnabled(value: Boolean) = Unit
-        override suspend fun setSeenUpdateVersionCode(value: Int) = Unit
+        override suspend fun setSeenUpdateVersionName(value: String) = Unit
     }
 
     @Test
     fun `a newer published release is reported as available`() = runTest {
-        val result = updateRepo(releasesJson("v1.2.3")).checkForUpdate(currentVersionCode = 10200)
+        val result = updateRepo(releasesJson("v1.2.3")).checkForUpdate(currentVersionName = "1.2.0")
 
         assertTrue(result is UpdateCheckResult.UpdateAvailable, "expected an update, got $result")
         assertEquals("1.2.3", result.update.versionName)
@@ -214,13 +214,13 @@ class IosCrashAndUpdateTest {
 
     @Test
     fun `an equal or older release reports up to date`() = runTest {
-        assertEquals(UpdateCheckResult.UpToDate, updateRepo(releasesJson("v1.2.3")).checkForUpdate(10203))
-        assertEquals(UpdateCheckResult.UpToDate, updateRepo(releasesJson("v1.2.3")).checkForUpdate(20000))
+        assertEquals(UpdateCheckResult.UpToDate, updateRepo(releasesJson("v1.2.3")).checkForUpdate("1.2.3"))
+        assertEquals(UpdateCheckResult.UpToDate, updateRepo(releasesJson("v1.2.3")).checkForUpdate("2.0.0"))
     }
 
     @Test
     fun `the highest published tag wins regardless of list order`() = runTest {
-        val result = updateRepo(releasesJson("v1.0.0", "v2.1.0", "v1.5.0")).checkForUpdate(10000)
+        val result = updateRepo(releasesJson("v1.0.0", "v2.1.0", "v1.5.0")).checkForUpdate("1.0.0")
 
         assertTrue(result is UpdateCheckResult.UpdateAvailable)
         assertEquals("2.1.0", result.update.versionName)
@@ -228,14 +228,14 @@ class IosCrashAndUpdateTest {
 
     @Test
     fun `an unreachable GitHub reports failure rather than up to date`() = runTest {
-        val result = updateRepo("", HttpStatusCode.ServiceUnavailable).checkForUpdate(10000)
+        val result = updateRepo("", HttpStatusCode.ServiceUnavailable).checkForUpdate("1.0.0")
 
         assertTrue(result is UpdateCheckResult.Failed, "a network failure must not look like up-to-date")
     }
 
     @Test
     fun `listReleasesSince returns only newer releases with their changelog`() = runTest {
-        val releases = updateRepo(releasesJson("v1.0.0", "v1.1.0", "v1.2.0")).listReleasesSince(10100)
+        val releases = updateRepo(releasesJson("v1.0.0", "v1.1.0", "v1.2.0")).listReleasesSince("1.1.0")
 
         assertEquals(listOf("1.2.0"), releases.map { it.versionName })
         assertEquals("notes for v1.2.0", releases.single().changelog)
@@ -244,7 +244,7 @@ class IosCrashAndUpdateTest {
     @Test
     fun `self-update is not offered on iOS`() = runTest {
         val repo = updateRepo(releasesJson("v9.9.9"))
-        val available = (repo.checkForUpdate(10000) as UpdateCheckResult.UpdateAvailable).update
+        val available = (repo.checkForUpdate("1.0.0") as UpdateCheckResult.UpdateAvailable).update
 
         // iOS cannot install another build of itself; the flow completes without emitting and the
         // APK sweep is a no-op, which is the interface's documented non-Android behaviour.
@@ -262,7 +262,7 @@ class IosCrashAndUpdateTest {
     @Test
     fun `checkForUpdate excludes prerelease when betaUpdatesEnabled is false`() = runTest {
         val result = updateRepo(prereleaseReleasesJson("v1.5.0-beta1"), betaEnabled = false)
-            .checkForUpdate(currentVersionCode = 10400)
+            .checkForUpdate(currentVersionName = "1.4.0")
 
         assertEquals(
             UpdateCheckResult.UpToDate,
@@ -274,7 +274,7 @@ class IosCrashAndUpdateTest {
     @Test
     fun `checkForUpdate includes prerelease when betaUpdatesEnabled is true`() = runTest {
         val result = updateRepo(prereleaseReleasesJson("v1.5.0-beta1"), betaEnabled = true)
-            .checkForUpdate(currentVersionCode = 10400)
+            .checkForUpdate(currentVersionName = "1.4.0")
 
         assertTrue(
             result is UpdateCheckResult.UpdateAvailable,
@@ -287,7 +287,7 @@ class IosCrashAndUpdateTest {
     @Test
     fun `listReleasesSince returns empty when all releases are prereleases and beta is off`() = runTest {
         val results = updateRepo(prereleaseReleasesJson("v1.5.0-beta1"), betaEnabled = false)
-            .listReleasesSince(sinceVersionCode = 0)
+            .listReleasesSince(sinceVersionName = "")
 
         assertEquals(emptyList(), results)
     }

@@ -31,10 +31,10 @@ class ChangelogViewModelTest {
     private var releasesResult: List<ReleaseInfo> = emptyList()
 
     private val fakeRepo = object : AppUpdateRepository {
-        override suspend fun checkForUpdate(currentVersionCode: Int) = UpdateCheckResult.UpToDate
+        override suspend fun checkForUpdate(currentVersionName: String) = UpdateCheckResult.UpToDate
         override fun downloadAndInstall(update: AvailableUpdate): Flow<UpdateDownloadState> = emptyFlow()
         override fun sweepStaleApks() = Unit
-        override suspend fun listReleasesSince(sinceVersionCode: Int) = releasesResult
+        override suspend fun listReleasesSince(sinceVersionName: String) = releasesResult
     }
 
     private fun makeViewModel() = ChangelogViewModel(fakeRepo)
