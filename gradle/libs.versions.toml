@@ -2,7 +2,7 @@
 agp = "9.5.2"
 kotlin = "2.4.21"
 compose-multiplatform = "1.12.2"
-ksp = "2.3.13"
+ksp = "2.3.14"
 coreKtx = "1.19.1"
 lifecycleRuntimeKtx = "2.11.0"
 activityCompose = "1.13.0"
