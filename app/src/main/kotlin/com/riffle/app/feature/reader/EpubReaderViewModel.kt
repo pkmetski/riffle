@@ -900,15 +900,20 @@ class EpubReaderViewModel constructor(
      */
     private fun applyArbiter(starting: com.riffle.core.domain.cadence.Feature) {
         com.riffle.core.domain.cadence.runArbiter(
-            currentRunning = com.riffle.core.domain.cadence.currentRunningFeature(
-                cadenceRunning = cadenceSession.state.value is com.riffle.core.domain.cadence.CadenceState.Running,
-                autoScrollRunning =
-                    formatting.autoScrollState.value is com.riffle.core.domain.autoscroll.AutoScrollState.Running,
+            currentRunning = com.riffle.core.domain.cadence.currentRunningFeatureExcluding(
+                starting = starting,
+                cadence = cadenceSession.state.value,
+                autoScroll = formatting.autoScrollState.value,
                 readaloudPlaying = playerCoordinator.state.value.connected && playerCoordinator.state.value.isPlaying,
             ),
             starting = starting,
             stopAutoScroll = formatting::stopAutoScroll,
-            pauseCadence = cadenceSession::pauseFor,
+            // Stop, not pause: Cadence has no cross-feature auto-resume, so parking it on an
+            // Auto-Scroll start would leave its HUD pill on-screen and resumable into a double-run
+            // (the reported "cadence not stopped" bug). This mirrors how starting Cadence stops a
+            // running Auto-Scroll. Readaloud's own pause-with-resume of Cadence stays on its
+            // dedicated collector (ADR 0044 / issue #403) and does not come through here.
+            pauseCadence = { cadenceSession.stop() },
             pauseReadaloud = playerCoordinator::pause,
         )
     }

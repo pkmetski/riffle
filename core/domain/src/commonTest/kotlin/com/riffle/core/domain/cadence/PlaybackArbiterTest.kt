@@ -1,10 +1,72 @@
 package com.riffle.core.domain.cadence
 
+import com.riffle.core.domain.autoscroll.AutoScrollSpeed
+import com.riffle.core.domain.autoscroll.AutoScrollState
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class PlaybackArbiterTest {
+
+    private val speed = AutoScrollSpeed.of(250)
+
+    @Test
+    fun aPausedCadenceStillOccupiesTheSlotWhenAutoScrollStarts() {
+        // Regression (issue: "cadence paused + autoscroll started leaves cadence running"): a paused
+        // Cadence must still be seen as the running feature so starting Auto-Scroll parks it. The
+        // old snapshot counted only `Running`, so a paused Cadence was invisible and survived.
+        assertEquals(
+            Feature.Cadence,
+            currentRunningFeatureExcluding(
+                starting = Feature.AutoScroll,
+                cadence = CadenceState.Paused(speed, PauseCause.PanelOpen),
+                autoScroll = AutoScrollState.Idle,
+                readaloudPlaying = false,
+            ),
+        )
+    }
+
+    @Test
+    fun aPausedAutoScrollStillOccupiesTheSlotWhenCadenceStarts() {
+        assertEquals(
+            Feature.AutoScroll,
+            currentRunningFeatureExcluding(
+                starting = Feature.Cadence,
+                cadence = CadenceState.Idle,
+                autoScroll = AutoScrollState.Paused(speed, com.riffle.core.domain.autoscroll.PauseCause.PanelOpen),
+                readaloudPlaying = false,
+            ),
+        )
+    }
+
+    @Test
+    fun theFeatureBeingStartedDoesNotCountAsItsOwnCompetitor() {
+        // Starting Cadence while Cadence itself is Paused must surface the OTHER occupying feature,
+        // not Cadence — otherwise priority picks Cadence, onStart no-ops, and a paused Auto-Scroll
+        // is never parked.
+        assertEquals(
+            Feature.AutoScroll,
+            currentRunningFeatureExcluding(
+                starting = Feature.Cadence,
+                cadence = CadenceState.Paused(speed, PauseCause.PanelOpen),
+                autoScroll = AutoScrollState.Paused(speed, com.riffle.core.domain.autoscroll.PauseCause.PanelOpen),
+                readaloudPlaying = false,
+            ),
+        )
+    }
+
+    @Test
+    fun nothingOccupiesTheSlotWhenOnlyTheStartingFeatureIsPaused() {
+        assertEquals(
+            Feature.None,
+            currentRunningFeatureExcluding(
+                starting = Feature.Cadence,
+                cadence = CadenceState.Paused(speed, PauseCause.PanelOpen),
+                autoScroll = AutoScrollState.Idle,
+                readaloudPlaying = false,
+            ),
+        )
+    }
 
     @Test
     fun `starting None is a noop`() {

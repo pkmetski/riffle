@@ -99,6 +99,29 @@ class CadenceControllerTest {
     }
 
     @Test
+    fun `setDefaultSpeed does not override a running session's live speed`() = runController { c ->
+        // Regression (volume-key RPM nudge reverted): a nudge persists `cadenceWpm`, the preference
+        // collector re-emits it, and setDefaultSpeed used to also stomp the LIVE ticker — snapping
+        // the speed back. setDefaultSpeed must now only seed future Starts, leaving the live session
+        // on the user's nudged speed. `s0` has five words: 500 ms dwell at the running 600 wpm,
+        // 3750 ms at the re-emitted 80 wpm. If the live ticker were stomped we'd still be on `s0` at
+        // 700 ms.
+        c.bind(FakeSource(listOf(
+            "c#s0" to "one two three four five",
+            "c#s1" to "six seven eight",
+        )))
+        c.dispatch(CadenceEvent.Start)
+        runCurrent()
+        assertEquals("c#s0", c.currentFragment.value)
+
+        c.setDefaultSpeed(AutoScrollSpeed.of(AutoScrollSpeed.MIN_WPM))
+
+        advanceTimeBy(700L)
+        assertEquals("c#s1", c.currentFragment.value)
+        assertEquals(AutoScrollSpeed.of(600), (c.state.value as CadenceState.Running).speed)
+    }
+
+    @Test
     fun `pauseFor ReadaloudStarted freezes cadence`() = runController { c ->
         c.bind(FakeSource(listOf("c#s0" to "one two three four five six seven eight")))
         c.dispatch(CadenceEvent.Start)
