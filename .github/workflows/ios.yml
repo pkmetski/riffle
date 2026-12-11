@@ -325,7 +325,10 @@ jobs:
   integration-test:
     name: Integration tests
     runs-on: macos-15
-    timeout-minutes: 15
+    # 30, not 15: the test itself runs in ~2 min, but a cold macos-15 runner can spend most of a
+    # tight 15-min budget on image boot + gradle/Kotlin-Native setup before the step starts,
+    # timing the job out with no steps completed. 30 absorbs that provisioning variance.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-gradle
@@ -345,7 +348,9 @@ jobs:
   database-test:
     name: Database tests (core:database)
     runs-on: macos-15
-    timeout-minutes: 15
+    # 30, not 15: see integration-test above — a cold runner's boot + setup can exhaust a 15-min
+    # budget before the Kotlin/Native database test runs, timing out with no steps completed.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-gradle
