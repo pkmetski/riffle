@@ -301,14 +301,15 @@ final class AnnotationBridgeTests: XCTestCase {
         // The settle gives the Task and Readium's JS time to run before the polling loop begins.
         settle(seconds: 1.0)
         XCTAssertGreaterThan(decorationCount(bridge, group: ReaderDecorationGroups.shared.bookmarks), 0)
-        // 0.5 s settle: the decoration div exists (above) but Readium applies the `.riffle-sidemark`
-        // CSS class in a subsequent rAF. On slow CI runners that rAF can be starved during the
-        // evalWithRetry JS-eval loop (each eval holds the WKWebView busy), so without this settle
-        // the class never appears within the 40-retry window. Giving the RunLoop 0.5 s here
-        // guarantees the rAF fires before polling starts.
-        settle(seconds: 0.5)
+        // 1 s settle: the decoration div exists (above) but Readium applies the `.riffle-sidemark`
+        // CSS class in a subsequent rAF. On loaded CI runners (parallel simulator clones sharing
+        // one host) that rAF can be starved during the evalWithRetry JS-eval loop (each eval holds
+        // the WKWebView busy), so the class may not appear within the default window. A longer
+        // pre-poll settle lets the rAF fire uncontended first, and a 60 s deadline gives the loop
+        // more headroom before giving up.
+        settle(seconds: 1.0)
         XCTAssertGreaterThan(
-            evalWithRetry(bridge, "document.querySelectorAll('.riffle-sidemark').length"),
+            evalWithRetry(bridge, "document.querySelectorAll('.riffle-sidemark').length", totalTimeout: 60),
             0,
             "the bookmark must be a sidemark; the blue background wash it replaced sat on the text"
         )
