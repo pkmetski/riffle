@@ -40,7 +40,12 @@ jobs:
       - uses: ./.github/actions/setup-fonts
       # riffleChecks runs the custom lints + test guardrails; module `check` (their other hook)
       # is never invoked on CI, so they must be listed explicitly here.
-      - run: ./gradlew lint riffleChecks
+      # --no-configuration-cache: AGP's lint tool classpath (:core:database:androidLintTool →
+      # lint-gradle) isn't CC-serializable, and resolving it during CC store under the
+      # gradle-actions read-only cache fails non-deterministically on a cold cache. The riffleChecks
+      # tasks reference Project at execution time and are CC-incompatible anyway, so the cache is
+      # discarded every run regardless — disabling it here loses nothing and removes the flake.
+      - run: ./gradlew lint riffleChecks --no-configuration-cache
       # buildSrc tests (TestGuardrailLint, ServerReferenceLint, AndroidImportLint, …) are not
       # included in the root project's `test` lifecycle since Gradle 8+. Run them explicitly.
       - run: ./gradlew -p buildSrc test
