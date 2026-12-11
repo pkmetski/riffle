@@ -88,6 +88,49 @@ final class IosContinuousScrollViewSeamTests: XCTestCase {
         XCTAssertFalse(moved, "scrollByPx should return false when already at the bottom")
     }
 
+    // MARK: Cold-open land after the above chapter measures last (branch q1713 parity)
+
+    /// iOS counterpart to the Android `ContinuousWindowControllerScrollGateTest` guard for the
+    /// cold-open "jumps to the previous chapter" bug.
+    ///
+    /// On Android the bug is a NestedScrollView quirk: when the prepended above-chapter grows its
+    /// slot in the same measurement pass that fires the initial scroll, `scrollTo` runs before the
+    /// deferred layout updates the scroll range, so it clamps the landing short — into the previous
+    /// chapter. iOS cannot hit this because `onHeightMeasured` updates `contentSize` synchronously
+    /// (updateContentHeight) BEFORE it scrolls/compensates, and positions WebViews with manual
+    /// frames rather than Auto Layout. This test pins that: with the above chapter (c1) measuring
+    /// LAST and large, the viewport must stay inside the target chapter (c2), never fall back to c1.
+    func testColdOpenLandStaysInTargetChapterWhenAboveChapterMeasuresLast() {
+        let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.setupSlots(
+            spineHrefs: ["c1.xhtml", "c2.xhtml", "c3.xhtml"],
+            initialHref: "c2.xhtml",
+            initialProgression: 0.02,
+            prefs: makePrefs()
+        )
+        view.layoutIfNeeded()
+
+        // Target c2 measures first → initial scroll applies while c1 above is still placeholder.
+        view.simulateHeightMeasuredForTest(href: "c2.xhtml", heightPx: 26000)
+        // Below neighbour measures (no effect on the above-viewport land).
+        view.simulateHeightMeasuredForTest(href: "c3.xhtml", heightPx: 30000)
+        // The ABOVE chapter c1 measures LAST and grows large — the exact ordering that clamps the
+        // landing into the previous chapter on Android.
+        view.simulateHeightMeasuredForTest(href: "c1.xhtml", heightPx: 35000)
+        view.layoutIfNeeded()
+
+        // Final slot layout: c1 = [0, 35000), c2 = [35000, 61000). The land must be within c2.
+        let offsetY = view.contentOffsetYForTest
+        XCTAssertGreaterThanOrEqual(
+            offsetY, 35000,
+            "Cold-open land clamped into the previous chapter c1: offset \(offsetY) is above c2's top (35000)"
+        )
+        XCTAssertLessThan(
+            offsetY, 61000,
+            "Cold-open land overshot past the target chapter c2: offset \(offsetY)"
+        )
+    }
+
     // MARK: R-03: clearSelection (structural check — JS cannot run without a live WebView process)
 
     func testClearSelectionDoesNotCrash() {
