@@ -155,11 +155,7 @@ class SearchHarnessTest : KoinTest {
         composeTestRule.onNodeWithContentDescription(StubAbsServer.TEST_STANDALONE_ITEM_TITLE).performClick()
         assertReaderReady()
 
-        showTopAppBar()
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithContentDescription("Search").performClick()
+        tapTopBarAction("Search")
 
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithTag(TestTags.READER_SEARCH_FIELD).fetchSemanticsNodes().isNotEmpty()
@@ -184,11 +180,7 @@ class SearchHarnessTest : KoinTest {
         composeTestRule.onNodeWithContentDescription(StubAbsServer.TEST_STANDALONE_ITEM_TITLE).performClick()
         assertReaderReady()
 
-        showTopAppBar()
-        composeTestRule.waitUntil(timeoutMillis = 10_000) {
-            composeTestRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithContentDescription("Search").performClick()
+        tapTopBarAction("Search")
 
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithTag(TestTags.READER_SEARCH_FIELD).fetchSemanticsNodes().isNotEmpty()
@@ -263,5 +255,20 @@ class SearchHarnessTest : KoinTest {
             }
         }
         throw AssertionError("showTopAppBar: Back button not visible after 3 tap attempts")
+    }
+
+    private fun tapTopBarAction(contentDescription: String) {
+        // The immersive top app bar auto-hides on a timer, so an action icon can vanish between a
+        // waitUntil that sees it and the click that resolves it; re-reveal and click in one loop.
+        repeat(3) {
+            showTopAppBar()
+            try {
+                composeTestRule.onNodeWithContentDescription(contentDescription).performClick()
+                return
+            } catch (_: AssertionError) {
+                // Bar re-hid before the click landed — re-reveal and retry.
+            }
+        }
+        throw AssertionError("tapTopBarAction: '$contentDescription' not clickable after 3 attempts")
     }
 }
