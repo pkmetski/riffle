@@ -1030,14 +1030,16 @@ internal class ContinuousWindowController(
                         }
                     } else {
                         port.scrollTo(y)
-                        // NestedScrollView clamps scrollTo() to the scroll range of the currently
-                        // LAID-OUT child heights. When a prepended above-chapter grew its slot in
-                        // this same measurement pass, that slot has not been through a layout
-                        // traversal yet (this port.post runs before it), so the range is still the
-                        // placeholder sum and the target Y is clamped short — landing inside the
-                        // previous chapter. Re-assert once the grown slots are laid out.
+                        // Re-assert after layout: the port.post scrollTo above clamps against the
+                        // stale pre-layout scroll range when an above-chapter grew its slot this pass,
+                        // landing short in the previous chapter (same clamp family as #1109).
+                        val landGeneration = windowGeneration
                         port.postAfterLayout {
-                            if (landingHoldTargetY == y && port.currentScrollY != y) port.scrollTo(y)
+                            if (landGeneration == windowGeneration &&
+                                landingHoldTargetY == y && port.currentScrollY != y
+                            ) {
+                                port.scrollTo(y)
+                            }
                         }
                         // Re-resolve after scrollTo: a synchronous forward shift in
                         // handleScrollChange may have changed the index of the target WebView.

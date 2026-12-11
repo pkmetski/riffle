@@ -268,11 +268,13 @@ class ContinuousWindowControllerScrollGateTest {
     @Test
     fun `hard-snap initial land re-asserts scrollTo via postAfterLayout so a late-measuring above chapter does not clamp the landing into the previous chapter`() {
         val source = resolveSource("ContinuousWindowController.kt").readText()
+        // Reflow-tolerant ([\s\S], bounded) so a ktlintFormat line-wrap does not false-red: the bare
+        // scrollTo(y), then a postAfterLayout re-assert that re-calls scrollTo(y) guarded against a
+        // stale window generation and an already-correct scroll.
         val reassert = Regex(
-            """port\.scrollTo\(y\)\s*(?://[^\n]*\n\s*)*""" +
-                """port\.postAfterLayout\s*\{\s*""" +
-                """if \(landingHoldTargetY == y && port\.currentScrollY != y\) port\.scrollTo\(y\)""",
-            RegexOption.MULTILINE,
+            """port\.scrollTo\(y\)[\s\S]{0,400}?""" +
+                """port\.postAfterLayout\s*\{[\s\S]{0,300}?""" +
+                """port\.scrollTo\(y\)""",
         )
         assertTrue(
             "The hard-snap initial land (postLandAt else branch) must re-assert port.scrollTo(y) via " +
@@ -280,6 +282,16 @@ class ContinuousWindowControllerScrollGateTest {
                 "in the same onHeightMeasured pass cannot clamp the landing short into the previous " +
                 "chapter. Without this re-assert the reader cold-opens inside the previous chapter.",
             reassert.containsMatchIn(source),
+        )
+        // The re-assert must be gated so a superseded window generation can't fire a stale scrollTo,
+        // matching the windowGeneration invariant every other postLandAt reveal closure carries.
+        val guardedBlock = Regex(
+            """port\.postAfterLayout\s*\{[\s\S]{0,300}?landGeneration == windowGeneration[\s\S]{0,250}?port\.scrollTo\(y\)""",
+        )
+        assertTrue(
+            "The postAfterLayout re-assert must capture windowGeneration before the layout callback and " +
+                "check it inside, so a re-land / new book open scheduled between does not fire a stale scrollTo.",
+            guardedBlock.containsMatchIn(source),
         )
     }
 
