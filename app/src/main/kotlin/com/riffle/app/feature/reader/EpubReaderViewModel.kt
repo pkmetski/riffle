@@ -899,21 +899,18 @@ class EpubReaderViewModel constructor(
      * the pause fan-out is deterministic.
      */
     private fun applyArbiter(starting: com.riffle.core.domain.cadence.Feature) {
-        com.riffle.core.domain.cadence.runArbiter(
-            currentRunning = com.riffle.core.domain.cadence.currentRunningFeatureExcluding(
-                starting = starting,
-                cadence = cadenceSession.state.value,
-                autoScroll = formatting.autoScrollState.value,
-                readaloudPlaying = playerCoordinator.state.value.connected && playerCoordinator.state.value.isPlaying,
-            ),
+        // Park every other occupying feature before [starting] activates (fan-out, not single
+        // winner — a Cadence paused by a now-playing Readaloud means two can be non-Idle at once).
+        // Cadence/Auto-Scroll are stopped (no cross-feature auto-resume, else the HUD pill lingers
+        // resumable into a double-run); Readaloud is paused (its audio resumes where it was, and its
+        // own playback-state collector re-parks the others on resume — ADR 0044 / issue #403).
+        com.riffle.core.domain.cadence.runArbiterOnStart(
             starting = starting,
+            cadence = cadenceSession.state.value,
+            autoScroll = formatting.autoScrollState.value,
+            readaloudPlaying = playerCoordinator.state.value.connected && playerCoordinator.state.value.isPlaying,
             stopAutoScroll = formatting::stopAutoScroll,
-            // Stop, not pause: Cadence has no cross-feature auto-resume, so parking it on an
-            // Auto-Scroll start would leave its HUD pill on-screen and resumable into a double-run
-            // (the reported "cadence not stopped" bug). This mirrors how starting Cadence stops a
-            // running Auto-Scroll. Readaloud's own pause-with-resume of Cadence stays on its
-            // dedicated collector (ADR 0044 / issue #403) and does not come through here.
-            pauseCadence = { cadenceSession.stop() },
+            stopCadence = cadenceSession::stop,
             pauseReadaloud = playerCoordinator::pause,
         )
     }

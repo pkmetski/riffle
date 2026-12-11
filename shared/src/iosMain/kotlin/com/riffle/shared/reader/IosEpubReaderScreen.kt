@@ -79,8 +79,7 @@ import com.riffle.core.domain.autoscroll.PauseCause
 import com.riffle.core.domain.autoscroll.layoutContextFor
 import com.riffle.core.domain.cadence.CadenceState
 import com.riffle.core.domain.cadence.Feature
-import com.riffle.core.domain.cadence.currentRunningFeatureExcluding
-import com.riffle.core.domain.cadence.runArbiter
+import com.riffle.core.domain.cadence.runArbiterOnStart
 import com.riffle.core.domain.effectiveOrientation
 import com.riffle.core.domain.normalizeEpubHref
 import com.riffle.core.domain.usecase.UpdateReadingProgress
@@ -1704,19 +1703,13 @@ fun EpubReaderScreen(
                             if (autoScrollState is AutoScrollState.Running) {
                                 autoScroll.dispatch(AutoScrollEvent.Stop)
                             } else {
-                                runArbiter(
-                                    currentRunning = currentRunningFeatureExcluding(
-                                        starting = Feature.AutoScroll,
-                                        cadence = cadenceState,
-                                        autoScroll = autoScrollState,
-                                        readaloudPlaying = readaloudPlayback.isPlaying,
-                                    ),
+                                runArbiterOnStart(
                                     starting = Feature.AutoScroll,
+                                    cadence = cadenceState,
+                                    autoScroll = autoScrollState,
+                                    readaloudPlaying = readaloudPlayback.isPlaying,
                                     stopAutoScroll = { autoScroll.dispatch(AutoScrollEvent.Stop) },
-                                    // Stop, not pause — matches Android: Cadence has no cross-feature
-                                    // auto-resume, so parking it would leave its pill resumable into
-                                    // a double-run.
-                                    pauseCadence = { cadence.stop() },
+                                    stopCadence = { cadence.stop() },
                                     pauseReadaloud = readaloudSession::pause,
                                 )
                                 autoScroll.dispatch(AutoScrollEvent.Start)
@@ -1733,16 +1726,13 @@ fun EpubReaderScreen(
                             if (cadenceRunning) {
                                 cadence.stop()
                             } else {
-                                runArbiter(
-                                    currentRunning = currentRunningFeatureExcluding(
-                                        starting = Feature.Cadence,
-                                        cadence = cadenceState,
-                                        autoScroll = autoScrollState,
-                                        readaloudPlaying = readaloudPlayback.isPlaying,
-                                    ),
+                                runArbiterOnStart(
                                     starting = Feature.Cadence,
+                                    cadence = cadenceState,
+                                    autoScroll = autoScrollState,
+                                    readaloudPlaying = readaloudPlayback.isPlaying,
                                     stopAutoScroll = { autoScroll.dispatch(AutoScrollEvent.Stop) },
-                                    pauseCadence = { cadence.stop() },
+                                    stopCadence = { cadence.stop() },
                                     pauseReadaloud = readaloudSession::pause,
                                 )
                                 scope.launch { startCadenceFromCurrentPage(navigator, cadence) }

@@ -16,11 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.riffle.core.models.HighlightColor
 import com.riffle.feature.designsystem.RiffleIcons
+import com.riffle.feature.designsystem.TestTags
 
 /**
  * The one highlight-colour swatch row both Readaloud and Cadence render — extracted from the
@@ -49,6 +51,7 @@ internal fun HighlightColorSwatches(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(36.dp)
+                    .testTag(TestTags.highlightColorSwatch(color.name))
                     .clip(CircleShape)
                     .then(
                         if (enabled) Modifier.clickable { onSelectedChange(color) } else Modifier,
