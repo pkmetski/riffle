@@ -221,6 +221,9 @@ jobs:
   xctest-unit-tests:
     name: XCTest unit tests (iOS)
     runs-on: macos-15
+    # needs: build caps peak macOS-runner usage — 7 parallel macOS jobs starve the runner pool and
+    # a random pair gets cancelled while queued; this job links the XCFramework build assembles.
+    needs: build
     # 90 min: framework link (~10 min) + xcodebuild test iosAppUnitTests (~46 min on fast runner).
     # Runs in parallel with the unit-test job so K/N compilation no longer blocks xcodebuild.
     timeout-minutes: 90
@@ -365,6 +368,9 @@ jobs:
   harness-test-phone:
     name: Harness tests (phone)
     runs-on: macos-15
+    # needs: build caps peak macOS-runner usage (see xctest-unit-tests); this job builds on the
+    # same XCFramework the build job assembles, so gating it also removes a redundant cold build.
+    needs: build
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
