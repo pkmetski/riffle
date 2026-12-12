@@ -75,7 +75,9 @@ final class AnnotationBridgeTests: XCTestCase {
 
         bridge.openEpub(filePath: bundledEpubPath("test.epub"), locatorJson: nil)
 
-        guard XCTWaiter().wait(for: [loaded], timeout: 30) == .completed else {
+        // 60 s, not 30: whichever test sorts first on a freshly launched clone pays the cold WKWebView
+        // + Readium warm-up cost, which exceeds 30 s on a loaded CI runner (siblings then load in ~3 s).
+        guard XCTWaiter().wait(for: [loaded], timeout: 60) == .completed else {
             XCTFail("the fixture EPUB never reported a page load, so the annotation seam cannot be exercised")
             return nil
         }
@@ -300,16 +302,16 @@ final class AnnotationBridgeTests: XCTestCase {
         // probes each wait the full 20 s timeout — piling up 40 × 20 s = 800 s of wall time.
         // The settle gives the Task and Readium's JS time to run before the polling loop begins.
         settle(seconds: 1.0)
-        XCTAssertGreaterThan(decorationCount(bridge, group: ReaderDecorationGroups.shared.bookmarks), 0)
+        XCTAssertGreaterThan(decorationCount(bridge, group: ReaderDecorationGroups.shared.bookmarks, totalTimeout: 60), 0)
         // 1 s settle: the decoration div exists (above) but Readium applies the `.riffle-sidemark`
         // CSS class in a subsequent rAF. On loaded CI runners (parallel simulator clones sharing
         // one host) that rAF can be starved during the evalWithRetry JS-eval loop (each eval holds
         // the WKWebView busy), so the class may not appear within the default window. A longer
-        // pre-poll settle lets the rAF fire uncontended first, and a 60 s deadline gives the loop
-        // more headroom before giving up.
+        // pre-poll settle lets the rAF fire uncontended first, and a generous deadline gives the
+        // loop headroom before giving up.
         settle(seconds: 1.0)
         XCTAssertGreaterThan(
-            evalWithRetry(bridge, "document.querySelectorAll('.riffle-sidemark').length", totalTimeout: 60),
+            evalWithRetry(bridge, "document.querySelectorAll('.riffle-sidemark').length", totalTimeout: 90),
             0,
             "the bookmark must be a sidemark; the blue background wash it replaced sat on the text"
         )

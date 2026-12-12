@@ -59,7 +59,7 @@ class EpubRepositoryTest {
         positionStore = FakePositionStore()
         val sourceRepo = fakeServerRepository(source.url("/").toString().trimEnd('/'))
         repo = JvmEpubRepositoryImpl(
-            fileStore = AndroidEpubFileStore(downloadsDir = downloadsDir, cacheDir = cacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepo, mapOf("source-1" to "test-token")),
             positionStore = positionStore,
         )
@@ -165,7 +165,7 @@ class EpubRepositoryTest {
     fun `openEpub with cache miss notifies local availability changed`() = runTest {
         val events = RecordingLocalAvailabilityEvents()
         repo = JvmEpubRepositoryImpl(
-            fileStore = AndroidEpubFileStore(downloadsDir = downloadsDir, cacheDir = cacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(fakeServerRepository(source.url("/").toString().trimEnd('/')), mapOf("source-1" to "test-token")),
             positionStore = positionStore,
             localAvailabilityEvents = events,
@@ -427,7 +427,7 @@ class EpubRepositoryTest {
 
     private fun repoWith(sourceRepository: SourceRepository, tokens: Map<String, String>): JvmEpubRepository =
         JvmEpubRepositoryImpl(
-            fileStore = AndroidEpubFileStore(downloadsDir = downloadsDir, cacheDir = cacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepository, tokens),
             positionStore = positionStore,
         )

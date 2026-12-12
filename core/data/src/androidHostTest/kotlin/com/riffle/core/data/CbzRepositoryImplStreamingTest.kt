@@ -95,7 +95,7 @@ class CbzRepositoryImplStreamingTest {
     )
 
     private fun makeFileStore(cacheDir: File, downloadsDir: File): FileStore =
-        AndroidCbzFileStore(downloadsDir = downloadsDir, cacheDir = cacheDir)
+        TestNamespaceFileStore(mapOf(NS_CBZ_DOWNLOADS to downloadsDir, NS_CBZ_CACHE to cacheDir))
 
     private fun makeRepo(
         fileStore: FileStore,
