@@ -15,6 +15,12 @@ import java.io.File
  * unify, Downloads was wired to a store that rooted every namespace at `filesDir/<namespace>` while
  * the readers wrote caches under `cacheDir/<type>s` and downloads under `filesDir/downloads/<type>s`,
  * so every cached or downloaded ebook/comic/audiobook was invisible to the Downloads screen.
+ *
+ * Android-only by construction: [AndroidContentFileStore] maps namespaces to Android `cacheDir`
+ * vs `filesDir` using `java.io.File`, which has no `commonMain` equivalent. The iOS side cannot
+ * split this way — it routes every content writer and the Downloads scanner through a single
+ * uniform-rooting `IosFileStore` — so its parity counterpart is `IosDownloadsRepositoryTest`,
+ * which exercises the iOS scan path. Hence the `Parity-skip` trailer on this class.
  */
 class AndroidContentFileStoreTest {
 
