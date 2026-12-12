@@ -187,7 +187,9 @@ jobs:
             :feature:shell-ui:iosSimulatorArm64Test \
             :feature:downloads:iosSimulatorArm64Test \
             :core:logging:iosSimulatorArm64Test \
-            :core:database-api:iosSimulatorArm64Test
+            :core:database-api:iosSimulatorArm64Test \
+            :core:data:iosSimulatorArm64Test \
+            :core:database:iosSimulatorArm64Test
 
       - name: Upload iOS commonTest reports
         if: always()
@@ -210,6 +212,8 @@ jobs:
             core/catalog-chitanka/build/reports/tests/
             core/logging/build/reports/tests/
             core/database-api/build/reports/tests/
+            core/data/build/reports/tests/
+            core/database/build/reports/tests/
             shared/build/reports/tests/
             feature/library/build/reports/tests/
             feature/navigation/build/reports/tests/
@@ -330,50 +334,14 @@ jobs:
           path: xcodebuild-unit-test.log
           if-no-files-found: ignore
 
-  integration-test:
-    name: Integration tests
-    runs-on: macos-15
-    # 30, not 15: the test itself runs in ~2 min, but a cold macos-15 runner can spend most of a
-    # tight 15-min budget on image boot + gradle/Kotlin-Native setup before the step starts,
-    # timing the job out with no steps completed. 30 absorbs that provisioning variance.
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-gradle
-        with:
-          java-version: '17'
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run iOS data-layer integration tests (core:data)
-        run: ./gradlew :core:data:iosSimulatorArm64Test
-      - name: Upload iOS integration test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-integration-test-reports
-          path: core/data/build/reports/tests/
-          if-no-files-found: ignore
-
-  database-test:
-    name: Database tests (core:database)
-    runs-on: macos-15
-    # 30, not 15: see integration-test above — a cold runner's boot + setup can exhaust a 15-min
-    # budget before the Kotlin/Native database test runs, timing out with no steps completed.
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-gradle
-        with:
-          java-version: '17'
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run iOS database tests
-        run: ./gradlew :core:database:iosSimulatorArm64Test
-      - name: Upload iOS database test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-database-test-reports
-          path: core/database/build/reports/tests/
-          if-no-files-found: ignore
+  # NOTE: :core:data and :core:database iosSimulatorArm64Test used to run as two separate macos-15
+  # jobs ("Integration tests" / "Database tests (core:database)"). They were folded into the
+  # unit-test job above: seven concurrent macos-15 jobs exceeded the hosted-runner pool, so one job
+  # per run never acquired a runner and was cancelled with zero steps (empty runner_name), failing
+  # the required check. Folding the two fast gradle-only K/N test runs into unit-test cuts the pool
+  # to five jobs so every job acquires a runner. iOS coverage is unchanged (both modules still run
+  # on the simulator target); the "Integration tests" / "Database tests (core:database)" required
+  # contexts remain reported by the android workflow.
 
   harness-test-phone:
     name: Harness tests (phone)
