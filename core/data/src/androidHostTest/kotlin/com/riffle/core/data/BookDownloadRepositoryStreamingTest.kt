@@ -40,7 +40,7 @@ class BookDownloadRepositoryStreamingTest {
         val epubCacheDir = tmp.newFolder("epub-cache")
         val epubDownloadsDir = tmp.newFolder("epub-downloads")
         val repository = EpubRepositoryImpl(
-            fileStore = AndroidEpubFileStore(downloadsDir = epubDownloadsDir, cacheDir = epubCacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to epubDownloadsDir, NS_EPUB_CACHE to epubCacheDir)),
             catalogRegistry = registry,
             positionStore = positionStore,
         )
@@ -60,7 +60,7 @@ class BookDownloadRepositoryStreamingTest {
         val pdfCacheDir = tmp.newFolder("pdf-cache")
         val pdfDownloadsDir = tmp.newFolder("pdf-downloads")
         val repository = PdfRepositoryImpl(
-            fileStore = AndroidPdfFileStore(downloadsDir = pdfDownloadsDir, cacheDir = pdfCacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_PDF_DOWNLOADS to pdfDownloadsDir, NS_PDF_CACHE to pdfCacheDir)),
             catalogRegistry = registry,
             positionStore = positionStore,
         )
@@ -80,7 +80,7 @@ class BookDownloadRepositoryStreamingTest {
         val cbzCacheDir = tmp.newFolder("cbz-cache")
         val cbzDownloadsDir = tmp.newFolder("cbz-downloads")
         val repository = JvmCbzRepositoryImpl(
-            fileStore = AndroidCbzFileStore(downloadsDir = cbzDownloadsDir, cacheDir = cbzCacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_CBZ_DOWNLOADS to cbzDownloadsDir, NS_CBZ_CACHE to cbzCacheDir)),
             catalogRegistry = registry,
             positionStore = positionStore,
             dispatchers = com.riffle.core.domain.DefaultDispatcherProvider,

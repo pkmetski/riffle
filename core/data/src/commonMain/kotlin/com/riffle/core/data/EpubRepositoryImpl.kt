@@ -25,8 +25,9 @@ import okio.Path.Companion.toPath
  * - Downloads: [NS_EPUB_DOWNLOADS]
  * - Cache: [NS_EPUB_CACHE]
  *
- * On Android, the [FileStore] is [AndroidEpubFileStore], which maps the namespace constants
- * to the directories the legacy [LocalStoreImpl] used — so on-disk paths are unchanged.
+ * On Android, the [FileStore] is `AndroidContentFileStore`, the single store shared with the
+ * Downloads scanner, which maps the namespace constants to the directories the legacy
+ * [LocalStoreImpl] used — so on-disk paths are unchanged.
  * On iOS, the [FileStore] is [IosFileStore], rooted in the Documents directory.
  *
  * JVM-specific extensions (openEpub, openEpubForMetadata, cacheEpub) live in `JvmEpubRepositoryImpl`

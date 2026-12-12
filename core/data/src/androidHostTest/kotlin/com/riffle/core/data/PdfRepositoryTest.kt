@@ -55,7 +55,7 @@ class PdfRepositoryTest {
         positionStore = FakePdfPositionStore()
         val sourceRepo = fakeServerRepository(source.url("/").toString().trimEnd('/'))
         repo = JvmPdfRepositoryImpl(
-            fileStore = AndroidPdfFileStore(downloadsDir = downloadsDir, cacheDir = cacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_PDF_DOWNLOADS to downloadsDir, NS_PDF_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepo, mapOf("source-1" to "test-token")),
             positionStore = positionStore,
         )
@@ -290,7 +290,7 @@ class PdfRepositoryTest {
 
     private fun repoWith(sourceRepository: SourceRepository, tokens: Map<String, String>): JvmPdfRepository =
         JvmPdfRepositoryImpl(
-            fileStore = AndroidPdfFileStore(downloadsDir = downloadsDir, cacheDir = cacheDir),
+            fileStore = TestNamespaceFileStore(mapOf(NS_PDF_DOWNLOADS to downloadsDir, NS_PDF_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepository, tokens),
             positionStore = positionStore,
         )

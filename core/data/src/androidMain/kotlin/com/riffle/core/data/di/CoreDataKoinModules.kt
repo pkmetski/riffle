@@ -12,12 +12,11 @@ import com.riffle.core.catalog.radioes.RadioEsCatalogFactory
 import com.riffle.core.common.Clock
 import com.riffle.core.common.EncryptedKeyValueStore
 import com.riffle.core.common.FileStore
-import com.riffle.core.data.AndroidCbzFileStore
+import com.riffle.core.data.AndroidContentDirs
+import com.riffle.core.data.AndroidContentFileStore
 import com.riffle.core.data.AndroidCrashReportRepositoryImpl
 import com.riffle.core.data.AndroidDeviceLabelResolver
-import com.riffle.core.data.AndroidEpubFileStore
 import com.riffle.core.data.AndroidKeyValueStore
-import com.riffle.core.data.AndroidPdfFileStore
 import com.riffle.core.data.AndroidSidecarClipInspector
 import com.riffle.core.data.AndroidStorytellerSidecarFetcher
 import com.riffle.core.data.AnnotationPullSweep
@@ -84,6 +83,13 @@ import com.riffle.core.data.LocalStoreImpl
 import com.riffle.core.data.LocalStoreMigrator
 import com.riffle.core.data.LocalToReadStore
 import com.riffle.core.data.LocalToReadStoreImpl
+import com.riffle.core.data.NS_AUDIOBOOK_CACHE
+import com.riffle.core.data.NS_CBZ_CACHE
+import com.riffle.core.data.NS_CBZ_DOWNLOADS
+import com.riffle.core.data.NS_EPUB_CACHE
+import com.riffle.core.data.NS_EPUB_DOWNLOADS
+import com.riffle.core.data.NS_PDF_CACHE
+import com.riffle.core.data.NS_PDF_DOWNLOADS
 import com.riffle.core.data.OfflineAvailabilitySnapshot
 import com.riffle.core.data.PanelViewPreferencesStoreImpl
 import com.riffle.core.data.PlaylistSweep
@@ -319,6 +325,9 @@ const val CATALOG_FACTORIES_BY_SOURCE_TYPE = "catalogFactoriesBySourceType"
 const val SOURCE_ADAPTERS_BY_SOURCE_TYPE = "sourceAdaptersBySourceType"
 
 // Named qualifier strings for File instances
+private fun contentDir(context: android.content.Context, namespace: String): File =
+    AndroidContentDirs.rootFor(namespace, context.filesDir, context.cacheDir).also { it.mkdirs() }
+
 private const val EPUB_CACHE_DIR = "epubCacheDir"
 private const val PDF_CACHE_DIR = "pdfCacheDir"
 private const val CBZ_CACHE_DIR = "cbzCacheDir"
@@ -404,6 +413,10 @@ private val coreDataDatabaseModule = module {
 
 private val coreDataLocalStoreModule = module {
     single<FileStore> { FilesdirFileStore(androidContext()) }
+    single {
+        val ctx = androidContext()
+        AndroidContentFileStore(filesDir = ctx.filesDir, cacheDir = ctx.cacheDir)
+    }
     single<TokenStorage> { KeystoreTokenStorage(androidContext(), get()) }
     single<EncryptedKeyValueStore> { KeystoreEncryptedKeyValueStore(androidContext()) }
     single<AnnotationStore> { AnnotationStoreImpl(get(), get(), get()) }
@@ -437,18 +450,10 @@ private val coreDataLocalStoreModule = module {
     single<File>(named(CRASH_REPORT_DIR)) {
         File(androidContext().filesDir, "crash_reports").apply { mkdirs() }
     }
-    single<File>(named(EPUB_CACHE_DIR)) {
-        androidContext().cacheDir.resolve("epubs").also { it.mkdirs() }
-    }
-    single<File>(named(PDF_CACHE_DIR)) {
-        androidContext().cacheDir.resolve("pdfs").also { it.mkdirs() }
-    }
-    single<File>(named(CBZ_CACHE_DIR)) {
-        androidContext().cacheDir.resolve("cbz").also { it.mkdirs() }
-    }
-    single<File>(named(AUDIOBOOK_CACHE_DIR)) {
-        androidContext().cacheDir.resolve("audiobooks").also { it.mkdirs() }
-    }
+    single<File>(named(EPUB_CACHE_DIR)) { contentDir(androidContext(), NS_EPUB_CACHE) }
+    single<File>(named(PDF_CACHE_DIR)) { contentDir(androidContext(), NS_PDF_CACHE) }
+    single<File>(named(CBZ_CACHE_DIR)) { contentDir(androidContext(), NS_CBZ_CACHE) }
+    single<File>(named(AUDIOBOOK_CACHE_DIR)) { contentDir(androidContext(), NS_AUDIOBOOK_CACHE) }
     single<File>(named(AUDIOBOOK_DOWNLOADS_DIR)) {
         androidContext().filesDir.resolve("downloads/audiobooks").also { it.mkdirs() }
     }
@@ -458,31 +463,19 @@ private val coreDataLocalStoreModule = module {
         LocalStoreImpl(get(named(EPUB_CACHE_DIR)), ".epub", get())
     }
     single<LocalStore>(named(EPUB_DOWNLOADS_STORE)) {
-        LocalStoreImpl(
-            androidContext().filesDir.resolve("downloads/epubs").also { it.mkdirs() },
-            ".epub",
-            get(),
-        )
+        LocalStoreImpl(contentDir(androidContext(), NS_EPUB_DOWNLOADS), ".epub", get())
     }
     single<LocalStore>(named(PDF_CACHE_STORE)) {
         LocalStoreImpl(get(named(PDF_CACHE_DIR)), ".pdf", get())
     }
     single<LocalStore>(named(PDF_DOWNLOADS_STORE)) {
-        LocalStoreImpl(
-            androidContext().filesDir.resolve("downloads/pdfs").also { it.mkdirs() },
-            ".pdf",
-            get(),
-        )
+        LocalStoreImpl(contentDir(androidContext(), NS_PDF_DOWNLOADS), ".pdf", get())
     }
     single<LocalStore>(named(CBZ_CACHE_STORE)) {
         LocalStoreImpl(get(named(CBZ_CACHE_DIR)), ".cbz", get())
     }
     single<LocalStore>(named(CBZ_DOWNLOADS_STORE)) {
-        LocalStoreImpl(
-            androidContext().filesDir.resolve("downloads/cbz").also { it.mkdirs() },
-            ".cbz",
-            get(),
-        )
+        LocalStoreImpl(contentDir(androidContext(), NS_CBZ_DOWNLOADS), ".cbz", get())
     }
 
     single {
@@ -491,12 +484,12 @@ private val coreDataLocalStoreModule = module {
         val libraryItemDao = get<com.riffle.core.database.LibraryItemDao>()
         LocalStoreMigrator(
             stores = listOf(
-                ctx.cacheDir.resolve("epubs") to ".epub",
-                ctx.filesDir.resolve("downloads/epubs") to ".epub",
-                ctx.cacheDir.resolve("pdfs") to ".pdf",
-                ctx.filesDir.resolve("downloads/pdfs") to ".pdf",
-                ctx.cacheDir.resolve("cbz") to ".cbz",
-                ctx.filesDir.resolve("downloads/cbz") to ".cbz",
+                contentDir(ctx, NS_EPUB_CACHE) to ".epub",
+                contentDir(ctx, NS_EPUB_DOWNLOADS) to ".epub",
+                contentDir(ctx, NS_PDF_CACHE) to ".pdf",
+                contentDir(ctx, NS_PDF_DOWNLOADS) to ".pdf",
+                contentDir(ctx, NS_CBZ_CACHE) to ".cbz",
+                contentDir(ctx, NS_CBZ_DOWNLOADS) to ".cbz",
             ),
             resolveServerId = { itemId -> libraryItemDao.findSourceIdForItem(itemId) },
             dispatchers = dispatchers,
@@ -505,7 +498,7 @@ private val coreDataLocalStoreModule = module {
 
     single<DownloadsRepository> {
         DownloadsRepositoryImpl(
-            fileStore = get(),
+            fileStore = get<AndroidContentFileStore>(),
             localAvailabilityEvents = get(),
         )
     }
@@ -747,12 +740,8 @@ private val coreDataRepositoriesModule = module {
     single<AnnotationsLibraryRepository> { AnnotationsLibraryRepositoryImpl(get(), get(), get()) }
 
     single<JvmEpubRepository> {
-        val ctx = androidContext()
         JvmEpubRepositoryImpl(
-            fileStore = AndroidEpubFileStore(
-                downloadsDir = ctx.filesDir.resolve("downloads/epubs").also { it.mkdirs() },
-                cacheDir = ctx.cacheDir.resolve("epubs").also { it.mkdirs() },
-            ),
+            fileStore = get<AndroidContentFileStore>(),
             catalogRegistry = get(),
             positionStore = get(),
             localAvailabilityEvents = get(),
@@ -762,12 +751,8 @@ private val coreDataRepositoriesModule = module {
     single<EpubRepository> { get<JvmEpubRepository>() }
 
     single<JvmPdfRepository> {
-        val ctx = androidContext()
         JvmPdfRepositoryImpl(
-            fileStore = AndroidPdfFileStore(
-                downloadsDir = ctx.filesDir.resolve("downloads/pdfs").also { it.mkdirs() },
-                cacheDir = ctx.cacheDir.resolve("pdfs").also { it.mkdirs() },
-            ),
+            fileStore = get<AndroidContentFileStore>(),
             catalogRegistry = get(),
             positionStore = get(),
             localAvailabilityEvents = get(),
@@ -776,12 +761,8 @@ private val coreDataRepositoriesModule = module {
     single<PdfRepository> { get<JvmPdfRepository>() }
 
     single<JvmCbzRepository> {
-        val ctx = androidContext()
         JvmCbzRepositoryImpl(
-            fileStore = AndroidCbzFileStore(
-                downloadsDir = ctx.filesDir.resolve("downloads/cbz").also { it.mkdirs() },
-                cacheDir = ctx.cacheDir.resolve("cbz").also { it.mkdirs() },
-            ),
+            fileStore = get<AndroidContentFileStore>(),
             catalogRegistry = get(),
             positionStore = get(),
             localAvailabilityEvents = get(),
