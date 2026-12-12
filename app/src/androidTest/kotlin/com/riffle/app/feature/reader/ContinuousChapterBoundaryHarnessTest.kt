@@ -349,6 +349,19 @@ class ContinuousChapterBoundaryHarnessTest : KoinTest {
             gated,
         )
 
+        // The tall target chapter's full content-height measurement (applyChapterHeight) can land a
+        // frame or two after isFirstLoadComplete flips true; on a slow CI emulator, sampling the slot
+        // immediately sometimes catches it still at ~viewport height, failing the precondition below
+        // spuriously. Wait until a loaded chapter slot actually exceeds the renderable cap first.
+        composeTestRule.waitUntil(timeoutMillis = 20_000) {
+            var tallEnough = false
+            composeTestRule.activityRule.scenario.onActivity {
+                val tallest = loadedWebViews(reader).maxByOrNull { it.slot.height }
+                tallEnough = (tallest?.slot?.height ?: 0) > reader.maxRenderableHeightPxForTest
+            }
+            tallEnough
+        }
+
         // The actual fix: the tallest loaded chapter's WebView must be capped to a renderable
         // window while its slot carries the full content height. Reverting applyChapterHeight to
         // `wv.layoutParams.height = measuredPx` makes the WebView as tall as the slot and the
