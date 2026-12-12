@@ -208,6 +208,9 @@ object TestTags {
     const val SETTINGS_AUTO_SCROLL_WPM_INCREMENT = "settings_auto_scroll_wpm_inc"
     const val SETTINGS_CADENCE_WPM_DECREMENT = "settings_cadence_wpm_dec"
     const val SETTINGS_CADENCE_WPM_INCREMENT = "settings_cadence_wpm_inc"
+
+    // Shared highlight-colour swatch picker (Readaloud + Cadence settings) — one per HighlightColor.
+    fun highlightColorSwatch(colorToken: Any) = "highlight_color_swatch_$colorToken"
     const val SETTINGS_DISPLAY_CHAPTER_MAP = "settings_display_chapter_map"
     const val SETTINGS_DISPLAY_CURRENT_CHAPTER_LABEL = "settings_display_current_chapter_label"
     const val SETTINGS_DISPLAY_READING_PROGRESS_LABELS = "settings_display_reading_progress_labels"

@@ -1,10 +1,105 @@
 package com.riffle.core.domain.cadence
 
+import com.riffle.core.domain.autoscroll.AutoScrollSpeed
+import com.riffle.core.domain.autoscroll.AutoScrollState
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class PlaybackArbiterTest {
+
+    private val speed = AutoScrollSpeed.of(250)
+
+    // ── Fan-out on start (the production entry point) ───────────────────────────────────────────
+
+    @Test
+    fun startingAutoScrollParksAPausedCadence() {
+        // Regression ("cadence paused + autoscroll started leaves cadence running"): a paused Cadence
+        // still occupies the slot, so starting Auto-Scroll must park it. The old snapshot counted
+        // only `Running`, so a paused Cadence was invisible and survived.
+        val action = pauseFanOutOnStart(
+            starting = Feature.AutoScroll,
+            cadence = CadenceState.Paused(speed, PauseCause.PanelOpen),
+            autoScroll = AutoScrollState.Idle,
+            readaloudPlaying = false,
+        )
+        assertTrue(action.pauseCadence)
+        assertTrue(!action.pauseAutoScroll)
+        assertTrue(!action.pauseReadaloud)
+    }
+
+    @Test
+    fun startingAutoScrollParksBothAPausedCadenceAndAPlayingReadaloud() {
+        // Regression (single-winner bug): a Cadence paused by a now-playing Readaloud means two
+        // features are non-Idle at once. A priority winner would park only one, leaving the other
+        // running alongside Auto-Scroll. The fan-out must park BOTH.
+        val action = pauseFanOutOnStart(
+            starting = Feature.AutoScroll,
+            cadence = CadenceState.Paused(speed, PauseCause.ReadaloudStarted),
+            autoScroll = AutoScrollState.Idle,
+            readaloudPlaying = true,
+        )
+        assertTrue(action.pauseCadence)
+        assertTrue(action.pauseReadaloud)
+        assertTrue(!action.pauseAutoScroll)
+    }
+
+    @Test
+    fun startingCadenceParksAPausedAutoScroll() {
+        val action = pauseFanOutOnStart(
+            starting = Feature.Cadence,
+            cadence = CadenceState.Idle,
+            autoScroll = AutoScrollState.Paused(speed, com.riffle.core.domain.autoscroll.PauseCause.PanelOpen),
+            readaloudPlaying = false,
+        )
+        assertTrue(action.pauseAutoScroll)
+        assertTrue(!action.pauseCadence)
+    }
+
+    @Test
+    fun theStartingFeatureIsNeverParked() {
+        // Starting Cadence while Cadence itself is Paused must not stop the session it is resuming.
+        val action = pauseFanOutOnStart(
+            starting = Feature.Cadence,
+            cadence = CadenceState.Paused(speed, PauseCause.PanelOpen),
+            autoScroll = AutoScrollState.Idle,
+            readaloudPlaying = false,
+        )
+        assertTrue(!action.pauseCadence)
+        assertTrue(action.isNoop)
+    }
+
+    @Test
+    fun aReadaloudThatIsNotPlayingIsNotParked() {
+        // A paused/stopped Readaloud is not occupying — its own playback-state collector re-parks the
+        // others if it ever resumes (ADR 0044), so the arbiter must not pre-park it.
+        val action = pauseFanOutOnStart(
+            starting = Feature.AutoScroll,
+            cadence = CadenceState.Idle,
+            autoScroll = AutoScrollState.Idle,
+            readaloudPlaying = false,
+        )
+        assertTrue(action.isNoop)
+    }
+
+    @Test
+    fun runArbiterOnStartStopsOccupantsAndPausesReadaloud() {
+        var autoScrollStopped = false
+        var cadenceStopped = false
+        var readaloudPaused = false
+        runArbiterOnStart(
+            starting = Feature.AutoScroll,
+            cadence = CadenceState.Paused(speed, PauseCause.ReadaloudStarted),
+            autoScroll = AutoScrollState.Idle,
+            readaloudPlaying = true,
+            stopAutoScroll = { autoScrollStopped = true },
+            stopCadence = { cadenceStopped = true },
+            pauseReadaloud = { readaloudPaused = true },
+        )
+        assertTrue(cadenceStopped, "a paused Cadence must be stopped, not left resumable")
+        assertTrue(readaloudPaused, "a playing Readaloud must be paused")
+        assertTrue(!autoScrollStopped, "Auto-Scroll is the one starting; it must not park itself")
+    }
 
     @Test
     fun `starting None is a noop`() {

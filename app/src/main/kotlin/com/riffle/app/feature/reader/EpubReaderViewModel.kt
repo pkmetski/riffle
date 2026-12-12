@@ -899,16 +899,18 @@ class EpubReaderViewModel constructor(
      * the pause fan-out is deterministic.
      */
     private fun applyArbiter(starting: com.riffle.core.domain.cadence.Feature) {
-        com.riffle.core.domain.cadence.runArbiter(
-            currentRunning = com.riffle.core.domain.cadence.currentRunningFeature(
-                cadenceRunning = cadenceSession.state.value is com.riffle.core.domain.cadence.CadenceState.Running,
-                autoScrollRunning =
-                    formatting.autoScrollState.value is com.riffle.core.domain.autoscroll.AutoScrollState.Running,
-                readaloudPlaying = playerCoordinator.state.value.connected && playerCoordinator.state.value.isPlaying,
-            ),
+        // Park every other occupying feature before [starting] activates (fan-out, not single
+        // winner — a Cadence paused by a now-playing Readaloud means two can be non-Idle at once).
+        // Cadence/Auto-Scroll are stopped (no cross-feature auto-resume, else the HUD pill lingers
+        // resumable into a double-run); Readaloud is paused (its audio resumes where it was, and its
+        // own playback-state collector re-parks the others on resume — ADR 0044 / issue #403).
+        com.riffle.core.domain.cadence.runArbiterOnStart(
             starting = starting,
+            cadence = cadenceSession.state.value,
+            autoScroll = formatting.autoScrollState.value,
+            readaloudPlaying = playerCoordinator.state.value.connected && playerCoordinator.state.value.isPlaying,
             stopAutoScroll = formatting::stopAutoScroll,
-            pauseCadence = cadenceSession::pauseFor,
+            stopCadence = cadenceSession::stop,
             pauseReadaloud = playerCoordinator::pause,
         )
     }

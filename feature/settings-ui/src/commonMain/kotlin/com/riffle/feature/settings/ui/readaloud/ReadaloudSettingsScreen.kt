@@ -1,18 +1,11 @@
 package com.riffle.feature.settings.ui.readaloud
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -20,24 +13,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.LocalMinuteTime
 import com.riffle.core.domain.withResolvedTheme
-import com.riffle.core.models.HighlightColor
 import com.riffle.core.models.ServerType
 import com.riffle.feature.designsystem.RiffleIcons
 import com.riffle.feature.designsystem.SettingsSectionHeader
@@ -60,6 +45,7 @@ import com.riffle.feature.settings.ui.generated.resources.ui_sentence_highlight
 import com.riffle.feature.settings.ui.generated.resources.ui_server
 import com.riffle.feature.settings.ui.generated.resources.ui_source_storyteller_name
 import com.riffle.feature.settings.ui.readaloudSubtitle
+import com.riffle.feature.settings.ui.readersettings.HighlightColorSwatches
 import com.riffle.feature.settings.ui.readersettings.swatchBackdropColor
 import com.riffle.feature.source.ui.AddSourceBackend
 import kotlinx.datetime.TimeZone
@@ -196,57 +182,12 @@ fun ReadaloudSettingsScreen(
                 headlineContent = { Text(stringResource(Res.string.ui_sentence_highlight)) },
                 colors = if (highlightEnabled) ListItemDefaults.colors() else disabledListItemColors(),
                 trailingContent = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HighlightColor.entries.forEach { color ->
-                            val isSelected = readaloudPreferences.highlightColor == color
-                            // Swatch renders the exact `argb` from [HighlightColor] — same pixel
-                            // value that lands in the reader. Enabled: don't compose additional
-                            // alpha (the palette bakes in 0x80). Disabled: drop to Material's
-                            // 0.38 (absolute, not multiplicative against the palette).
-                            val base = Color(color.argb.toLong() and 0xFFFFFFFFL)
-                            val swatchColor = if (highlightEnabled) base else base.copy(alpha = 0.38f)
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .then(
-                                        if (highlightEnabled) {
-                                            Modifier.clickable {
-                                                viewModel.updateHighlightColor(color)
-                                            }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(4.dp)
-                                    .clip(CircleShape)
-                                    .background(readerBackground)
-                                    .background(swatchColor)
-                                    .semantics {
-                                        contentDescription = color.name.lowercase()
-                                            .replaceFirstChar { it.uppercase() } + " highlight" +
-                                            if (isSelected) ", selected" else ""
-                                    },
-                            ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = RiffleIcons.Check,
-                                        contentDescription = null,
-                                        tint = Color(0xDD000000),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    HighlightColorSwatches(
+                        selected = readaloudPreferences.highlightColor,
+                        readerBackground = readerBackground,
+                        onSelectedChange = { viewModel.updateHighlightColor(it) },
+                        enabled = highlightEnabled,
+                    )
                 },
             )
             HorizontalDivider()
