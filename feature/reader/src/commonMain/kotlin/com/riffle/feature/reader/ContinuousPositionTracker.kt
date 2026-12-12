@@ -46,6 +46,12 @@ object ContinuousPositionTracker {
         return y.coerceAtLeast(0)
     }
 
+    fun aboveGrowthNeedsCompensation(
+        slotBottomBefore: Int,
+        scrollY: Int,
+        landedOverPlaceholderAbove: Boolean,
+    ): Boolean = slotBottomBefore <= scrollY || landedOverPlaceholderAbove
+
     /**
      * Resolve the scrollY that places an anchor (annotation decoration or DOM element with an id)
      * at the right viewport position for the given landing policy.
