@@ -234,6 +234,16 @@ final class IosContinuousScrollView: UIView {
         }
     }
 
+    /// Test seam: drive the private height-measurement path (normally invoked by the JS height
+    /// message handler) so unit tests can reproduce the cold-open measurement ordering — in
+    /// particular a prepended above-chapter that measures AFTER the target.
+    internal func simulateHeightMeasuredForTest(href: String, heightPx: CGFloat) {
+        onHeightMeasured(href: href, height: heightPx)
+    }
+
+    /// Test seam: the outer scroll view's current vertical content offset.
+    internal var contentOffsetYForTest: CGFloat { outerScrollView.contentOffset.y }
+
     /// Measured height for a chapter, nil if not yet measured.
     func measuredHeight(forHref href: String) -> CGFloat? {
         guard let index = spineHrefs.firstIndex(where: { normalizeHref($0) == normalizeHref(href) }),

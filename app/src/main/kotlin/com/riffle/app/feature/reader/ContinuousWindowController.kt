@@ -1030,6 +1030,17 @@ internal class ContinuousWindowController(
                         }
                     } else {
                         port.scrollTo(y)
+                        // Re-assert after layout: the port.post scrollTo above clamps against the
+                        // stale pre-layout scroll range when an above-chapter grew its slot this pass,
+                        // landing short in the previous chapter (same clamp family as #1109).
+                        val landGeneration = windowGeneration
+                        port.postAfterLayout {
+                            if (landGeneration == windowGeneration &&
+                                landingHoldTargetY == y && port.currentScrollY != y
+                            ) {
+                                port.scrollTo(y)
+                            }
+                        }
                         // Re-resolve after scrollTo: a synchronous forward shift in
                         // handleScrollChange may have changed the index of the target WebView.
                         val wv = webViewIndexFor(targetHref)?.let { webViews.getOrNull(it) }

@@ -247,6 +247,54 @@ class ContinuousWindowControllerScrollGateTest {
         )
     }
 
+    /**
+     * Regression guard for the cold-open "jumps to the previous chapter" bug (continuous mode,
+     * device-confirmed on SM-F776B 2026-12-11).
+     *
+     * When the target chapter's prepended above-neighbour is the LAST chapter of the initial window
+     * to measure, its slot grows (placeholder → full height) in the same `onHeightMeasured` pass
+     * that drains `pendingInitialMeasureIndices` and fires `pendingInitialScroll`. The hard-snap land
+     * (`postLandAt`'s non-smoothTail `else` branch) then calls `port.scrollTo(y)` inside the enclosing
+     * `port.post {}`, which runs BEFORE the layout traversal that applies the grown slot height. The
+     * NestedScrollView clamps `scrollTo(y)` against the still-placeholder-sized scroll range and lands
+     * the reader short — inside the PREVIOUS chapter. Intermittent: only when the above-neighbour
+     * measures last (async load order).
+     *
+     * Fix: re-assert `scrollTo(y)` via [ContinuousScrollPort.postAfterLayout] — after the grown slots
+     * are laid out and the scroll range is correct — guarded so a user touch (which clears
+     * `landingHoldTargetY`) or an already-correct position does not re-scroll. Same clamp family and
+     * same `postAfterLayout` remedy as the #1109 `landOnAnnotationOffset` guard above.
+     */
+    @Test
+    fun `hard-snap initial land re-asserts scrollTo via postAfterLayout so a late-measuring above chapter does not clamp the landing into the previous chapter`() {
+        val source = resolveSource("ContinuousWindowController.kt").readText()
+        // Reflow-tolerant ([\s\S], bounded) so a ktlintFormat line-wrap does not false-red: the bare
+        // scrollTo(y), then a postAfterLayout re-assert that re-calls scrollTo(y) guarded against a
+        // stale window generation and an already-correct scroll.
+        val reassert = Regex(
+            """port\.scrollTo\(y\)[\s\S]{0,400}?""" +
+                """port\.postAfterLayout\s*\{[\s\S]{0,300}?""" +
+                """port\.scrollTo\(y\)""",
+        )
+        assertTrue(
+            "The hard-snap initial land (postLandAt else branch) must re-assert port.scrollTo(y) via " +
+                "port.postAfterLayout after the bare scrollTo, so an above-chapter that grew its slot " +
+                "in the same onHeightMeasured pass cannot clamp the landing short into the previous " +
+                "chapter. Without this re-assert the reader cold-opens inside the previous chapter.",
+            reassert.containsMatchIn(source),
+        )
+        // The re-assert must be gated so a superseded window generation can't fire a stale scrollTo,
+        // matching the windowGeneration invariant every other postLandAt reveal closure carries.
+        val guardedBlock = Regex(
+            """port\.postAfterLayout\s*\{[\s\S]{0,300}?landGeneration == windowGeneration[\s\S]{0,250}?port\.scrollTo\(y\)""",
+        )
+        assertTrue(
+            "The postAfterLayout re-assert must capture windowGeneration before the layout callback and " +
+                "check it inside, so a re-land / new book open scheduled between does not fire a stale scrollTo.",
+            guardedBlock.containsMatchIn(source),
+        )
+    }
+
     private fun resolveSource(name: String): File {
         val relative = "src/main/kotlin/com/riffle/app/feature/reader/$name"
         val candidates = listOf(File(relative), File("app/$relative"))
