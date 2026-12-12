@@ -1,33 +1,21 @@
 package com.riffle.feature.settings.ui.panels
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.autoscroll.AutoScrollSpeed
 import com.riffle.core.models.HighlightColor
-import com.riffle.feature.designsystem.RiffleIcons
 import com.riffle.feature.settings.ui.generated.resources.*
 import com.riffle.feature.settings.ui.generated.resources.Res
+import com.riffle.feature.settings.ui.readersettings.HighlightColorSwatches
 import com.riffle.feature.settings.ui.readersettings.UnifiedSliderRow
 import com.riffle.feature.settings.ui.readersettings.wpmBubble
 import org.jetbrains.compose.resources.stringResource
@@ -110,13 +98,10 @@ private fun FastIcon() {
 }
 
 /**
- * Colour-swatch picker for Cadence's highlight — mirrors the Readaloud picker to keep the visual
- * pattern identical (issue #403: "Independent from Readaloud. Same palette."). Selected swatch
- * carries a contrast ring + a check glyph so the pick is unambiguous in screenshots.
- *
- * [readerBackground] is painted behind each swatch so the alpha-0x80 highlight colour composites
- * against the paper the reader will actually draw — otherwise a dark app theme makes the swatches
- * look nothing like the highlight that lands on a light-theme reader page.
+ * Colour-swatch picker for Cadence's highlight — the ListItem chrome around the shared
+ * [HighlightColorSwatches] row (issue #403: "Independent from Readaloud. Same palette."). The
+ * swatches themselves are the exact same composable the Readaloud settings screen renders, so the
+ * two can no longer diverge.
  */
 @Composable
 internal fun HighlightColorRow(
@@ -128,39 +113,11 @@ internal fun HighlightColorRow(
         headlineContent = { Text(stringResource(Res.string.ui_highlight_color)) },
         supportingContent = { Text(stringResource(Res.string.ui_independent_from_readaloud_same_palette)) },
         trailingContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HighlightColor.entries.forEach { color ->
-                    val isSelected = selected == color
-                    val swatchColor = Color(color.argb.toLong() and 0xFFFFFFFFL)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable { onSelectedChange(color) }
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(4.dp)
-                            .clip(CircleShape)
-                            .background(readerBackground)
-                            .background(swatchColor)
-                            .semantics {
-                                contentDescription = color.name.lowercase()
-                                    .replaceFirstChar { it.uppercase() } +
-                                    " highlight" + if (isSelected) ", selected" else ""
-                            },
-                    ) {
-                        if (isSelected) {
-                            Icon(imageVector = RiffleIcons.Check, contentDescription = null)
-                        }
-                    }
-                }
-            }
+            HighlightColorSwatches(
+                selected = selected,
+                readerBackground = readerBackground,
+                onSelectedChange = onSelectedChange,
+            )
         },
     )
 }

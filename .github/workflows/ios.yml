@@ -112,6 +112,14 @@ jobs:
 
       - name: Build Xcode project (simulator)
         run: |
+          # Static K/N framework has no Xcode dependency edge; force relink so a warm cache doesn't ship stale Kotlin.
+          rm -rf "$HOME"/derived-data/Build/Products/Debug-iphonesimulator/Riffle.app
+          # Purge Riffle module intermediates so a restore-key cache hit from a prior commit
+          # can never serve a .swiftmodule that predates newly added Swift source files.
+          rm -rf "$HOME"/derived-data/Build/Intermediates.noindex/iosApp.build/Debug-iphonesimulator/Riffle.build
+          # Purge module cache: a restore-key hit from before an Xcode SDK update causes
+          # "mtime changed" compile errors because the cached .pcm files record the old SDK mtime.
+          rm -rf "$HOME/derived-data/ModuleCache.noindex"
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
             -scheme Riffle \
@@ -179,7 +187,9 @@ jobs:
             :feature:shell-ui:iosSimulatorArm64Test \
             :feature:downloads:iosSimulatorArm64Test \
             :core:logging:iosSimulatorArm64Test \
-            :core:database-api:iosSimulatorArm64Test
+            :core:database-api:iosSimulatorArm64Test \
+            :core:data:iosSimulatorArm64Test \
+            :core:database:iosSimulatorArm64Test
 
       - name: Upload iOS commonTest reports
         if: always()
@@ -202,6 +212,8 @@ jobs:
             core/catalog-chitanka/build/reports/tests/
             core/logging/build/reports/tests/
             core/database-api/build/reports/tests/
+            core/data/build/reports/tests/
+            core/database/build/reports/tests/
             shared/build/reports/tests/
             feature/library/build/reports/tests/
             feature/navigation/build/reports/tests/
@@ -322,45 +334,14 @@ jobs:
           path: xcodebuild-unit-test.log
           if-no-files-found: ignore
 
-  integration-test:
-    name: Integration tests
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-gradle
-        with:
-          java-version: '17'
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run iOS data-layer integration tests (core:data)
-        run: ./gradlew :core:data:iosSimulatorArm64Test
-      - name: Upload iOS integration test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-integration-test-reports
-          path: core/data/build/reports/tests/
-          if-no-files-found: ignore
-
-  database-test:
-    name: Database tests (core:database)
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-gradle
-        with:
-          java-version: '17'
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run iOS database tests
-        run: ./gradlew :core:database:iosSimulatorArm64Test
-      - name: Upload iOS database test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-database-test-reports
-          path: core/database/build/reports/tests/
-          if-no-files-found: ignore
+  # NOTE: :core:data and :core:database iosSimulatorArm64Test used to run as two separate macos-15
+  # jobs ("Integration tests" / "Database tests (core:database)"). They were folded into the
+  # unit-test job above: seven concurrent macos-15 jobs exceeded the hosted-runner pool, so one job
+  # per run never acquired a runner and was cancelled with zero steps (empty runner_name), failing
+  # the required check. Folding the two fast gradle-only K/N test runs into unit-test cuts the pool
+  # to five jobs so every job acquires a runner. iOS coverage is unchanged (both modules still run
+  # on the simulator target); the "Integration tests" / "Database tests (core:database)" required
+  # contexts remain reported by the android workflow.
 
   harness-test-phone:
     name: Harness tests (phone)

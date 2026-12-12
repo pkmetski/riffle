@@ -194,10 +194,14 @@ internal object ContinuousStyleInjector {
             // Band a single block taller than the raster cap: clip the descended container to the
             // band height and shift the block up by the band's top, so each band WebView lays out
             // only ≤ cap px at internal-scroll 0 (nothing to drift, nothing past the GPU limit).
+            // bandHeightPx / pixelTopPx are DEVICE px (the slicer measures in device px); CSS
+            // lengths are CSS px, so divide by devicePixelRatio or the shift overshoots the block
+            // by the dpr factor and every band past the first renders blank.
             (
                 if (bandHeightPx > 0) {
-                    "n.style.height='${bandHeightPx}px';n.style.overflow='hidden';" +
-                        "if(c[$firstChildIndex])c[$firstChildIndex].style.marginTop='${-pixelTopPx}px';"
+                    "var dpr=window.devicePixelRatio||1;" +
+                        "n.style.height=($bandHeightPx/dpr)+'px';n.style.overflow='hidden';" +
+                        "if(c[$firstChildIndex])c[$firstChildIndex].style.marginTop=(${-pixelTopPx}/dpr)+'px';"
                 } else {
                     ""
                 }

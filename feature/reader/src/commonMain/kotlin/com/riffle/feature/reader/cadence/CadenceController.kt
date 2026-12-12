@@ -61,9 +61,13 @@ open class CadenceController internal constructor(
     private var ticker: WpmTicker? = null
     private var forwarderJob: Job? = null
 
+    // Mirrors AutoScrollController.setDefaultSpeed: seeds the speed a future Start reads, never
+    // the live session. Writing the live ticker here reopened a revert loop unique to Cadence — a
+    // volume-key/HUD nudge persisted `cadenceWpm`, the preference collector re-emitted it into
+    // setDefaultSpeed, and the live ticker snapped back. `_state` is the single source of truth;
+    // dispatch(Start/Resume) is what pushes it into the ticker.
     fun setDefaultSpeed(speed: AutoScrollSpeed) {
         defaultSpeed = speed
-        ticker?.setSpeed(defaultSpeed)
     }
 
     /**
@@ -146,7 +150,10 @@ open class CadenceController internal constructor(
         _state.value = next
         val t = ticker
         when (event) {
-            CadenceEvent.Start, CadenceEvent.Resume -> if (next.isActive) t?.play()
+            CadenceEvent.Start, CadenceEvent.Resume -> if (next.isActive) {
+                next.speedOrNull?.let { t?.setSpeed(it) }
+                t?.play()
+            }
             CadenceEvent.Stop, CadenceEvent.ReachedEndOfBook -> t?.stop()
             is CadenceEvent.Pause -> t?.pause()
             is CadenceEvent.NudgeSpeed -> next.speedOrNull?.let { t?.setSpeed(it) }
