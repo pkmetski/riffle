@@ -295,6 +295,23 @@ class ContinuousWindowControllerScrollGateTest {
         )
     }
 
+    @Test
+    fun `above-slot growth compensates a straddling placeholder when the initial landing was computed over it`() {
+        val source = resolveSource("ContinuousWindowController.kt").readText()
+        assertTrue(
+            "The landing must record whether it was computed over an unmeasured above-slot placeholder.",
+            Regex("""if \(isFirstLand\) landedOverPlaceholderAbove = hasPlaceholderAboveTarget\(\)""")
+                .containsMatchIn(source),
+        )
+        assertTrue(
+            "The placeholder measure branch must decide compensation via aboveGrowthNeedsCompensation with the landing flag, " +
+                "not a bare slotBottomBefore <= currentScrollY test. Without it a straddling above-slot grows under the " +
+                "reader and the target chapter shifts out from under a landing already computed over the placeholder.",
+            Regex("""aboveGrowthNeedsCompensation\(\s*slotBottomBefore = slotBottomBefore,[\s\S]{0,200}?landedOverPlaceholderAbove""")
+                .containsMatchIn(source),
+        )
+    }
+
     private fun resolveSource(name: String): File {
         val relative = "src/main/kotlin/com/riffle/app/feature/reader/$name"
         val candidates = listOf(File(relative), File("app/$relative"))

@@ -422,6 +422,13 @@ internal class ContinuousWindowController(
      */
     private val pendingInitialMeasureIndices = mutableSetOf<Int>()
 
+    private var landedOverPlaceholderAbove = false
+
+    private fun hasPlaceholderAboveTarget(): Boolean {
+        val targetIndex = pendingTargetHref?.let { webViewIndexFor(it) } ?: return false
+        return (0 until targetIndex).any { measuredHeights.getOrNull(it) == placeholderHeight }
+    }
+
     /**
      * Initial-window chapters whose [ChapterWebView.loadChapter] is held back until the target
      * chapter has been revealed (see [ContinuousPositionTracker.InitialWindow.deferredLoadOrder]).
@@ -901,6 +908,7 @@ internal class ContinuousWindowController(
         releasePaintGate()
         smoothTailInProgress = smoothTail
         reapplyLandingSuperseded = false
+        landedOverPlaceholderAbove = false
         // Cross-window user navigation (smoothTail=true): reset firstLoadComplete so the
         // isFirstLoadComplete state cycles false→true while the new window loads. EpubReaderScreen
         // observes this to keep the nav cover up until the content is visible, preventing the
@@ -927,6 +935,7 @@ internal class ContinuousWindowController(
         pendingTargetHref = initialHref
         reapplyLandingAfterFallback = null
         reapplyTargetLastHeight = -1
+        landedOverPlaceholderAbove = false
         pendingFocusAnnotationId = focusAnnotationId
         pendingFocusImageSrc = imageSrc
         // Suppress the revealSmooth anchor-fallback scroll immediately when an annotation
@@ -967,6 +976,7 @@ internal class ContinuousWindowController(
                         )
                     }
                     val isFirstLand = landCount == 0
+                    if (isFirstLand) landedOverPlaceholderAbove = hasPlaceholderAboveTarget()
                     landCount++
                     // A re-apply triggered by a late chapter remeasure (e.g. cover image load)
                     // can have this `port.post` queued BEFORE onTouchDown runs. onTouchDown nulls
@@ -1632,7 +1642,13 @@ internal class ContinuousWindowController(
                 val slotBottomBefore = measuredHeights.take(i + 1).sum()
                 if (wasPlaceholder && i == 0) initialTopAwaitingMeasure = false
                 if (wasPlaceholder && pendingInitialScroll == null && delta > 0 && webViews.size > 1 &&
-                    wv.chapterHref != pendingTargetHref && slotBottomBefore <= port.currentScrollY
+                    wv.chapterHref != pendingTargetHref &&
+                    ContinuousPositionTracker.aboveGrowthNeedsCompensation(
+                        slotBottomBefore = slotBottomBefore,
+                        scrollY = port.currentScrollY,
+                        landedOverPlaceholderAbove = landedOverPlaceholderAbove &&
+                            i < (pendingTargetHref?.let { webViewIndexFor(it) } ?: -1),
+                    )
                 ) {
                     // First real measurement of a placeholder slot ENTIRELY ABOVE already-revealed
                     // content: a deferred behind-neighbour (slot 0, or slots 0..2 in the elided
@@ -1652,6 +1668,7 @@ internal class ContinuousWindowController(
                         }
                         val d = measuredPx - measuredHeights[j]
                         measuredHeights[j] = measuredPx
+                        if (!hasPlaceholderAboveTarget()) landedOverPlaceholderAbove = false
                         deferredAboveUnmeasured.remove(wv)
                         if (d != 0) {
                             port.scrollBy(d)
