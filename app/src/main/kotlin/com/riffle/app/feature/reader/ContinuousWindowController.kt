@@ -2316,6 +2316,7 @@ internal class ContinuousWindowController(
         if (!prependAwaitingMeasure && !prependAwaitingLayout && !prependAwaitingPaint) boundaryDetentArmed = false
         reapplyLandingAfterFallback = null
         reapplyLandingSuperseded = true
+        landedOverPlaceholderAbove = false
         pendingFocusAnnotationId = null
         aboveCompensation.cancelDeferred()
         landingHoldTargetY = -1

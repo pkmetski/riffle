@@ -131,9 +131,7 @@ final class IosContinuousScrollViewSeamTests: XCTestCase {
         )
     }
 
-    /// Android repro (2026-12-12, SM-F776B): a cold open at a small progression in a chapter
-    /// whose above neighbour is still a placeholder. The land must stay in the target chapter
-    /// when the above neighbour measures tall afterwards.
+    /// Small-progression cold open whose above neighbour measures last (Android parity).
     func testColdOpenLandStaysInTargetChapterAtSmallProgressionWhenAboveMeasuresLast() {
         let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.setupSlots(

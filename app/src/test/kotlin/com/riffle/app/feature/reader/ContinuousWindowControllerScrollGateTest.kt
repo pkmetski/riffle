@@ -310,6 +310,10 @@ class ContinuousWindowControllerScrollGateTest {
             Regex("""aboveGrowthNeedsCompensation\(\s*slotBottomBefore = slotBottomBefore,[\s\S]{0,200}?landedOverPlaceholderAbove""")
                 .containsMatchIn(source),
         )
+        assertTrue(
+            "A user touch must clear the landing flag so a gesture-owned scroll is never compensated by a stale landing.",
+            Regex("""onTouchDown\(\)[\s\S]{0,2500}?landedOverPlaceholderAbove = false""").containsMatchIn(source),
+        )
     }
 
     private fun resolveSource(name: String): File {
