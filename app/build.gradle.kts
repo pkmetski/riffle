@@ -37,7 +37,9 @@ val gitSha: String = runCatching {
 
 android {
     namespace = "com.riffle.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     // The Compose Multiplatform resources of :feature:source-ui and :feature:design-system are
     // not packaged by AGP 9's KMP library plugin (CMP's asset task is registered but unconfigured
