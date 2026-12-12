@@ -17,7 +17,7 @@ internal class AndroidContentFileStore(
     override fun resolve(namespace: String, relativePath: String): String {
         val root = AndroidContentDirs.rootFor(namespace, filesDir, cacheDir)
         return if (relativePath.isEmpty()) {
-            root.apply { mkdirs() }.absolutePath
+            root.absolutePath
         } else {
             File(root, relativePath).also { it.parentFile?.mkdirs() }.absolutePath
         }

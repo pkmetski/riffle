@@ -84,6 +84,7 @@ import com.riffle.core.data.LocalStoreMigrator
 import com.riffle.core.data.LocalToReadStore
 import com.riffle.core.data.LocalToReadStoreImpl
 import com.riffle.core.data.NS_AUDIOBOOK_CACHE
+import com.riffle.core.data.NS_AUDIOBOOK_DOWNLOADS
 import com.riffle.core.data.NS_CBZ_CACHE
 import com.riffle.core.data.NS_CBZ_DOWNLOADS
 import com.riffle.core.data.NS_EPUB_CACHE
@@ -454,9 +455,7 @@ private val coreDataLocalStoreModule = module {
     single<File>(named(PDF_CACHE_DIR)) { contentDir(androidContext(), NS_PDF_CACHE) }
     single<File>(named(CBZ_CACHE_DIR)) { contentDir(androidContext(), NS_CBZ_CACHE) }
     single<File>(named(AUDIOBOOK_CACHE_DIR)) { contentDir(androidContext(), NS_AUDIOBOOK_CACHE) }
-    single<File>(named(AUDIOBOOK_DOWNLOADS_DIR)) {
-        androidContext().filesDir.resolve("downloads/audiobooks").also { it.mkdirs() }
-    }
+    single<File>(named(AUDIOBOOK_DOWNLOADS_DIR)) { contentDir(androidContext(), NS_AUDIOBOOK_DOWNLOADS) }
 
     // Named LocalStore qualifiers
     single<LocalStore>(named(EPUB_CACHE_STORE)) {
@@ -860,7 +859,7 @@ private val coreDataStreamingAudioModule = module {
     single<AudiobookDownloadRepository> {
         AudiobookDownloadRepositoryImpl(
             audiobookRepository = get(),
-            fileStore = get(),
+            fileStore = get<AndroidContentFileStore>(),
             dispatchers = get(),
             localAvailabilityEvents = get(),
             httpClient = get(named(STREAMING_HTTP_CLIENT)),

@@ -14,7 +14,12 @@ class TestNamespaceFileStore(
 ) : FileStore {
 
     override fun resolve(namespace: String, relativePath: String): String {
-        val base = roots[namespace] ?: File(fallback ?: roots.values.first().parentFile, namespace)
+        val base = roots[namespace] ?: run {
+            val parent = fallback
+                ?: roots.values.firstOrNull()?.parentFile
+                ?: error("TestNamespaceFileStore: namespace '$namespace' is unmapped and no fallback was provided")
+            File(parent, namespace)
+        }
         return if (relativePath.isEmpty()) {
             base.apply { mkdirs() }.absolutePath
         } else {
