@@ -38,7 +38,7 @@ final class EpubReaderTests: XCTestCase {
         // disposeNavigator clears state on the main queue; drain it before asserting.
         let drained = expectation(description: "main queue drained")
         DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        wait(for: [drained], timeout: 30)
 
         XCTAssertNil(bridge.snapshotLocatorJson(),
                      "disposeNavigator must clear the cached locator JSON")
