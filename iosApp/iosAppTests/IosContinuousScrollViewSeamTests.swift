@@ -131,6 +131,30 @@ final class IosContinuousScrollViewSeamTests: XCTestCase {
         )
     }
 
+    /// Small-progression cold open whose above neighbour measures last (Android parity).
+    func testColdOpenLandStaysInTargetChapterAtSmallProgressionWhenAboveMeasuresLast() {
+        let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.setupSlots(
+            spineHrefs: ["c1.xhtml", "c2.xhtml", "c3.xhtml"],
+            initialHref: "c2.xhtml",
+            initialProgression: 0.0343,
+            prefs: makePrefs()
+        )
+        view.layoutIfNeeded()
+
+        view.simulateHeightMeasuredForTest(href: "c2.xhtml", heightPx: 31131)
+        view.simulateHeightMeasuredForTest(href: "c3.xhtml", heightPx: 30000)
+        view.simulateHeightMeasuredForTest(href: "c1.xhtml", heightPx: 35195)
+        view.layoutIfNeeded()
+
+        let targetTop: CGFloat = 35195
+        let offsetY = view.contentOffsetYForTest
+        XCTAssertGreaterThanOrEqual(
+            offsetY, targetTop,
+            "Small-progression cold-open land fell into c1: offset \(offsetY) is above c2's top (\(targetTop))"
+        )
+    }
+
     // MARK: R-03: clearSelection (structural check — JS cannot run without a live WebView process)
 
     func testClearSelectionDoesNotCrash() {

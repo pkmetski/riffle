@@ -216,6 +216,14 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: ./.github/actions/setup-fonts
+      - name: Resolve harness test dependencies (with retry)
+        run: |
+          for i in 1 2 3 4; do
+            ./gradlew :app:dependencies --configuration debugAndroidTestRuntimeClasspath --no-configuration-cache > /dev/null && exit 0
+            echo "Dependency resolution attempt $i failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       - name: Build Android harness APKs
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable KVM
@@ -297,6 +305,14 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: ./.github/actions/setup-fonts
+      - name: Resolve harness test dependencies (with retry)
+        run: |
+          for i in 1 2 3 4; do
+            ./gradlew :app:dependencies --configuration debugAndroidTestRuntimeClasspath --no-configuration-cache > /dev/null && exit 0
+            echo "Dependency resolution attempt $i failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       - name: Build Android harness APKs
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable KVM

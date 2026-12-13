@@ -8,6 +8,33 @@ import kotlin.test.assertTrue
 
 class ContinuousPositionTrackerTest {
 
+    @Test
+    fun aboveSlotEntirelyAboveViewportIsCompensatedWithoutLandingFlag() {
+        assertTrue(
+            ContinuousPositionTracker.aboveGrowthNeedsCompensation(
+                slotBottomBefore = 800, scrollY = 2000, landedOverPlaceholderAbove = false,
+            ),
+        )
+    }
+
+    @Test
+    fun straddlingPlaceholderIsCompensatedWhenLandingWasComputedOverIt() {
+        assertTrue(
+            ContinuousPositionTracker.aboveGrowthNeedsCompensation(
+                slotBottomBefore = 2520, scrollY = 2327, landedOverPlaceholderAbove = true,
+            ),
+        )
+    }
+
+    @Test
+    fun straddlingPlaceholderIsLeftAloneWhenLandingWasNotOverIt() {
+        assertFalse(
+            ContinuousPositionTracker.aboveGrowthNeedsCompensation(
+                slotBottomBefore = 2520, scrollY = 2327, landedOverPlaceholderAbove = false,
+            ),
+        )
+    }
+
     // Window: chapter A = height 1000, top 0; chapter B = height 500, top 1000
     private val window = listOf(
         ContinuousPositionTracker.ChapterSlot("A.xhtml", top = 0, height = 1000),
