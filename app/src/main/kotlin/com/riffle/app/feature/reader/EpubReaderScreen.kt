@@ -1,5 +1,6 @@
 package com.riffle.app.feature.reader
 
+import com.riffle.core.domain.cadence.isSpeedAdjustable
 import android.content.res.Configuration
 import android.view.View
 import android.view.WindowManager
@@ -567,7 +568,7 @@ fun EpubReaderScreen(
                         // the nudge feels the same across features.
                         volumeNavEvents = remember(viewModel) {
                             viewModel.volumeNavEvents.transform { event ->
-                                val running = viewModel.cadenceState.value is com.riffle.core.domain.cadence.CadenceState.Running
+                                val running = viewModel.cadenceState.value.isSpeedAdjustable
                                 if (running) {
                                     val step = com.riffle.core.domain.autoscroll.AutoScrollSpeed.STEP_WPM
                                     viewModel.nudgeCadence(if (event == VolumeNavEvent.Forward) step else -step)
@@ -1966,7 +1967,7 @@ private fun EpubNavigatorView(
     // decoration effects and the auto-follow probe below re-apply / re-centre onto the new pagination
     // (see rememberReflowReapplyGeneration). Also keyed on the readaloud reserve so opening or
     // closing the player (which repaginates columns) triggers a decoration re-apply.
-    val reflowGeneration = rememberReflowReapplyGeneration(formattingPrefs to readaloudReservePx)
+    val reflowGeneration = rememberReflowReapplyGeneration(formattingPrefs.withoutPaceSettings() to readaloudReservePx)
 
     // Bumps every time a page finishes loading. This is the precise "the layout is now settled" signal
     // that reflowGeneration's timer heuristic only approximates — and the only one available after a

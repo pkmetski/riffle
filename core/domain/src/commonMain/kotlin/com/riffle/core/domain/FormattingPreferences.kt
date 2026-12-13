@@ -65,6 +65,13 @@ data class FormattingPreferences(
          */
         fun defaults(): FormattingPreferences = FormattingPreferences()
     }
+
+    /** The preferences with the Auto-Scroll and Cadence paces reset, so only layout-affecting fields compare. */
+    fun withoutPaceSettings(): FormattingPreferences =
+        copy(autoScrollWpm = DEFAULT_AUTO_SCROLL_WPM, cadenceWpm = DEFAULT_CADENCE_WPM)
+
+    fun isPaceOnlyChangeFrom(previous: FormattingPreferences): Boolean =
+        withoutPaceSettings() == previous.withoutPaceSettings()
 }
 
 enum class AutoReaderThemeMode { Schedule, AppTheme }

@@ -201,6 +201,7 @@ class MainActivity : FragmentActivity() {
             isPanelOpen = readerStateHolder.isPanelOpen,
             isAudioPlaying = readerStateHolder.isAudioPlaying,
             isAutoScrolling = autoScrollController.state.value.isAutoScrollActive,
+            isCadenceSpeedAdjustable = readerStateHolder.isCadenceSpeedAdjustable,
             volumeUpPointsRight = when (currentDisplayRotation()) {
                 Surface.ROTATION_270 -> true
                 Surface.ROTATION_90 -> false
@@ -226,6 +227,16 @@ class MainActivity : FragmentActivity() {
             VolumeKeyAction.AutoScrollSlower -> {
                 consumedVolumeKeyCodes.add(keyCode)
                 autoScrollController.dispatch(AutoScrollEvent.NudgeSpeed(by = -AutoScrollSpeed.STEP_WPM))
+                true
+            }
+            VolumeKeyAction.CadenceFaster -> {
+                consumedVolumeKeyCodes.add(keyCode)
+                volumeNavigationController.emit(VolumeNavEvent.Forward)
+                true
+            }
+            VolumeKeyAction.CadenceSlower -> {
+                consumedVolumeKeyCodes.add(keyCode)
+                volumeNavigationController.emit(VolumeNavEvent.Backward)
                 true
             }
             VolumeKeyAction.Swallow -> {
