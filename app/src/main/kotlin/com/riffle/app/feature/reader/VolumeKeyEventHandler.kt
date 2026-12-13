@@ -17,9 +17,7 @@ object VolumeKeyEventHandler {
         // While in-app audio is playing, the volume keys belong to system volume,
         // overriding both page navigation and the panel swallow.
         if (isAudioPlaying) return VolumeKeyAction.PassThrough
-        // Auto-Scroll and Cadence take precedence over panel-swallow and volumeNavEnabled — the
-        // running session repurposes the keys to nudge speed (ADR 0044). Both share one direction
-        // rule so volume-up means faster regardless of which feature is running.
+        // Auto-Scroll and Cadence take precedence over panel-swallow and volumeNavEnabled (ADR 0044).
         if (isAutoScrolling) {
             val faster = if (invertVolumeKeys) isVolumeDown else !isVolumeDown
             return if (faster) VolumeKeyAction.AutoScrollFaster else VolumeKeyAction.AutoScrollSlower

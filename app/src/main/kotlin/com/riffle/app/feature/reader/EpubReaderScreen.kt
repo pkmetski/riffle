@@ -1,6 +1,5 @@
 package com.riffle.app.feature.reader
 
-import com.riffle.core.domain.cadence.isSpeedAdjustable
 import android.content.res.Configuration
 import android.view.View
 import android.view.WindowManager
@@ -85,6 +84,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.riffle.app.R
 import com.riffle.app.feature.audiobook.AudiobookPlayerScreen
+import com.riffle.core.domain.cadence.isSpeedAdjustable
 import com.riffle.feature.library.ui.ScreenScopedViewModelHost
 import com.riffle.feature.player.AudiobookPlayerViewModel
 import org.koin.core.parameter.parametersOf
