@@ -2,6 +2,7 @@
 
 package com.riffle.app.feature.reader
 
+import com.riffle.core.domain.cadence.isSpeedAdjustable
 import com.riffle.feature.navigation.EPUB_READER
 import com.riffle.feature.reader.FigureLongPressPayload
 import com.riffle.feature.reader.FigureTapMessageParser
@@ -1151,6 +1152,9 @@ class EpubReaderViewModel constructor(
         // Propagate isPlaying changes from the session to ReaderStateHolder (volume-key routing).
         // The sentence-quote build on isPlaying is now handled by the session's own init observer.
         readaloud.onAudioPlayingChanged = { isPlaying -> readerStateHolder.isAudioPlaying = isPlaying }
+        viewModelScope.launch {
+            cadenceState.collect { readerStateHolder.isCadenceSpeedAdjustable = it.isSpeedAdjustable }
+        }
         // Wire the Storyteller pulled-locator callback once — position is constructed by this point.
         readaloud.storytellerServerLocatorCallback = { locatorJson ->
             try {
@@ -1904,6 +1908,7 @@ class EpubReaderViewModel constructor(
         readerStateHolder.isReaderActive = false
         readerStateHolder.isPanelOpen = false
         readerStateHolder.isAudioPlaying = false
+        readerStateHolder.isCadenceSpeedAdjustable = false
         // Cancel the Storyteller sync loop while the reader is backgrounded; reopening restarts it
         // when the readaloud player is re-opened. Owned by the session; cancel via method.
         readaloud.cancelStorytellerSync()

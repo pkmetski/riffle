@@ -14,6 +14,7 @@ class VolumeKeyEventHandlerTest {
         isPanelOpen: Boolean = false,
         isAudioPlaying: Boolean = false,
         isAutoScrolling: Boolean = false,
+        isCadenceSpeedAdjustable: Boolean = false,
         volumeUpPointsRight: Boolean? = null,
     ) = VolumeKeyEventHandler.handle(
         isVolumeDown = isVolumeDown,
@@ -23,8 +24,56 @@ class VolumeKeyEventHandlerTest {
         isPanelOpen = isPanelOpen,
         isAudioPlaying = isAudioPlaying,
         isAutoScrolling = isAutoScrolling,
+        isCadenceSpeedAdjustable = isCadenceSpeedAdjustable,
         volumeUpPointsRight = volumeUpPointsRight,
     )
+
+    @Test
+    fun `cadence volume-up speeds up when not inverted`() {
+        assertEquals(VolumeKeyAction.CadenceFaster, handle(isVolumeDown = false, isCadenceSpeedAdjustable = true))
+    }
+
+    @Test
+    fun `cadence volume-down slows down when not inverted`() {
+        assertEquals(VolumeKeyAction.CadenceSlower, handle(isVolumeDown = true, isCadenceSpeedAdjustable = true))
+    }
+
+    @Test
+    fun `cadence inverts speed direction with invertVolumeKeys`() {
+        assertEquals(
+            VolumeKeyAction.CadenceSlower,
+            handle(isVolumeDown = false, isCadenceSpeedAdjustable = true, invertVolumeKeys = true),
+        )
+        assertEquals(
+            VolumeKeyAction.CadenceFaster,
+            handle(isVolumeDown = true, isCadenceSpeedAdjustable = true, invertVolumeKeys = true),
+        )
+    }
+
+    @Test
+    fun `cadence speed direction ignores landscape orientation`() {
+        assertEquals(
+            VolumeKeyAction.CadenceFaster,
+            handle(isVolumeDown = false, isCadenceSpeedAdjustable = true, volumeUpPointsRight = false),
+        )
+        assertEquals(
+            VolumeKeyAction.CadenceFaster,
+            handle(isVolumeDown = false, isCadenceSpeedAdjustable = true, volumeUpPointsRight = true),
+        )
+    }
+
+    @Test
+    fun `cadence overrides panel swallow and volumeNavEnabled`() {
+        assertEquals(
+            VolumeKeyAction.CadenceFaster,
+            handle(isVolumeDown = false, isCadenceSpeedAdjustable = true, isPanelOpen = true, volumeNavEnabled = false),
+        )
+    }
+
+    @Test
+    fun `cadence not running leaves volume keys as page navigation`() {
+        assertEquals(VolumeKeyAction.NavigateBackward, handle(isVolumeDown = false, isCadenceSpeedAdjustable = false))
+    }
 
     @Test
     fun `returns PassThrough when reader is not the active screen`() {

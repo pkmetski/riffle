@@ -7,4 +7,6 @@ sealed class VolumeKeyAction {
     data object NavigateBackward : VolumeKeyAction()
     data object AutoScrollFaster : VolumeKeyAction()
     data object AutoScrollSlower : VolumeKeyAction()
+    data object CadenceFaster : VolumeKeyAction()
+    data object CadenceSlower : VolumeKeyAction()
 }

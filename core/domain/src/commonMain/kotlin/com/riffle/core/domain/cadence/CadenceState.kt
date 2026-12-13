@@ -27,6 +27,10 @@ enum class PauseCause {
 val CadenceState.isActive: Boolean
     get() = this is CadenceState.Running
 
+// Matches the HUD pill's visibility, so the volume keys nudge speed in both states.
+val CadenceState.isSpeedAdjustable: Boolean
+    get() = this !is CadenceState.Idle
+
 val CadenceState.speedOrNull: AutoScrollSpeed?
     get() = when (this) {
         is CadenceState.Idle -> null

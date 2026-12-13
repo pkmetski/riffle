@@ -9,4 +9,7 @@ class ReaderStateHolder constructor() {
     // True while in-app audio (Readaloud today; audiobook playback later) is actively
     // playing. When set, the reader yields the volume keys to system volume control.
     @Volatile var isAudioPlaying: Boolean = false
+
+    // True while Cadence is ticking; the volume keys then nudge its speed instead of turning pages.
+    @Volatile var isCadenceSpeedAdjustable: Boolean = false
 }

@@ -1183,6 +1183,11 @@ internal class ContinuousWindowController(
     /** Update preferences and re-inject styles + remeasure all loaded chapters. */
     override fun updatePreferences(prefs: FormattingPreferences) {
         if (prefs == formattingPrefs) return
+        // Pace-only changes skip re-slicing, which is what flickered text on each speed nudge.
+        if (prefs.isPaceOnlyChangeFrom(formattingPrefs)) {
+            formattingPrefs = prefs
+            return
+        }
         val styleJs = ContinuousStyleInjector.buildLiveUpdateJs(formattingPrefs, prefs)
         formattingPrefs = prefs
         // Collapse any sliced (tall) chapter back to a single full-height WebView first: clearSlices

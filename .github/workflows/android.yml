@@ -83,6 +83,7 @@ jobs:
       # :core:data note: jvmTest runs its commonTest. The MockWebServer integration suites
       # (ProgressSyncIntegrationTest, ReadingSessionIntegrationTest, ProgressSyncCycleTest) are
       # filtered out of jvmTest via -PintegrationTests and run exclusively in the Integration job.
+      # --no-configuration-cache: jvmTest classpath snapshots fail CC store under gradle-actions read-only cache (non-deterministic).
       - run: >-
           ./gradlew test jvmTest
           :feature:source-ui:testAndroidHostTest
@@ -93,7 +94,7 @@ jobs:
           :feature:settings-ui:testAndroidHostTest
           :feature:shell-ui:testAndroidHostTest
           :core:logging:testAndroidHostTest
-          -PversionName=0.0.0-ci
+          -PversionName=0.0.0-ci --no-configuration-cache
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
