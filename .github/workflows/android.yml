@@ -87,7 +87,8 @@ jobs:
       # Maven Central 429s on the first dependency download fail this job before any test runs (e.g. the ktor-client-mock test-compile). Mirror the harness jobs' resolution retry; a deterministic test failure still fails every attempt, so it is not masked.
       - name: Unit tests (with dependency-resolution retry)
         run: |
-          for i in 1 2 3 4; do
+          attempts=6
+          for i in $(seq 1 "$attempts"); do
             ./gradlew test jvmTest \
               :feature:source-ui:testAndroidHostTest \
               :feature:reader-ui:testAndroidHostTest \
@@ -98,7 +99,8 @@ jobs:
               :feature:shell-ui:testAndroidHostTest \
               :core:logging:testAndroidHostTest \
               -PversionName=0.0.0-ci --no-configuration-cache && exit 0
-            echo "Unit test attempt $i failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            [ "$i" -eq "$attempts" ] && break
+            echo "Unit test attempt $i/$attempts failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
             sleep $((i * 30))
           done
           exit 1
