@@ -262,7 +262,7 @@ jobs:
             adb devices | grep -q 'emulator-' || { echo "::error::No emulator visible to ADB — emulator-runner ran the script without booting an AVD"; exit 1; }
             adb logcat -G 16M || true
             adb logcat -c || true
-            rc=0; ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.riffle.app.harness.TabletLayout || rc=$?; adb logcat -d > logcat-phone.txt || true; exit $rc
+            adb logcat -v time > logcat-phone.txt 2>&1 & LOGCAT_PID=$!; rc=0; ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.riffle.app.harness.TabletLayout || rc=$?; sleep 2; kill $LOGCAT_PID 2>/dev/null || true; exit $rc
       - name: Print failed phone harness tests
         if: failure()
         run: |
