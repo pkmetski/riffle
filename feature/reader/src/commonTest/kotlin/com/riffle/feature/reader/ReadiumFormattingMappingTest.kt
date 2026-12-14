@@ -68,6 +68,14 @@ class ReadiumFormattingMappingTest {
         assertNull(styling.columnCount)
     }
 
+    @Test fun fixedLayoutDoublePageStillHasNoColumnCount() {
+        // Fixed-layout renders a two-page spread via Readium's spread setting, never a reflowable
+        // column count — so even a double-page request must not leak a columnCount of 2.
+        val styling = defaults.copy(orientation = ReaderOrientation.Horizontal)
+            .toReadiumTextStyling(isLandscape = true, isFixedLayout = true, isDoublePage = true)
+        assertNull(styling.columnCount)
+    }
+
     @Test fun forcePaginatedInLandscapePinsOneColumnEvenFromScroll() {
         val styling = defaults.copy(
             orientation = ReaderOrientation.Vertical,

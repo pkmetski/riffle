@@ -33,10 +33,11 @@ enum class ReadiumThemeName(val value: String) {
  *   sets it, to [DARK_DIM_TEXT_ARGB].
  * @property publisherStyles always false — Readium ignores `lineHeight` and `textAlign` while the
  *   publisher's own stylesheet is in charge, so leaving this on makes two user preferences inert.
- * @property columnCount the `--RS__colCount` pin, or null when column count does not apply
- *   (scroll mode, fixed layout). One column is pinned explicitly for reflowable paginated reading
- *   because Readium 3.3.0 changed its default to two, and Readium's decoration renderer
- *   mispositions highlights in a multi-column layout.
+ * @property columnCount the column count for `EpubPreferences.columnCount` (Android) and
+ *   `EPUBPreferences.columnCount` (iOS), or null when column count does not apply (scroll mode,
+ *   fixed layout). One column is pinned explicitly for reflowable paginated reading because
+ *   Readium 3.3.0 changed its default to two, and Readium's decoration renderer mispositions
+ *   highlights in a multi-column layout; landscape double-page asks for two.
  */
 data class ReadiumTextStyling(
     val theme: ReadiumThemeName,
@@ -81,8 +82,10 @@ fun readiumColumnCount(
     isFixedLayout: Boolean,
     isDoublePage: Boolean,
 ): Int? = when {
+    // Fixed-layout uses Readium's spread setting, never a reflowable column count.
+    isFixedLayout -> null
     isDoublePage -> 2
-    !isFixedLayout && effectiveOrientation == ReaderOrientation.Horizontal -> 1
+    effectiveOrientation == ReaderOrientation.Horizontal -> 1
     else -> null
 }
 
