@@ -10,6 +10,7 @@ import com.riffle.core.logging.LogChannel
 import com.riffle.core.logging.Logger
 import com.riffle.core.logging.NoopLogger
 import com.riffle.feature.reader.AboveSlotCompensationGate
+import com.riffle.feature.reader.ContinuousMemoryPolicy
 import com.riffle.feature.reader.ContinuousPositionTracker
 import org.readium.r2.shared.publication.Publication
 import com.riffle.feature.reader.AnnotationHighlight
@@ -2425,9 +2426,42 @@ internal class ContinuousWindowController(
         logger.d(LogChannel.Oom) {
             "[DEBUG-OOM] continuous.onTrimMemory level=$level webViews=${webViews.size} pool=${recycledViews.size}"
         }
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        if (ContinuousMemoryPolicy.isMemoryPressure(level)) {
+            dropOffscreenPreRaster()
+        }
+        if (ContinuousMemoryPolicy.shouldShrinkOnTrim(level, webViews.size)) {
+            shrinkToViewportChapter()
+        }
+        // Lowered from UI_HIDDEN so foreground critical pressure also dumps the pooled shells.
+        if (level >= ContinuousMemoryPolicy.TRIM_RUNNING_CRITICAL) {
             recycledViews.forEach { it.destroy() }
             recycledViews.clear()
+        }
+    }
+
+    private fun dropOffscreenPreRaster() {
+        webViews.forEach { wv ->
+            wv.applyOffscreenPreRaster(false)
+            sliceSiblings[wv]?.forEach { it.applyOffscreenPreRaster(false) }
+        }
+    }
+
+    // Reactive memory relief: evict every chapter except the one under the viewport (untouched, so no blank); the window re-grows lazily via maybeShift on the next scroll toward a boundary.
+    private fun shrinkToViewportChapter() {
+        if (shiftInProgress || pendingInitialScroll != null || webViews.size <= 1) return
+        val window = buildWindow()
+        if (window.isEmpty()) return
+        val (href, _) = ContinuousPositionTracker.locatorAt(port.currentScrollY, port.viewportHeightPx, window)
+        val viewportWindowIndex = allChapters.indexOfFirst { it.link.href.toString() == href } - topIndex
+        val eviction = ContinuousMemoryPolicy.eviction(webViews.size, viewportWindowIndex)
+        if (eviction.top == 0 && eviction.bottom == 0) return
+        shiftInProgress = true
+        port.abortFling()
+        repeat(eviction.bottom) { if (webViews.size > 1) removeBottom() }
+        repeat(eviction.top) { if (webViews.size > 1) removeTop() }
+        shiftInProgress = false
+        logger.d(LogChannel.Oom) {
+            "[DEBUG-OOM] continuous.shrinkToViewportChapter -> webViews=${webViews.size}"
         }
     }
 

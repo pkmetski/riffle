@@ -355,12 +355,15 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         // then drop or lazily re-raster the off-screen portion, producing brief blank flashes at
         // chapter boundaries as the reader scrolls back and forth across them. OFF_SCREEN_PRERASTER
         // is Android's supported knob for this exact case.
-        if (androidx.webkit.WebViewFeature.isFeatureSupported(
-                androidx.webkit.WebViewFeature.OFF_SCREEN_PRERASTER,
-            )
-        ) {
-            androidx.webkit.WebSettingsCompat.setOffscreenPreRaster(settings, true)
-        }
+        // Gated on the device's memory class: the full-height tile pyramid it keeps resident is the
+        // dominant continuous-mode GPU cost, so constrained devices leave it off (see
+        // [ContinuousMemoryPolicy]).
+        applyOffscreenPreRaster(
+            com.riffle.feature.reader.ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
+                totalMemoryBytes = deviceTotalMemoryBytes(context),
+                isLowRamDevice = deviceIsLowRam(context),
+            ),
+        )
         addJavascriptInterface(HeightBridge(), FigureTapScript.CONTINUOUS_BRIDGE_NAME)
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
@@ -553,6 +556,15 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                 }
             },
         )
+    }
+
+    fun applyOffscreenPreRaster(enabled: Boolean) {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(
+                androidx.webkit.WebViewFeature.OFF_SCREEN_PRERASTER,
+            )
+        ) {
+            androidx.webkit.WebSettingsCompat.setOffscreenPreRaster(settings, enabled)
+        }
     }
 
     fun loadChapter(href: String, chapterUrl: String, prefs: FormattingPreferences) {
