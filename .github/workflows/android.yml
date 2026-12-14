@@ -84,17 +84,24 @@ jobs:
       # (ProgressSyncIntegrationTest, ReadingSessionIntegrationTest, ProgressSyncCycleTest) are
       # filtered out of jvmTest via -PintegrationTests and run exclusively in the Integration job.
       # --no-configuration-cache: jvmTest classpath snapshots fail CC store under gradle-actions read-only cache (non-deterministic).
-      - run: >-
-          ./gradlew test jvmTest
-          :feature:source-ui:testAndroidHostTest
-          :feature:reader-ui:testAndroidHostTest
-          :feature:design-system:testAndroidHostTest
-          :feature:library-ui:testAndroidHostTest
-          :feature:player-ui:testAndroidHostTest
-          :feature:settings-ui:testAndroidHostTest
-          :feature:shell-ui:testAndroidHostTest
-          :core:logging:testAndroidHostTest
-          -PversionName=0.0.0-ci --no-configuration-cache
+      # Maven Central 429s on the first dependency download fail this job before any test runs (e.g. the ktor-client-mock test-compile). Mirror the harness jobs' resolution retry; a deterministic test failure still fails every attempt, so it is not masked.
+      - name: Unit tests (with dependency-resolution retry)
+        run: |
+          for i in 1 2 3 4; do
+            ./gradlew test jvmTest \
+              :feature:source-ui:testAndroidHostTest \
+              :feature:reader-ui:testAndroidHostTest \
+              :feature:design-system:testAndroidHostTest \
+              :feature:library-ui:testAndroidHostTest \
+              :feature:player-ui:testAndroidHostTest \
+              :feature:settings-ui:testAndroidHostTest \
+              :feature:shell-ui:testAndroidHostTest \
+              :core:logging:testAndroidHostTest \
+              -PversionName=0.0.0-ci --no-configuration-cache && exit 0
+            echo "Unit test attempt $i failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
