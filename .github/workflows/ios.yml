@@ -349,9 +349,17 @@ jobs:
   harness-test-phone:
     name: Harness tests (phone)
     runs-on: macos-15
-    # needs: build caps peak macOS-runner usage (see xctest-unit-tests); this job builds on the
-    # same XCFramework the build job assembles, so gating it also removes a redundant cold build.
-    needs: build
+    # Serialised after xctest-unit-tests (not just build) so the two heavy post-build macOS jobs
+    # never demand a runner at the same time: with the long-running unit-test job still holding one,
+    # build→xctest→harness keeps peak macOS concurrency at 2, not 3. Three concurrent macOS jobs
+    # starve the hosted runner pool and a queued job is cancelled with no runner at 15m2s
+    # (see reference_ios_ci_macos_runner_pool_and_modulecache). This job builds on the same
+    # XCFramework the build job assembles, so gating it also removes a redundant cold build.
+    needs: [build, xctest-unit-tests]
+    # Still run once the build is green even if xctest-unit-tests failed or was starved — needs:
+    # only orders the start (after xctest finishes); without this a red/cancelled xctest would skip
+    # harness, and a skipped required check blocks the merge.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
