@@ -73,6 +73,7 @@ class ContinuousMemoryPolicyTest {
             ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
                 totalMemoryBytes = eightGb,
                 isLowRamDevice = false,
+                isEmulator = false,
             ),
         )
     }
@@ -85,6 +86,7 @@ class ContinuousMemoryPolicyTest {
             ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
                 totalMemoryBytes = fiveAndAHalfGb,
                 isLowRamDevice = false,
+                isEmulator = false,
             ),
         )
     }
@@ -96,6 +98,7 @@ class ContinuousMemoryPolicyTest {
             ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
                 totalMemoryBytes = sixteenGb,
                 isLowRamDevice = true,
+                isEmulator = false,
             ),
         )
     }
@@ -106,12 +109,41 @@ class ContinuousMemoryPolicyTest {
             ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
                 totalMemoryBytes = ContinuousMemoryPolicy.MIN_PRERASTER_TOTAL_MEM_BYTES,
                 isLowRamDevice = false,
+                isEmulator = false,
             ),
         )
         assertFalse(
             ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
                 totalMemoryBytes = ContinuousMemoryPolicy.MIN_PRERASTER_TOTAL_MEM_BYTES - 1,
                 isLowRamDevice = false,
+                isEmulator = false,
+            ),
+        )
+    }
+
+    // An emulator is a controlled test environment with no real memory pressure. Leaving pre-raster
+    // off on its software GL causes an unbounded off-screen re-raster loop that never settles, so it
+    // always keeps pre-raster on even below the memory floor and even when flagged low-RAM.
+    @Test
+    fun offscreenPreRasterStaysOnForEmulatorsBelowTheMemoryFloor() {
+        val oneAndAHalfGb = (1.5 * 1024 * 1024 * 1024).toLong()
+        assertTrue(
+            ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
+                totalMemoryBytes = oneAndAHalfGb,
+                isLowRamDevice = false,
+                isEmulator = true,
+            ),
+        )
+    }
+
+    @Test
+    fun offscreenPreRasterStaysOnForEmulatorsEvenWhenLowRam() {
+        val oneAndAHalfGb = (1.5 * 1024 * 1024 * 1024).toLong()
+        assertTrue(
+            ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
+                totalMemoryBytes = oneAndAHalfGb,
+                isLowRamDevice = true,
+                isEmulator = true,
             ),
         )
     }

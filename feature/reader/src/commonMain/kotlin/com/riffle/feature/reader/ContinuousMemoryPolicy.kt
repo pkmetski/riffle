@@ -33,8 +33,13 @@ object ContinuousMemoryPolicy {
      * one-time pressure signal — so a high-RAM device always scrolls smoothly and a constrained
      * device stays under the kill threshold, with neither state latching across sessions.
      */
-    fun shouldEnableOffscreenPreRaster(totalMemoryBytes: Long, isLowRamDevice: Boolean): Boolean =
-        !isLowRamDevice && totalMemoryBytes >= MIN_PRERASTER_TOTAL_MEM_BYTES
+    // Emulators always keep it on: the memory gate guards real constrained devices against the OS low-memory kill, which an emulator (controlled test content, no real pressure) cannot suffer, while leaving it off on an emulator's software GL causes an unbounded off-screen re-raster loop that never settles.
+    fun shouldEnableOffscreenPreRaster(
+        totalMemoryBytes: Long,
+        isLowRamDevice: Boolean,
+        isEmulator: Boolean,
+    ): Boolean =
+        isEmulator || (!isLowRamDevice && totalMemoryBytes >= MIN_PRERASTER_TOTAL_MEM_BYTES)
 
     fun eviction(windowSize: Int, viewportWindowIndex: Int): Eviction {
         if (windowSize <= 1 || viewportWindowIndex !in 0 until windowSize) return Eviction(0, 0)

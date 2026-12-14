@@ -362,6 +362,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
             com.riffle.feature.reader.ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
                 totalMemoryBytes = deviceTotalMemoryBytes(context),
                 isLowRamDevice = deviceIsLowRam(context),
+                isEmulator = deviceIsEmulator(),
             ),
         )
         addJavascriptInterface(HeightBridge(), FigureTapScript.CONTINUOUS_BRIDGE_NAME)
