@@ -180,11 +180,7 @@ class FormattingPreferencesMapperTest {
         assertNull(result.columnCount)
     }
 
-    // Column count is delivered through EpubPreferences.columnCount (the --USER__colCount layer),
-    // NOT RsProperties (--RS__colCount). ReadiumCSS re-sets --RS__colCount:2 inside its
-    // @media(min-width:60em) block, so an RS-layer single-column pin silently loses on any viewport
-    // >=60em wide (e-ink tablets, large displays) and renders two columns. These assertions flip red
-    // if the column count stops being routed through the preference.
+    // Column count must flow through EpubPreferences.columnCount (--USER__colCount), not RsProperties: ReadiumCSS re-sets --RS__colCount:2 in @media(min-width:60em), so an RS pin silently loses above 60em.
     @Test
     fun reflowablePaginatedSinglePageSetsOneColumn() {
         assertEquals(

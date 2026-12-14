@@ -85,11 +85,16 @@ class TypographyOverrideCssTest {
             "column-count must come from var(--USER__colCount) with !important to beat ReadiumCSS.",
         )
         // Two columns only resolve when column-width is auto; pin it to the colCount:2 case so the
-        // single-column path keeps Readium's own column-width / line-length.
+        // single-column path keeps Readium's own column-width / line-length. Match both the spaced
+        // and unspaced inline-style serialisations so a Readium serialisation change can't silently
+        // drop the rule.
         assertTrue(
             css.contains(":root[style*=\"--USER__colCount: 2\"]") &&
-                Regex("--USER__colCount: 2\"\\]\\s*\\{\\s*column-width:\\s*auto\\s*!important")
-                    .containsMatchIn(css),
+                css.contains(":root[style*=\"--USER__colCount:2\"]"),
+            "Two-column override must match both --USER__colCount: 2 and --USER__colCount:2 serialisations.",
+        )
+        assertTrue(
+            Regex("column-width:\\s*auto\\s*!important").containsMatchIn(css),
             "Two-column spread must force column-width:auto so column-count:2 fills below 60em.",
         )
         assertFalse(

@@ -2426,9 +2426,6 @@ internal class ContinuousWindowController(
         logger.d(LogChannel.Oom) {
             "[DEBUG-OOM] continuous.onTrimMemory level=$level webViews=${webViews.size} pool=${recycledViews.size}"
         }
-        if (ContinuousMemoryPolicy.isMemoryPressure(level)) {
-            dropOffscreenPreRaster()
-        }
         if (ContinuousMemoryPolicy.shouldShrinkOnTrim(level, webViews.size)) {
             shrinkToViewportChapter()
         }
@@ -2436,13 +2433,6 @@ internal class ContinuousWindowController(
         if (level >= ContinuousMemoryPolicy.TRIM_RUNNING_CRITICAL) {
             recycledViews.forEach { it.destroy() }
             recycledViews.clear()
-        }
-    }
-
-    private fun dropOffscreenPreRaster() {
-        webViews.forEach { wv ->
-            wv.applyOffscreenPreRaster(false)
-            sliceSiblings[wv]?.forEach { it.applyOffscreenPreRaster(false) }
         }
     }
 

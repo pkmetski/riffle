@@ -22,10 +22,9 @@ object ContinuousMemoryPolicy {
      */
     const val MIN_PRERASTER_TOTAL_MEM_BYTES = 7L * 1024 * 1024 * 1024
 
+    // Shrink only at foreground RUNNING_CRITICAL, never at the backgrounding levels above it (UI_HIDDEN=20 and up): the window carries live scroll/position state, so shrinking it on an ordinary app switch would reload neighbours on return for no foreground-survival benefit.
     fun shouldShrinkOnTrim(level: Int, windowSize: Int): Boolean =
-        level >= TRIM_RUNNING_CRITICAL && windowSize > 1
-
-    fun isMemoryPressure(level: Int): Boolean = level >= TRIM_RUNNING_CRITICAL
+        level == TRIM_RUNNING_CRITICAL && windowSize > 1
 
     /**
      * Offscreen pre-raster keeps a chapter WebView's full height rasterized even off-screen, which

@@ -83,7 +83,8 @@ private val COLUMN_COUNT_OVERRIDE_CSS: String =
     :root[style*="--USER__colCount"] {
       column-count: var(--USER__colCount) !important;
     }
-    :root[style*="--USER__colCount: 2"] {
+    :root[style*="--USER__colCount: 2"],
+    :root[style*="--USER__colCount:2"] {
       column-width: auto !important;
     }
     """.trimIndent()

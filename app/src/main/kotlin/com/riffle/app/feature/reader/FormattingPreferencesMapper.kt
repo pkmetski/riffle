@@ -71,12 +71,7 @@ fun FormattingPreferences.toEpubPreferences(
         lineHeight = lineSpacing.toDouble().takeIf { lineSpacing != FormattingPreferences.DEFAULT_LINE_SPACING },
         pageMargins = margins.toDouble(),
         scroll = effectiveOrientation != ReaderOrientation.Horizontal,
-        // Column count must come from the USER layer (--USER__colCount), not the RS layer
-        // (--RS__colCount). ReadiumCSS-after.css re-sets :root{--RS__colCount:2} inside its
-        // @media(min-width:60em) block, which overrides any --RS__colCount default we pin — so on
-        // a viewport >=60em wide (e-ink tablets, large displays) a single-column pin via RsProperties
-        // silently lost and rendered two columns. The --USER__colCount override rules carry
-        // !important and win at every width.
+        // Column count via the USER layer (--USER__colCount, !important), not RS: ReadiumCSS re-sets --RS__colCount:2 inside @media(min-width:60em), silently overriding an RsProperties pin on viewports >=60em.
         columnCount = when (readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage)) {
             2 -> ColumnCount.TWO
             1 -> ColumnCount.ONE

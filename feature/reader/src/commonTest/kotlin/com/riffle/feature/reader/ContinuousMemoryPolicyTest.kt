@@ -12,10 +12,13 @@ class ContinuousMemoryPolicyTest {
         assertTrue(ContinuousMemoryPolicy.shouldShrinkOnTrim(level = 15, windowSize = 3))
     }
 
+    // Backgrounding levels (UI_HIDDEN=20 and up) must NOT shrink the window — that would reload
+    // neighbours on return for no foreground-survival benefit. Only foreground RUNNING_CRITICAL does.
     @Test
-    fun shrinksAtLevelsAboveRunningCritical() {
-        assertTrue(ContinuousMemoryPolicy.shouldShrinkOnTrim(level = 20, windowSize = 2))
-        assertTrue(ContinuousMemoryPolicy.shouldShrinkOnTrim(level = 80, windowSize = 2))
+    fun doesNotShrinkOnBackgroundingLevels() {
+        assertFalse(ContinuousMemoryPolicy.shouldShrinkOnTrim(level = 20, windowSize = 2))
+        assertFalse(ContinuousMemoryPolicy.shouldShrinkOnTrim(level = 40, windowSize = 2))
+        assertFalse(ContinuousMemoryPolicy.shouldShrinkOnTrim(level = 80, windowSize = 2))
     }
 
     @Test
@@ -61,14 +64,6 @@ class ContinuousMemoryPolicyTest {
                 assertEquals(size - 1, eviction.top + eviction.bottom)
             }
         }
-    }
-
-    @Test
-    fun isMemoryPressureOnlyAtRunningCriticalOrWorse() {
-        assertTrue(ContinuousMemoryPolicy.isMemoryPressure(15))
-        assertTrue(ContinuousMemoryPolicy.isMemoryPressure(80))
-        assertFalse(ContinuousMemoryPolicy.isMemoryPressure(10))
-        assertFalse(ContinuousMemoryPolicy.isMemoryPressure(5))
     }
 
     @Test
