@@ -7,6 +7,10 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Google's GCS-backed full mirror of Maven Central. CI's shared GitHub Actions IPs get
+        // 429-rate-limited by repo.maven.apache.org; the GCS mirror is not rate-limited, and
+        // mavenCentral() stays below it as a fallback for anything the mirror lacks.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -16,6 +20,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // GCS-backed Maven Central mirror ahead of mavenCentral() to dodge CI 429s (see above).
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         maven {
             url = uri("https://jitpack.io")
