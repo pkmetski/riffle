@@ -47,7 +47,6 @@ import com.riffle.feature.settings.ui.sections.AppearanceSection
 import com.riffle.feature.settings.ui.sections.ComicsSection
 import com.riffle.feature.settings.ui.sections.DeveloperOptionsSection
 import com.riffle.feature.settings.ui.sections.DictionaryPacksSection
-import com.riffle.feature.settings.ui.sections.DownloadsSection
 import com.riffle.feature.settings.ui.sections.ListeningSection
 import com.riffle.feature.settings.ui.sections.ReadaloudSection
 import com.riffle.feature.settings.ui.sections.ReadingSection
@@ -189,13 +188,9 @@ fun SettingsScreen(
                     onVolumeKeyNavigationEnabledChange = viewModel::setVolumeKeyNavigationEnabled,
                     invertVolumeKeys = invertVolumeKeys,
                     onInvertVolumeKeysChange = viewModel::setInvertVolumeKeys,
-                    showVolumeKeyRows = platformHooks.supportsVolumeKeyNavigation(),
-                )
-                HorizontalDivider()
-
-                DownloadsSection(
                     autoDownloadNextInSeries = autoDownloadNextInSeries,
                     onAutoDownloadNextInSeriesChange = viewModel::setAutoDownloadNextInSeries,
+                    showVolumeKeyRows = platformHooks.supportsVolumeKeyNavigation(),
                 )
                 HorizontalDivider()
 
