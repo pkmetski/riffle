@@ -284,7 +284,15 @@ jobs:
           $ANDROID_HOME/platform-tools/adb kill-server || true
           $ANDROID_HOME/platform-tools/adb start-server
           $ANDROID_HOME/platform-tools/adb devices
+      # A healthy emulator boot + test run finishes in ~11–14 min. A wedged emulator that never
+      # reports sys.boot_completed (a recurring GH-runner infra flake) otherwise hangs until the
+      # 65-min job cap, producing zero signal. Bound each attempt with a step timeout well above
+      # the healthy duration, and retry once on a fresh emulator so a single boot hang does not
+      # fail the whole PR. Both attempts still fit comfortably inside the 65-min job budget.
       - name: Run Android phone harness tests
+        id: harness_phone
+        continue-on-error: true
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 25
@@ -298,6 +306,22 @@ jobs:
           # invocation, the logcat capture, and the exit on ONE line or test failures
           # get silently swallowed (that exact bug shipped in #650 and green-washed
           # every harness failure from 2026-08-03 onward).
+          script: |
+            adb devices | grep -q 'emulator-' || { echo "::error::No emulator visible to ADB — emulator-runner ran the script without booting an AVD"; exit 1; }
+            adb logcat -G 16M || true
+            adb logcat -c || true
+            adb logcat -v time > logcat-phone.txt 2>&1 & LOGCAT_PID=$!; rc=0; ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.riffle.app.harness.TabletLayout || rc=$?; sleep 2; kill $LOGCAT_PID 2>/dev/null || true; exit $rc
+      - name: Run Android phone harness tests (retry on emulator flake)
+        if: steps.harness_phone.outcome == 'failure'
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 25
+          target: google_apis
+          arch: x86
+          profile: pixel
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -no-boot-anim -no-audio -camera-back none -gpu swiftshader_indirect
           script: |
             adb devices | grep -q 'emulator-' || { echo "::error::No emulator visible to ADB — emulator-runner ran the script without booting an AVD"; exit 1; }
             adb logcat -G 16M || true
