@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.riffle.core.domain.AppTheme
 import com.riffle.core.domain.AppThemeStore
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.ReadingSpeedTracker
 import com.riffle.core.domain.WakeLockPreferencesStore
@@ -21,3 +22,10 @@ fun ReadingSpeedStore(dataStore: DataStore<Preferences>): ReadingSpeedStore = re
 
 fun WakeLockPreferencesStore(dataStore: DataStore<Preferences>): WakeLockPreferencesStore =
     wakeLockPreferencesStore(preferenceStore(dataStore, PrefCodecs.boolean("keep_screen_on", default = true)))
+
+fun AutoDownloadNextInSeriesPreferencesStore(
+    dataStore: DataStore<Preferences>,
+): AutoDownloadNextInSeriesPreferencesStore =
+    autoDownloadNextInSeriesPreferencesStore(
+        preferenceStore(dataStore, PrefCodecs.boolean("auto_download_next_in_series", default = false)),
+    )

@@ -115,6 +115,7 @@ import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.SyncPositionStore
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.domain.VolumeKeyPreferencesStore
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.comic.BookComicFormattingPreferencesStore
 import com.riffle.core.domain.comic.ComicFormattingPreferencesStore
@@ -326,6 +327,9 @@ val iosDataModule = module {
     single<AppThemeStore> { com.riffle.core.data.AppThemeStore() }
     single<ReadingSpeedStore> { com.riffle.core.data.ReadingSpeedStore() }
     single<WakeLockPreferencesStore> { com.riffle.core.data.WakeLockPreferencesStore() }
+    single<AutoDownloadNextInSeriesPreferencesStore> {
+        com.riffle.core.data.AutoDownloadNextInSeriesPreferencesStore()
+    }
     single<CoverGridDensityStore> { IosCoverGridDensityStoreImpl(get<CoverGridScaleDao>()) }
     single<LibraryFilterPreferencesStore> { LibraryFilterPreferencesStoreImpl(IosKeyValueStore()) }
     single<LibraryOrderPreferencesStore> { LibraryOrderPreferencesStoreImpl(IosKeyValueStore()) }
