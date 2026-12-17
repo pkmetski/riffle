@@ -10,6 +10,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":core:catalog"))
+            implementation(project(":core:common"))
             implementation(project(":core:domain"))
             implementation(libs.kotlinx.coroutines.core)
             // Kotlin Multiplatform HTML parser. The scrapers used to sit in jvmMain against

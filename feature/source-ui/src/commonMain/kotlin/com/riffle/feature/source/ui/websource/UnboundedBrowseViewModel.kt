@@ -497,34 +497,44 @@ abstract class UnboundedBrowseViewModel(
         }
     }
 
+    private suspend fun fetchSearchPage(
+        catalog: com.riffle.core.catalog.Catalog,
+        query: String,
+        serverPage: Int,
+    ): List<CatalogItem> {
+        val facet = _selectedFacet.value?.let { FacetSelection(it) }
+        return if (catalog is FacetedSearchCapability) {
+            catalog.search(rootId = rootId, query = query, page = serverPage, pageSize = pageSize, facet = facet)
+        } else {
+            catalog.search(rootId = rootId, query = query, page = serverPage, pageSize = pageSize)
+        }
+    }
+
     private suspend fun refreshOnce() {
         val catalog = activeCatalog() ?: return
         _isLoading.value = true
         _error.value = null
         try {
             val q = _query.value.trim()
-            val result = if (q.isNotEmpty()) {
-                val facet = _selectedFacet.value?.let { FacetSelection(it) }
-                if (catalog is FacetedSearchCapability) {
-                    catalog.search(
-                        rootId = rootId,
-                        query = q,
-                        page = 0,
-                        pageSize = pageSize,
-                        facet = facet,
-                    )
-                } else {
-                    catalog.search(rootId = rootId, query = q, page = 0, pageSize = pageSize)
-                }
+            if (q.isNotEmpty()) {
+                val page = accumulateFilteredSearchPage(
+                    query = q,
+                    pageSize = pageSize,
+                    startPage = 0,
+                    excludeIds = emptySet(),
+                ) { serverPage -> fetchSearchPage(catalog, q, serverPage) }
+                _items.value = page.items
+                currentPage = page.lastServerPage
+                _hasMore.value = page.hasMore
             } else {
                 val facet = _selectedFacet.value?.let { FacetSelection(it) }
-                catalog.browse(rootId = rootId, page = 0, pageSize = pageSize, facet = facet)
+                val result = catalog.browse(rootId = rootId, page = 0, pageSize = pageSize, facet = facet)
+                _items.value = result
+                currentPage = 0
+                // A short first page IS the last page — nothing left to fetch. Flip hasMore so the
+                // grid stops calling loadMore.
+                _hasMore.value = result.size >= pageSize
             }
-            _items.value = result
-            currentPage = 0
-            // A short first page IS the last page — nothing left to fetch. Flip hasMore so the
-            // grid stops calling loadMore.
-            _hasMore.value = result.size >= pageSize
         } catch (ce: CancellationException) {
             // The successor refresh() cancelled us mid-fetch — leave state alone so the
             // predecessor's coroutine doesn't clobber the newer one's _items/_error/_hasMore
@@ -545,23 +555,23 @@ abstract class UnboundedBrowseViewModel(
         try {
             val nextPage = currentPage + 1
             val q = _query.value.trim()
-            val next = if (q.isNotEmpty()) {
-                val facet = _selectedFacet.value?.let { FacetSelection(it) }
-                if (catalog is FacetedSearchCapability) {
-                    catalog.search(
-                        rootId = rootId,
-                        query = q,
-                        page = nextPage,
-                        pageSize = pageSize,
-                        facet = facet,
-                    )
-                } else {
-                    catalog.search(rootId = rootId, query = q, page = nextPage, pageSize = pageSize)
+            if (q.isNotEmpty()) {
+                val existingIds = _items.value.mapTo(HashSet()) { it.id }
+                val page = accumulateFilteredSearchPage(
+                    query = q,
+                    pageSize = pageSize,
+                    startPage = nextPage,
+                    excludeIds = existingIds,
+                ) { serverPage -> fetchSearchPage(catalog, q, serverPage) }
+                if (page.items.isNotEmpty()) {
+                    _items.value = _items.value + page.items
                 }
-            } else {
-                val facet = _selectedFacet.value?.let { FacetSelection(it) }
-                catalog.browse(rootId = rootId, page = nextPage, pageSize = pageSize, facet = facet)
+                currentPage = page.lastServerPage
+                _hasMore.value = page.hasMore
+                return
             }
+            val facet = _selectedFacet.value?.let { FacetSelection(it) }
+            val next = catalog.browse(rootId = rootId, page = nextPage, pageSize = pageSize, facet = facet)
             if (next.isEmpty()) {
                 _hasMore.value = false
                 return

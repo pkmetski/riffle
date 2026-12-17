@@ -12,6 +12,7 @@ kotlin {
             api(project(":core:domain"))
             api(project(":core:models"))
             api(project(":core:catalog"))
+            implementation(project(":core:common"))
             // BookImportManagerImpl logs through the typed Logger channels.
             implementation(project(":core:logging"))
             implementation(libs.kotlinx.coroutines.core)

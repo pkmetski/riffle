@@ -25,6 +25,7 @@ import com.riffle.core.catalog.SeriesCapability
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.catalog.withCatalogFileStream
+import com.riffle.core.common.SearchQueryMatcher
 import com.riffle.core.models.SourceType
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
@@ -195,7 +196,7 @@ class ChitankaCatalog(
             ROOT_AUDIOBOOKS -> {
                 // Gramofonche has no server-side search — fetch all three category first-pages
                 // and filter client-side (per the reference impl).
-                val q = query.trim().lowercase()
+                val words = SearchQueryMatcher.words(query)
                 val all = coroutineScope {
                     listOf("prikazki", "pesnicki", "zagolemi").map { cat ->
                         async(chitankaIoDispatcher) {
@@ -205,8 +206,7 @@ class ChitankaCatalog(
                     }.awaitAll().flatten()
                 }
                 all.filter {
-                    it.title.lowercase().contains(q) ||
-                        it.authors.any { a -> a.lowercase().contains(q) }
+                    SearchQueryMatcher.matchesAllWords(words, listOf(it.title) + it.authors)
                 }.map { it.toCatalogItem(rootId) }
                     .drop(page * pageSize)
                     .take(pageSize)

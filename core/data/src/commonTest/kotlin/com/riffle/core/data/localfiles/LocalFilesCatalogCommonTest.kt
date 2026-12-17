@@ -124,6 +124,26 @@ class LocalFilesCatalogCommonTest {
     }
 
     @Test
+    fun searchRequiresAllWordsAcrossTitleAuthorAndSeries() = runTest {
+        val items = FakeLibraryItemDao()
+        val bookItems = listOf(
+            epubItem("1", "The Caves of Steel", author = "Isaac Asimov", seriesName = "Robot"),
+            epubItem("2", "The Naked Sun", author = "Isaac Asimov", seriesName = "Foundation"),
+        )
+        items.emit(sourceId, bookItems)
+        val catalog = catalog(
+            folderDao = folderWith(libraryId),
+            fileFolderDao = fileFolderWith(bookItems.map { it.id }),
+            items = items,
+        )
+
+        // "asimov robot" — a word in author, a word in series name — must match only the Robot entry.
+        assertEquals(listOf("The Caves of Steel"), catalog.search(libraryId, "asimov robot").map { it.title })
+        // "asimov dragons" — "dragons" is nowhere, so nothing matches (no any-word fallback).
+        assertTrue(catalog.search(libraryId, "asimov dragons").isEmpty())
+    }
+
+    @Test
     fun getItemReturnsNullForMissingItem() = runTest {
         val items = FakeLibraryItemDao().also { it.emit(sourceId, listOf(epubItem("x", "x"))) }
         val catalog = catalog(items = items)
