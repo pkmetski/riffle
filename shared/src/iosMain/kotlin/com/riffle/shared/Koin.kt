@@ -1000,6 +1000,7 @@ private fun iosLibraryModule(
             visibilityStore = get(),
             orderStore = get(),
             wakeLockPreferencesStore = get(),
+            autoDownloadNextInSeriesPreferencesStore = get(),
             volumeKeyPreferencesStore = get(),
             listeningPreferencesStore = get(),
             appThemeStore = get(),
@@ -1195,7 +1196,17 @@ private fun iosLibraryModule(
         DefaultCatalogRegistry(get(named("catalogFactoriesBySourceType")), get())
     }
     single<ReadaloudSidecarPrefetcher> { get<ReadaloudSidecarStore>() }
-    single<RecordItemOpened> { RecordItemOpened(get(), get()) }
+    single<com.riffle.feature.library.NextSeriesPrefetcher> {
+        com.riffle.feature.library.PrefetchNextSeriesItem(get(), get(), get(), get(), get(), get(), get())
+    }
+    single<RecordItemOpened> {
+        com.riffle.feature.library.PrefetchingRecordItemOpened(
+            libraryMutator = get(),
+            readingSessionRepository = get(),
+            prefetch = get(),
+            applicationScope = get(),
+        )
+    }
     single<MarkReadAcrossDimensions> { MarkReadAcrossDimensions(get(), get(), get(), get()) }
     single<AudiobookChapterCacheRepository> { AudiobookChapterCacheRepositoryImpl(get(), get(), get()) }
     single { FetchAudiobookChaptersUseCase(get<AudiobookChapterCacheRepository>()) }

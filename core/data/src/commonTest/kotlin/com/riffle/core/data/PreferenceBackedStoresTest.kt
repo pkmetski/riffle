@@ -47,4 +47,14 @@ class PreferenceBackedStoresTest {
         store.setKeepScreenOn(true)
         assertEquals(true, store.keepScreenOn.first())
     }
+
+    @Test
+    fun `autoDownloadNextInSeriesStore defaults to false and persists update`() = runTest {
+        val store = autoDownloadNextInSeriesPreferencesStore(FakePreferenceStore(false))
+        assertEquals(false, store.enabled.first())
+        store.setEnabled(true)
+        assertEquals(true, store.enabled.first())
+        store.setEnabled(false)
+        assertEquals(false, store.enabled.first())
+    }
 }

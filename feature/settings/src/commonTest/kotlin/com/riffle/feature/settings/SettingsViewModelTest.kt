@@ -32,6 +32,7 @@ import com.riffle.core.domain.ReleaseInfo
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.UpdateCheckResult
 import com.riffle.core.domain.UpdateDownloadState
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.VolumeKeyPreferencesStore
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.comic.ComicFormattingPreferences
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -100,6 +102,12 @@ class SettingsViewModelTest {
     private val noOpWakeLockStore = object : WakeLockPreferencesStore {
         override val keepScreenOn = flowOf(true)
         override suspend fun setKeepScreenOn(value: Boolean) {}
+    }
+
+    private val autoDownloadBacking = MutableStateFlow(false)
+    private val fakeAutoDownloadStore = object : AutoDownloadNextInSeriesPreferencesStore {
+        override val enabled = autoDownloadBacking
+        override suspend fun setEnabled(value: Boolean) { autoDownloadBacking.value = value }
     }
 
     private val readaloudPrefsFlow = MutableStateFlow(ReadaloudPreferences())
@@ -287,6 +295,7 @@ class SettingsViewModelTest {
         visibilityStore = fakeVisibilityStore(),
         orderStore = fakeOrderStore(),
         wakeLockPreferencesStore = noOpWakeLockStore,
+        autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
         volumeKeyPreferencesStore = fakeVolumeKeyStore,
         listeningPreferencesStore = fakeListeningPreferencesStore,
         appThemeStore = fakeAppThemeStore,
@@ -309,6 +318,16 @@ class SettingsViewModelTest {
         comicFormattingPreferencesStore = noOpComicFormattingStore,
         developerOptionsRepository = fakeDeveloperOptionsRepository,
     )
+
+    @Test
+    fun `setAutoDownloadNextInSeries persists to store and exposes enabled`() = runTest {
+        val vm = makeViewModel()
+        assertEquals(false, vm.autoDownloadNextInSeries.value)
+        vm.setAutoDownloadNextInSeries(true)
+        advanceUntilIdle()
+        assertEquals(true, autoDownloadBacking.value)
+        assertEquals(true, vm.autoDownloadNextInSeries.first { it })
+    }
 
     private fun stubAnnotationDao(pendingBookCount: Int): AnnotationDao = object : AnnotationDao {
         override fun observeForItem(sourceId: String, itemId: String) = flowOf(emptyList<AnnotationEntity>())
@@ -365,6 +384,7 @@ class SettingsViewModelTest {
         visibilityStore = fakeVisibilityStore(),
         orderStore = fakeOrderStore(),
         wakeLockPreferencesStore = noOpWakeLockStore,
+        autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
         volumeKeyPreferencesStore = fakeVolumeKeyStore,
         listeningPreferencesStore = fakeListeningPreferencesStore,
         appThemeStore = fakeAppThemeStore,
@@ -1054,6 +1074,7 @@ class SettingsViewModelTest {
             visibilityStore = fakeVisibilityStore(),
             orderStore = fakeOrderStore(),
             wakeLockPreferencesStore = noOpWakeLockStore,
+            autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
             volumeKeyPreferencesStore = fakeVolumeKeyStore,
             listeningPreferencesStore = fakeListeningPreferencesStore,
             appThemeStore = fakeAppThemeStore,
@@ -1126,6 +1147,7 @@ class SettingsViewModelTest {
             visibilityStore = fakeVisibilityStore(),
             orderStore = fakeOrderStore(),
             wakeLockPreferencesStore = noOpWakeLockStore,
+            autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
             volumeKeyPreferencesStore = fakeVolumeKeyStore,
             listeningPreferencesStore = fakeListeningPreferencesStore,
             appThemeStore = fakeAppThemeStore,

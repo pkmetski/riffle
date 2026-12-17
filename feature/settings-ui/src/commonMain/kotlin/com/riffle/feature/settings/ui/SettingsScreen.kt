@@ -85,6 +85,7 @@ fun SettingsScreen(
     val globalFormatting by viewModel.globalFormattingPreferences.collectAsState()
     val globalComicFormatting by viewModel.globalComicFormatting.collectAsState()
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
+    val autoDownloadNextInSeries by viewModel.autoDownloadNextInSeries.collectAsState()
     val volumeKeyNavigationEnabled by viewModel.volumeKeyNavigationEnabled.collectAsState()
     val invertVolumeKeys by viewModel.invertVolumeKeys.collectAsState()
     val appTheme by viewModel.appTheme.collectAsState()
@@ -187,6 +188,8 @@ fun SettingsScreen(
                     onVolumeKeyNavigationEnabledChange = viewModel::setVolumeKeyNavigationEnabled,
                     invertVolumeKeys = invertVolumeKeys,
                     onInvertVolumeKeysChange = viewModel::setInvertVolumeKeys,
+                    autoDownloadNextInSeries = autoDownloadNextInSeries,
+                    onAutoDownloadNextInSeriesChange = viewModel::setAutoDownloadNextInSeries,
                     showVolumeKeyRows = platformHooks.supportsVolumeKeyNavigation(),
                 )
                 HorizontalDivider()

@@ -478,7 +478,17 @@ val appKoinModule: Module = module {
     single { RefreshLibraryItems(refresher = get(), storytellerSyncer = get(), readaloudReconciler = get(), applicationScope = get()) }
     single { RefreshSeries(refresher = get()) }
     single { RefreshCollections(refresher = get()) }
-    single { RecordItemOpened(libraryMutator = get(), readingSessionRepository = get()) }
+    single<com.riffle.feature.library.NextSeriesPrefetcher> {
+        com.riffle.feature.library.PrefetchNextSeriesItem(get(), get(), get(), get(), get(), get(), get())
+    }
+    single<RecordItemOpened> {
+        com.riffle.feature.library.PrefetchingRecordItemOpened(
+            libraryMutator = get(),
+            readingSessionRepository = get(),
+            prefetch = get(),
+            applicationScope = get(),
+        )
+    }
     single { MarkReadAcrossDimensions(libraryMutator = get(), readingSessionRepository = get(), readaloudLinkRepository = get(), sourceRepository = get()) }
     single { UpdateReadingProgress(libraryMutator = get()) }
     // ReadaloudReviewActions: in coreDomainKoinModule (commonMain)

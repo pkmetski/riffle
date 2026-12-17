@@ -989,7 +989,7 @@ class LibraryItemDetailViewModel constructor(
         }
     }
 
-    private fun ebookKey(item: LibraryItem) = "ebook:${item.sourceId}:${item.id}"
+    private fun ebookKey(item: LibraryItem) = ebookDownloadKey(item.sourceId, item.id)
     private fun audiobookKey(item: LibraryItem) = "audiobook:${item.sourceId}:${item.id}"
     private fun importKey(item: LibraryItem, destination: UploadDestination, library: CatalogRoot) =
         "import:${item.sourceId}:${item.id}:${destination.sourceId}:${library.id}"
@@ -1001,26 +1001,13 @@ class LibraryItemDetailViewModel constructor(
         item: LibraryItem,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): DownloadState {
-        val ok: Boolean = when (item.ebookFormat) {
-            EbookFormat.Epub -> when (epubRepository.downloadEpub(item, onProgress)) {
-                EpubDownloadResult.Success, EpubDownloadResult.AlreadyDownloaded -> true
-                is EpubDownloadResult.NetworkError -> false
-            }
-            EbookFormat.Pdf -> when (pdfRepository.downloadPdf(item, onProgress)) {
-                PdfDownloadResult.Success, PdfDownloadResult.AlreadyDownloaded -> true
-                is PdfDownloadResult.NetworkError -> false
-            }
-            EbookFormat.Cbz -> when (cbzRepository.downloadCbz(item, onProgress)) {
-                com.riffle.core.domain.CbzDownloadResult.Success,
-                com.riffle.core.domain.CbzDownloadResult.AlreadyDownloaded -> true
-                is com.riffle.core.domain.CbzDownloadResult.NetworkError -> false
-            }
-            else -> return DownloadState.NotDownloaded
+        val state = downloadEbookItem(item, epubRepository, pdfRepository, cbzRepository, onProgress)
+        // A message surfaces only for a real format attempt; an unsupported format never did.
+        val attemptedFormat = item.ebookFormat in setOf(EbookFormat.Epub, EbookFormat.Pdf, EbookFormat.Cbz)
+        if (state is DownloadState.NotDownloaded && attemptedFormat) {
+            _snackbarEvents.tryEmit("Couldn't download book")
         }
-        // Surface failures the same way audiobook downloads do (previously ebook failures were
-        // silent — nothing showed when a download couldn't complete).
-        if (!ok) _snackbarEvents.tryEmit("Couldn't download book")
-        return if (ok) DownloadState.Downloaded else DownloadState.NotDownloaded
+        return state
     }
 
     private suspend fun downloadAudiobook(

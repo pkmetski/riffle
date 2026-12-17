@@ -2,6 +2,7 @@ package com.riffle.core.data
 
 import com.riffle.core.domain.AppTheme
 import com.riffle.core.domain.AppThemeStore
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.ReadingSpeedTracker
 import com.riffle.core.domain.WakeLockPreferencesStore
@@ -59,3 +60,15 @@ internal fun WakeLockPreferencesStore(): WakeLockPreferencesStore = wakeLockPref
         write = { defaults, key, value -> defaults.setBool(value, forKey = key) },
     ),
 )
+
+internal fun AutoDownloadNextInSeriesPreferencesStore(): AutoDownloadNextInSeriesPreferencesStore =
+    autoDownloadNextInSeriesPreferencesStore(
+        IosPreferenceStore(
+            key = "auto_download_next_in_series",
+            defaultValue = false,
+            read = { defaults, key ->
+                if (defaults.objectForKey(key) != null) defaults.boolForKey(key) else null
+            },
+            write = { defaults, key, value -> defaults.setBool(value, forKey = key) },
+        ),
+    )

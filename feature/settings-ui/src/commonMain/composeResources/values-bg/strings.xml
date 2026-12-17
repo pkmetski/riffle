@@ -122,6 +122,8 @@
     <string name="ui_invert_volume_keys">Обърнете клавишите за сила на звука</string>
     <string name="ui_justify_text">Подравняване на текста</string>
     <string name="ui_keep_screen_on_while_reading">Дръж екрана включен при четене</string>
+    <string name="ui_auto_download_next_in_series">Автоматично изтегляне на следващата в поредицата</string>
+    <string name="ui_auto_download_next_in_series_desc">Когато отворите книга или комикс, следващата в поредицата се изтегля през Wi-Fi, за да е готова офлайн.</string>
     <string name="ui_light_app_reader_theme">Тема за четеца при светло приложение</string>
     <string name="ui_light_app_theme">Тема при светло приложение</string>
     <string name="ui_line_spacing">Разстояние между редовете</string>

@@ -55,8 +55,13 @@ class DefaultDownloadManager(
      * returns the terminal [DownloadState].
      */
     override fun start(key: String, work: suspend (onProgress: (Long, Long) -> Unit) -> DownloadState) {
-        if (_states.value[key] is DownloadState.InProgress) return
-        set(key, DownloadState.InProgress())
+        // getAndUpdate is a CAS loop: only the caller that observed `key` not-InProgress claims it,
+        // so two concurrent starts for the same key (e.g. background prefetch coroutines on the
+        // multi-threaded default dispatcher) cannot both pass the guard and launch duplicate work.
+        val prior = _states.getAndUpdate { current ->
+            if (current[key] is DownloadState.InProgress) current else current + (key to DownloadState.InProgress())
+        }
+        if (prior[key] is DownloadState.InProgress) return
         val job = scope.launch {
             val terminal = try {
                 work { downloaded, total ->
