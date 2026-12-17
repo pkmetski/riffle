@@ -107,6 +107,9 @@ tasks.withType<Test>().configureEach {
         // CbzThumbnailStrip: same constraint — runs on iOS sim; Android renders the strip
         // on-device in `app/src/androidTest` (`CbzThumbnailStripTest` prewarm tests).
         excludeTestsMatching("com.riffle.feature.reader.ui.CbzThumbnailStripTest")
+        // CbzProgressStatusBar: same constraint — runs on iOS sim; Android renders the comic
+        // status bar on-device via CbzReaderScreen (harness coverage from existing CBZ flows).
+        excludeTestsMatching("com.riffle.feature.reader.ui.CbzProgressStatusBarTest")
         isFailOnNoMatchingTests = false
     }
 }

@@ -119,6 +119,9 @@ object TestTags {
     const val CBZ_PANEL_PEEK = "cbz_panel_peek"
     const val CBZ_PANEL_PEEK_SKIP = "cbz_panel_peek_skip"
     const val CBZ_THUMBNAIL_STRIP = "cbz_thumbnail_strip"
+    const val CBZ_PROGRESS_STATUS_BAR = "cbz_progress_status_bar"
+    const val CBZ_PAGE_PROGRESS_CURRENT = "cbz_page_progress_current"
+    const val CBZ_PAGE_PROGRESS_REMAINING = "cbz_page_progress_remaining"
     fun cbzThumb(pageIndex: Int) = "cbz_thumb_$pageIndex"
 
     // ── iOS EPUB reader (IosEpubReaderScreen) ─────────────────────────────────
