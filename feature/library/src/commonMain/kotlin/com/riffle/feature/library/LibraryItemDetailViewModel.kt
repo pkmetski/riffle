@@ -1002,8 +1002,7 @@ class LibraryItemDetailViewModel constructor(
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): DownloadState {
         val state = downloadEbookItem(item, epubRepository, pdfRepository, cbzRepository, onProgress)
-        // Surface failures the same way audiobook downloads do, but only for a real attempt — an
-        // unsupported format never showed a message.
+        // A message surfaces only for a real format attempt; an unsupported format never did.
         val attemptedFormat = item.ebookFormat in setOf(EbookFormat.Epub, EbookFormat.Pdf, EbookFormat.Cbz)
         if (state is DownloadState.NotDownloaded && attemptedFormat) {
             _snackbarEvents.tryEmit("Couldn't download book")

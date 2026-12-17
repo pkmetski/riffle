@@ -120,8 +120,8 @@
     <string name="ui_invert_volume_keys">Invertir teclas de volumen</string>
     <string name="ui_justify_text">Justificar texto</string>
     <string name="ui_keep_screen_on_while_reading">Mantener la pantalla encendida al leer</string>
-    <string name="ui_auto_download_next_in_series">Auto-download next in series</string>
-    <string name="ui_auto_download_next_in_series_desc">When you open a book or comic, download the next one in its series over Wi-Fi so it's ready offline.</string>
+    <string name="ui_auto_download_next_in_series">Descargar automáticamente el siguiente de la serie</string>
+    <string name="ui_auto_download_next_in_series_desc">Cuando abras un libro o cómic, se descarga el siguiente de su serie por Wi-Fi para tenerlo listo sin conexión.</string>
     <string name="ui_light_app_reader_theme">Tema del lector con app clara</string>
     <string name="ui_light_app_theme">Tema con app clara</string>
     <string name="ui_line_spacing">Interlineado</string>
