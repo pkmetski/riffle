@@ -234,6 +234,7 @@ class FormattingSession constructor(
                     showCurrentChapterLabel = global.showCurrentChapterLabel,
                     showReadingTimeEstimate = global.showReadingTimeEstimate,
                     doublePageSpread = global.doublePageSpread,
+                    paginatedColumnCount = global.paginatedColumnCount,
                     justifyText = global.justifyText,
                 ).also { seed ->
                     if (sid != null) bookFormattingPreferencesStore.save(sid, itemId, dimension, seed)

@@ -78,6 +78,8 @@
     <string name="ui_dim">Dim</string>
     <string name="ui_display_summary">%1$s · %2$s · %3$s</string>
     <string name="ui_double_page_in_landscape">Double page in landscape</string>
+    <string name="ui_columns_per_page">Columns per page</string>
+    <string name="ui_columns_per_page_count">Columns per page: %1$d</string>
     <string name="ui_download_only_audio_doesn_t_match">Download only · audio doesn't match</string>
     <string name="ui_download_only_no_audiobook_linked">Download only · no audiobook linked</string>
     <string name="ui_downloading_dictionary_name">Downloading %1$s dictionary</string>

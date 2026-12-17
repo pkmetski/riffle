@@ -45,7 +45,7 @@ import androidx.sqlite.execSQL
         LookupHistoryEntity::class,
         CoverGridScaleEntity::class,
     ],
-    version = 77,
+    version = 78,
     exportSchema = true,
 )
 @ConstructedBy(RiffleDatabaseConstructor::class)
@@ -1981,6 +1981,12 @@ abstract class RiffleDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE book_formatting_preferences ADD COLUMN autoScrollWpm INTEGER")
                 db.execSQL("ALTER TABLE book_formatting_preferences ADD COLUMN cadenceWpm INTEGER")
                 db.execSQL("ALTER TABLE book_formatting_preferences ADD COLUMN forcePaginatedInLandscape INTEGER")
+            }
+        }
+
+        val MIGRATION_77_78 = object : Migration(77, 78) {
+            override fun migrate(db: SQLiteConnection) {
+                db.execSQL("ALTER TABLE book_formatting_preferences ADD COLUMN paginatedColumnCount INTEGER")
             }
         }
 

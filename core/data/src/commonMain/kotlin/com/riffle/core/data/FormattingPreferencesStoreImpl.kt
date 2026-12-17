@@ -28,6 +28,7 @@ class FormattingPreferencesStoreImpl(private val store: KeyValueStore) : Formatt
         store.setBoolean(KEY_SHOW_CURRENT_CHAPTER_LABEL, preferences.showCurrentChapterLabel)
         store.setBoolean(KEY_SHOW_READING_TIME_ESTIMATE, preferences.showReadingTimeEstimate)
         store.setBoolean(KEY_DOUBLE_PAGE_SPREAD, preferences.doublePageSpread)
+        store.setInt(KEY_PAGINATED_COLUMN_COUNT, preferences.paginatedColumnCount)
         store.setBoolean(KEY_FORCE_PAGINATED_IN_LANDSCAPE, preferences.forcePaginatedInLandscape)
         store.setBoolean(KEY_JUSTIFY_TEXT, preferences.justifyText)
         store.setInt(KEY_AUTO_SCROLL_WPM, preferences.autoScrollWpm)
@@ -68,6 +69,7 @@ class FormattingPreferencesStoreImpl(private val store: KeyValueStore) : Formatt
         showCurrentChapterLabel = store.getBoolean(KEY_SHOW_CURRENT_CHAPTER_LABEL, FormattingPreferences.DEFAULT_SHOW_CURRENT_CHAPTER_LABEL),
         showReadingTimeEstimate = store.getBoolean(KEY_SHOW_READING_TIME_ESTIMATE, FormattingPreferences.DEFAULT_SHOW_READING_TIME_ESTIMATE),
         doublePageSpread = store.getBoolean(KEY_DOUBLE_PAGE_SPREAD, FormattingPreferences.DEFAULT_DOUBLE_PAGE_SPREAD),
+        paginatedColumnCount = store.getInt(KEY_PAGINATED_COLUMN_COUNT, FormattingPreferences.DEFAULT_PAGINATED_COLUMN_COUNT),
         forcePaginatedInLandscape = store.getBoolean(KEY_FORCE_PAGINATED_IN_LANDSCAPE, FormattingPreferences.DEFAULT_FORCE_PAGINATED_IN_LANDSCAPE),
         justifyText = store.getBoolean(KEY_JUSTIFY_TEXT, FormattingPreferences.DEFAULT_JUSTIFY_TEXT),
         autoScrollWpm = store.getInt(KEY_AUTO_SCROLL_WPM, FormattingPreferences.DEFAULT_AUTO_SCROLL_WPM),
@@ -122,6 +124,7 @@ class FormattingPreferencesStoreImpl(private val store: KeyValueStore) : Formatt
         const val KEY_SHOW_CURRENT_CHAPTER_LABEL = "show_current_chapter_label"
         const val KEY_SHOW_READING_TIME_ESTIMATE = "show_reading_time_estimate"
         const val KEY_DOUBLE_PAGE_SPREAD = "double_page_spread"
+        const val KEY_PAGINATED_COLUMN_COUNT = "paginated_column_count"
         const val KEY_FORCE_PAGINATED_IN_LANDSCAPE = "force_paginated_in_landscape"
         const val KEY_JUSTIFY_TEXT = "justify_text"
         const val KEY_AUTO_SCROLL_WPM = "auto_scroll_wpm"

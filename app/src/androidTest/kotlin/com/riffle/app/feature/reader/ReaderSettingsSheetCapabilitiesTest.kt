@@ -3,11 +3,18 @@ package com.riffle.app.feature.reader
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.riffle.feature.settings.ui.readersettings.formatting.RenderCapabilities
 import com.riffle.core.domain.FormattingPreferences
+import com.riffle.core.domain.ReaderOrientation
+import com.riffle.feature.designsystem.TestTags
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +82,28 @@ class ReaderSettingsSheetCapabilitiesTest {
         composeTestRule.onNodeWithText("Theme").assertIsDisplayed()
         composeTestRule.onNodeWithText("Current chapter label").assertIsDisplayed()
         composeTestRule.onNodeWithText("Time remaining").assertIsDisplayed()
+    }
+
+    @Test
+    fun paginatedColumnCount_isEditableOnlyForPaginatedModes() {
+        var prefs by mutableStateOf(FormattingPreferences())
+        composeTestRule.setContent {
+            ReaderSettingsSheet(
+                prefs = prefs,
+                capabilities = RenderCapabilities.EPUB,
+                hasBookOverrides = false,
+                onPrefsChange = { prefs = it }, onReset = {}, onDismiss = {},
+            )
+        }
+        composeTestRule.onNodeWithText("Display").performClick()
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(2)).performClick()
+        composeTestRule.runOnIdle { assertEquals(2, prefs.paginatedColumnCount) }
+
+        composeTestRule.runOnIdle { prefs = prefs.copy(orientation = ReaderOrientation.Vertical) }
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertDoesNotExist()
+        composeTestRule.runOnIdle { prefs = prefs.copy(orientation = ReaderOrientation.Continuous) }
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertDoesNotExist()
     }
 
     @Test

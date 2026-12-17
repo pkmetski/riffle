@@ -76,6 +76,8 @@
     <string name="ui_dim">Atenuado</string>
     <string name="ui_display_summary">%1$s · %2$s · %3$s</string>
     <string name="ui_double_page_in_landscape">Doble página en horizontal</string>
+    <string name="ui_columns_per_page">Columnas por página</string>
+    <string name="ui_columns_per_page_count">Columnas por página: %1$d</string>
     <string name="ui_download_only_audio_doesn_t_match">Descargar solo · el audio no coincide</string>
     <string name="ui_download_only_no_audiobook_linked">Solo descarga · no hay ningún audiolibro enlazado</string>
     <string name="ui_downloading_dictionary_name">Descargando diccionario %1$s</string>

@@ -76,6 +76,8 @@
     <string name="ui_dim">Приглушена</string>
     <string name="ui_display_summary">%1$s · %2$s · %3$s</string>
     <string name="ui_double_page_in_landscape">Двойна страница в пейзаж</string>
+    <string name="ui_columns_per_page">Колони на страница</string>
+    <string name="ui_columns_per_page_count">Колони на страница: %1$d</string>
     <string name="ui_download_only_audio_doesn_t_match">Само изтегляне · аудиото не съвпада</string>
     <string name="ui_download_only_no_audiobook_linked">Само изтегляне · няма свързана аудиокнига</string>
     <string name="ui_downloading_dictionary_name">Изтегляне на речник %1$s</string>

@@ -132,6 +132,26 @@ fun DisplaySection(
             }
             Spacer(Modifier.height(12.dp))
         }
+        if (
+            capabilities.supportsReadingModeSwitch &&
+            ReaderSettingsSections.showsPaginatedColumnCount(prefs.orientation, prefs.forcePaginatedInLandscape)
+        ) {
+            Text(stringResource(Res.string.ui_columns_per_page), style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..2).forEach { count ->
+                    val contentDescription = stringResource(Res.string.ui_columns_per_page_count, count)
+                    FilterChip(
+                        selected = prefs.paginatedColumnCount == count,
+                        onClick = { onPrefsChange(prefs.copy(paginatedColumnCount = count)) },
+                        label = { Text(count.toString()) },
+                        modifier = Modifier
+                            .testTag(TestTags.readerSettingsPaginatedColumnCount(count))
+                            .semantics { this.contentDescription = contentDescription },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         if (capabilities.supportsDoublePage) {
             // Active when paginated is the base mode, or when forcePaginatedInLandscape will
             // promote to paginated in landscape — in both cases the setting has a rendering effect.

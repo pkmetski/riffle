@@ -1,10 +1,19 @@
 package com.riffle.feature.settings
 
+import com.riffle.core.domain.ReaderOrientation
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import kotlin.test.Test
 
 class RenderCapabilitiesTest {
+    @Test
+    fun paginatedColumnCountOnlyShowsForPaginatedModes() {
+        assertTrue(ReaderSettingsSections.showsPaginatedColumnCount(ReaderOrientation.Horizontal, false))
+        assertFalse(ReaderSettingsSections.showsPaginatedColumnCount(ReaderOrientation.Vertical, false))
+        assertFalse(ReaderSettingsSections.showsPaginatedColumnCount(ReaderOrientation.Continuous, false))
+        assertTrue(ReaderSettingsSections.showsPaginatedColumnCount(ReaderOrientation.Continuous, true))
+    }
+
     @Test
     fun `epub declares full capabilities`() {
         val caps = RenderCapabilities.EPUB
