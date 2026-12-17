@@ -97,6 +97,15 @@ class PrefetchNextSeriesItemTest {
     }
 
     @Test
+    fun doesNothingWhenNextIsPdf() = runTest {
+        val (useCase, dm) = prefetcher(
+            seriesItems = listOf(prefetchItem("a"), prefetchItem("b", format = EbookFormat.Pdf)),
+        )
+        useCase("a")
+        assertTrue(dm.startedKeys.isEmpty())
+    }
+
+    @Test
     fun doesNothingWhenNextAlreadyInProgress() = runTest {
         val dm = RecordingDownloadManager()
         dm.seedState("ebook:src:b", DownloadState.InProgress(10))
