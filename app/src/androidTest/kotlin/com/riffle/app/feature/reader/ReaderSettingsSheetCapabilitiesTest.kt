@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -96,8 +97,11 @@ class ReaderSettingsSheetCapabilitiesTest {
             )
         }
         composeTestRule.onNodeWithText("Display").performClick()
-        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertIsDisplayed()
-        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(2)).performClick()
+        // The Display sub-screen scrolls (ReaderSettingsSheet verticalScroll) and slides in on nav;
+        // settle on a stable top anchor, then scroll the mid-section chip into view before asserting.
+        composeTestRule.onNodeWithText("Reading mode").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(2)).performScrollTo().performClick()
         composeTestRule.runOnIdle { assertEquals(2, prefs.paginatedColumnCount) }
 
         composeTestRule.runOnIdle { prefs = prefs.copy(orientation = ReaderOrientation.Vertical) }
