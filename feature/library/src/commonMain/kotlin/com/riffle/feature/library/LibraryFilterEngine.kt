@@ -1,5 +1,6 @@
 package com.riffle.feature.library
 
+import com.riffle.core.common.SearchQueryMatcher
 import com.riffle.core.domain.AnnotationStore
 import com.riffle.core.domain.AudiobookBookmarkStore
 import com.riffle.core.domain.LibraryItemOfflineAvailability
@@ -104,7 +105,8 @@ class LibraryFilterEngine(
         combine(seriesSource, searchQuery, isOffline) { list, query, offline ->
             Triple(list, query, offline)
         }.flatMapLatest { (list, query, offline) ->
-            val queryFiltered = if (query.isEmpty()) list else list.filter { it.name.contains(query, ignoreCase = true) }
+            val words = SearchQueryMatcher.words(query)
+            val queryFiltered = if (words.isEmpty()) list else list.filter { SearchQueryMatcher.matchesAllWords(words, listOf(it.name)) }
             filterSeriesOffline(queryFiltered, offline)
         }
 
@@ -112,7 +114,8 @@ class LibraryFilterEngine(
         combine(collectionsSource, searchQuery, isOffline) { list, query, offline ->
             Triple(list, query, offline)
         }.flatMapLatest { (list, query, offline) ->
-            val queryFiltered = if (query.isEmpty()) list else list.filter { it.name.contains(query, ignoreCase = true) }
+            val words = SearchQueryMatcher.words(query)
+            val queryFiltered = if (words.isEmpty()) list else list.filter { SearchQueryMatcher.matchesAllWords(words, listOf(it.name)) }
             filterCollectionsOffline(queryFiltered, offline)
         }
 
@@ -121,10 +124,11 @@ class LibraryFilterEngine(
     // When offline, only items available locally (downloaded or cached) are shown.
     private val ungroupedProjection: Flow<List<LibraryItem>> =
         combine(ungroupedSource, allItemsSource, searchQuery, isOffline) { ungrouped, all, query, offline ->
-            val base = if (query.isEmpty()) {
+            val words = SearchQueryMatcher.words(query)
+            val base = if (words.isEmpty()) {
                 ungrouped
             } else {
-                all.filter { it.title.contains(query, ignoreCase = true) || it.author.contains(query, ignoreCase = true) }
+                all.filter { SearchQueryMatcher.matchesAllWords(words, listOf(it.title, it.author, it.seriesName, it.description)) }
             }
             if (offline) base.filter { offlineAvailability.isAvailableOffline(it) } else base
         }

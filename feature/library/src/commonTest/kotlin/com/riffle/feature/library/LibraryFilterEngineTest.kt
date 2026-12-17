@@ -281,6 +281,29 @@ class LibraryFilterEngineTest {
     }
 
     @Test
+    fun `ungrouped search requires all query words to match`() = runTest {
+        val engine = makeEngine()
+        val match = LibraryItem("id-hp", "lib-1", "Harry J. Potter and the Thing", "Rowling", null, 0f, false, false, EbookFormat.Epub)
+        val onlyOneWord = LibraryItem("id-hh", "lib-1", "Harry and the Hendersons", "Nobody", null, 0f, false, false, EbookFormat.Epub)
+        allItemsFlow.value = listOf(match, onlyOneWord)
+        searchQueryFlow.value = "harry potter"
+        val p = engine.projection.first { it.ungrouped.isNotEmpty() }
+        assertEquals(listOf(match), p.ungrouped)
+    }
+
+    @Test
+    fun `ungrouped search matches a word in series or description`() = runTest {
+        val engine = makeEngine()
+        val bySeries = LibraryItem("id-s", "lib-1", "The Caves of Steel", "Asimov", null, 0f, false, false, EbookFormat.Epub, seriesName = "Robot")
+        val byDescription = LibraryItem("id-d", "lib-1", "Unrelated Title", "Someone", null, 0f, false, false, EbookFormat.Epub, description = "a tale of a lonely robot")
+        val noMatch = LibraryItem("id-n", "lib-1", "Dune", "Herbert", null, 0f, false, false, EbookFormat.Epub)
+        allItemsFlow.value = listOf(bySeries, byDescription, noMatch)
+        searchQueryFlow.value = "robot"
+        val p = engine.projection.first { it.ungrouped.isNotEmpty() }
+        assertEquals(listOf(bySeries, byDescription), p.ungrouped)
+    }
+
+    @Test
     fun `ungrouped offline-filter drops unavailable`() = runTest {
         val engine = makeEngine(epubRepository = epubRepoWithDownloads(setOf("id-Dune")))
         ungroupedFlow.value = listOf(item("Dune"), item("Foundation"))

@@ -316,6 +316,31 @@ class ReadaloudReviewRepositoryTest {
     }
 
     @Test
+    fun `searchAbsItems requires all query words across title and author`() = runTest {
+        val braveNewWorld = LibraryItemEntity(
+            "abs", "bnw", "lib", "Brave New World", "Aldous Huxley", null, 0f,
+            ebookFormat = "epub", hasAudio = true, addedAt = 0L,
+        )
+        val newMoon = LibraryItemEntity(
+            "abs", "nm", "lib", "New Moon", "Stephenie Meyer", null, 0f,
+            ebookFormat = "epub", hasAudio = true, addedAt = 0L,
+        )
+        val items = MatchableLibraryItemDao(
+            listOf(braveNewWorld, newMoon),
+            absServerIds = setOf("abs"),
+            storytellerServerIds = emptySet(),
+        )
+        val repo = repo(RecordingLinkDao(), RecordingCandidateDao(), libraryItemDao = items)
+
+        // Both words in the title → only Brave New World (New Moon lacks "world").
+        assertEquals(setOf("bnw"), repo.searchAbsItems("abs", "new world", AbsFormatFilter.ANY).map { it.absLibraryItemId }.toSet())
+        // One word in title, one in author → still matches.
+        assertEquals(setOf("bnw"), repo.searchAbsItems("abs", "new huxley", AbsFormatFilter.ANY).map { it.absLibraryItemId }.toSet())
+        // A word present nowhere → no any-word fallback, nothing matches.
+        assertTrue(repo.searchAbsItems("abs", "new dragons", AbsFormatFilter.ANY).isEmpty())
+    }
+
+    @Test
     fun `searchAbsItems returns empty when absSourceId is empty`() = runTest {
         // No active ABS Source (e.g. only Storyteller is configured) must not silently fan out
         // across every ABS Source — the picker should show "no results" so a manual link can't

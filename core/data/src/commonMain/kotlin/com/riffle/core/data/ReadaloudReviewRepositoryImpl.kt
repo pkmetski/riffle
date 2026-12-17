@@ -1,6 +1,7 @@
 package com.riffle.core.data
 
 import com.riffle.core.common.Clock
+import com.riffle.core.common.SearchQueryMatcher
 import com.riffle.core.database.LibraryDao
 import com.riffle.core.database.LibraryItemDao
 import com.riffle.core.database.LibraryItemEntity
@@ -263,13 +264,13 @@ class ReadaloudReviewRepositoryImpl(
 
     override suspend fun searchAbsItems(absSourceId: String, query: String, filter: AbsFormatFilter): List<AbsPickerItem> {
         if (absSourceId.isEmpty()) return emptyList()
-        val trimmed = query.trim()
+        val words = SearchQueryMatcher.words(query)
         val all = libraryItemDao.listMatchableBySourceType(ServerType.AUDIOBOOKSHELF.name)
             .filter { it.sourceId == absSourceId }
-        val matched = if (trimmed.isEmpty()) {
+        val matched = if (words.isEmpty()) {
             all
         } else {
-            all.filter { it.title.contains(trimmed, ignoreCase = true) || it.author.contains(trimmed, ignoreCase = true) }
+            all.filter { SearchQueryMatcher.matchesAllWords(words, listOf(it.title, it.author)) }
         }
         val libraryNameCache = mutableMapOf<String, String>()
         return matched

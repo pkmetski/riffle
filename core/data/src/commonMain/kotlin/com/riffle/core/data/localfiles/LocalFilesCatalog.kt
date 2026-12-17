@@ -18,6 +18,7 @@ import com.riffle.core.catalog.SeriesEntryOrdering
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.catalog.abs.CatalogException
+import com.riffle.core.common.SearchQueryMatcher
 import com.riffle.core.database.LibraryItemDao
 import com.riffle.core.database.LibraryItemEntity
 import com.riffle.core.database.LocalFileMetadataOverrideDao
@@ -70,12 +71,12 @@ class LocalFilesCatalog(
         page: Int,
         pageSize: Int,
     ): List<CatalogItem> {
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) return emptyList()
+        val words = SearchQueryMatcher.words(query)
+        if (words.isEmpty()) return emptyList()
         val hits = itemsInFolderLibraryWithOverrides(rootId)
             .map { it.toCatalogItem() }
             .filter {
-                it.title.lowercase().contains(needle) || it.author.lowercase().contains(needle)
+                SearchQueryMatcher.matchesAllWords(words, listOf(it.title, it.author, it.seriesName, it.description))
             }
             .sortedBy { it.title.lowercase() }
         return hits.pageOf(page, pageSize)
