@@ -597,6 +597,7 @@ private fun iosLibraryModule(
             itemId = params.get(0),
             sourceId = params.values.getOrNull(1) as? String,
             libraryObserver = get(),
+            sourceRepository = get(),
             cbzRepository = get(),
             readingSessionRepository = get(),
             updateReadingProgressUseCase = get(),

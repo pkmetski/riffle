@@ -9,6 +9,7 @@ import com.riffle.core.domain.DispatcherProvider
 import com.riffle.core.domain.CbzOpenResult
 import com.riffle.core.domain.CbzRepository
 import com.riffle.core.domain.LibraryObserver
+import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.ProgressSyncController
 import com.riffle.core.domain.ReadingSessionCoordinator
 import com.riffle.core.domain.ReadingSessionRepository
@@ -74,6 +75,7 @@ class CbzReaderViewModel constructor(
     private val itemId: String,
     private val sourceId: String? = null,
     private val libraryObserver: LibraryObserver,
+    private val sourceRepository: SourceRepository,
     private val cbzRepository: CbzRepository,
     private val readingSessionRepository: ReadingSessionRepository,
     private val updateReadingProgressUseCase: UpdateReadingProgress,
@@ -98,6 +100,11 @@ class CbzReaderViewModel constructor(
     private var lastSavedPage: Int = -1
     private var closeSyncDone: Boolean = false
     var bookId: String = itemId
+        private set
+    // Non-identifying fields for panel-detection reports (#1458): opaque item id + library type, no title or PII.
+    var catalogItemId: String = itemId
+        private set
+    var libraryType: String? = null
         private set
     // Resolved once during openBook() — the item's canonical sourceId used to key position saves.
     private var resolvedSourceId: String? = null
@@ -288,6 +295,8 @@ class CbzReaderViewModel constructor(
         }
         bookId = "${item.sourceId}::${item.id}"
         resolvedSourceId = item.sourceId
+        catalogItemId = item.id
+        libraryType = sourceRepository.getById(item.sourceId)?.type?.name?.lowercase()
         // Load per-book Comic formatting overrides (new store).
         // Also performs a one-time lazy migration from the legacy PanelViewPreferencesStore.
         val existingOverrides = bookComicFormattingPreferencesStore.overrides(bookId).first()
