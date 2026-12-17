@@ -692,6 +692,8 @@ private fun ToReadTabContent(
 ) {
     val sortLabel = stringResource(LibRes.string.ui_sort, librarySortMode.label())
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    // Owned here (above the empty-state branch) so the grid's scroll survives the detail round-trip.
+    val gridState = rememberLazyGridState()
     Column(Modifier.fillMaxSize()) {
         if (items.isEmpty()) {
             Row(
@@ -719,6 +721,7 @@ private fun ToReadTabContent(
                 items = items,
                 token = token,
                 onItemSelected = onItemSelected,
+                state = gridState,
                 hasReadaloudLink = { it.id in linkedItemIds },
             )
         }
@@ -1221,6 +1224,8 @@ private fun AllBooksTabContent(
     val noUnstartedLabel = stringResource(LibRes.string.ui_no_unstarted_books)
     val sortLabel = stringResource(LibRes.string.ui_sort, librarySortMode.label())
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    // Owned here (above the empty-state branch) so the grid's scroll survives the detail round-trip.
+    val gridState = rememberLazyGridState()
     Column(modifier = Modifier.fillMaxSize()) {
         SectionHeader(title = stringResource(LibRes.string.ui_all_books_count, items.size))
         Row(
@@ -1276,6 +1281,7 @@ private fun AllBooksTabContent(
                     items = items,
                     token = token,
                     onItemSelected = onItemSelected,
+                    state = gridState,
                     hasReadaloudLink = { it.id in linkedItemIds },
                 )
             }
