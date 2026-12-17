@@ -75,8 +75,7 @@ class GitHubPanelReportRepository(
             buildMap {
                 put("pageIndex", JsonPrimitive(report.pageIndex))
                 put("failureType", JsonPrimitive(report.failureType.label))
-                // Rendered as "sourceId" per issue #1458: the opaque catalog item id (e.g. the
-                // Komga/Kavita book id), never the title — lets a verifier open the exact page.
+                // Keyed "sourceId" per issue #1458: the opaque catalog item id (e.g. Komga book id), never the title.
                 report.catalogItemId?.let { put("sourceId", JsonPrimitive(it)) }
                 report.libraryType?.let { put("libraryType", JsonPrimitive(it)) }
                 put(

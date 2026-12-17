@@ -101,8 +101,7 @@ class CbzReaderViewModel constructor(
     private var closeSyncDone: Boolean = false
     var bookId: String = itemId
         private set
-    // Non-identifying fields for panel-detection reports (#1458): the opaque catalog item id and
-    // the owning Source's library type. No title, hostname, or user id — safe to publish.
+    // Non-identifying fields for panel-detection reports (#1458): opaque item id + library type, no title or PII.
     var catalogItemId: String = itemId
         private set
     var libraryType: String? = null
