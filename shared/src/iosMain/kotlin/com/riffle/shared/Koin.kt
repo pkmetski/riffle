@@ -1329,6 +1329,9 @@ private fun iosLibraryModule(
             libraryObserver = get(),
             sourceRepository = get(),
             tokenStorage = get(),
+            offlineAvailability = get(),
+            connectivityObserver = get(),
+            dispatchers = get(),
         )
     }
     factory { params ->

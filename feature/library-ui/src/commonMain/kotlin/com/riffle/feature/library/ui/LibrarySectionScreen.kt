@@ -1,5 +1,8 @@
 package com.riffle.feature.library.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +29,7 @@ import com.riffle.feature.designsystem.generated.resources.ui_section_recently_a
 import com.riffle.feature.designsystem.generated.resources.ui_series
 import com.riffle.feature.library.LibrarySectionType
 import com.riffle.feature.library.LibrarySectionViewModel
+import com.riffle.feature.source.ui.OfflineBanner
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -43,6 +47,7 @@ fun LibrarySectionScreen(
 ) {
     val items by viewModel.items.collectAsState()
     val coversAreSquare by viewModel.coversAreSquare.collectAsState()
+    val isOffline by viewModel.isOffline.collectAsState()
 
     Scaffold(
         topBar = {
@@ -59,13 +64,18 @@ fun LibrarySectionScreen(
             )
         },
     ) { padding ->
-        CompositionLocalProvider(LocalCoversAreSquare provides coversAreSquare) {
-            BookGrid(
-                items = items,
-                token = viewModel.authToken,
-                onItemSelected = onItemSelected,
-                contentPadding = padding,
-            )
+        Column(modifier = Modifier.padding(top = padding.calculateTopPadding())) {
+            if (isOffline) {
+                OfflineBanner()
+            }
+            CompositionLocalProvider(LocalCoversAreSquare provides coversAreSquare) {
+                BookGrid(
+                    items = items,
+                    token = viewModel.authToken,
+                    onItemSelected = onItemSelected,
+                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                )
+            }
         }
     }
 }
