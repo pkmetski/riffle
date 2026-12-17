@@ -9,6 +9,8 @@ package com.riffle.core.domain.comic.panel
 data class PanelDetectionReport(
     val bookId: String,
     val pageIndex: Int,
+    val catalogItemId: String? = null,
+    val libraryType: String? = null,
     val imageWidth: Int,
     val imageHeight: Int,
     val detectedPanels: List<PanelRegion>,

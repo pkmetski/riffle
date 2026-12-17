@@ -75,6 +75,10 @@ class GitHubPanelReportRepository(
             buildMap {
                 put("pageIndex", JsonPrimitive(report.pageIndex))
                 put("failureType", JsonPrimitive(report.failureType.label))
+                // Rendered as "sourceId" per issue #1458: the opaque catalog item id (e.g. the
+                // Komga/Kavita book id), never the title — lets a verifier open the exact page.
+                report.catalogItemId?.let { put("sourceId", JsonPrimitive(it)) }
+                report.libraryType?.let { put("libraryType", JsonPrimitive(it)) }
                 put(
                     "detectedPanels",
                     JsonArray(
@@ -122,7 +126,9 @@ class GitHubPanelReportRepository(
         appendLine("## Panel Detection Report")
         appendLine()
         appendLine("**Failure type:** ${report.failureType.label}")
-        appendLine("**Page:** ${report.pageIndex}")
+        appendLine("**Page:** ${report.pageIndex} (0-based index)")
+        report.catalogItemId?.let { appendLine("**Source ID:** `$it`") }
+        report.libraryType?.let { appendLine("**Library type:** $it") }
         appendLine("**Detected source:** ${report.detectedSource}")
         appendLine("**Panel count:** ${report.detectedPanels.size}")
         if (report.tappedX != null && report.tappedY != null) {

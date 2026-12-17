@@ -221,6 +221,8 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
             PanelReportViewModel(
                 bookId = vm.bookId,
                 pageIndex = currentPage,
+                catalogItemId = vm.catalogItemId,
+                libraryType = vm.libraryType,
                 imageWidth = currentPagePanels?.imageWidth ?: mask.width,
                 imageHeight = currentPagePanels?.imageHeight ?: mask.height,
                 detectedPanels = currentPagePanels?.panels ?: emptyList(),

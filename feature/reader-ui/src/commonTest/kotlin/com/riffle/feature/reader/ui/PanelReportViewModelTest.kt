@@ -146,6 +146,32 @@ class PanelReportViewModelTest {
     }
 
     @Test
+    fun submit_threadsCatalogItemIdAndLibraryTypeIntoReport() = runTest {
+        val repo = FakePanelReportRepository()
+        val vm = PanelReportViewModel(
+            bookId = "src-1::komga-book-42",
+            pageIndex = 7,
+            catalogItemId = "komga-book-42",
+            libraryType = "komga",
+            imageWidth = 200,
+            imageHeight = 100,
+            detectedPanels = samplePanels,
+            detectedSource = PanelSource.Auto,
+            repository = repo,
+            selectFailureTypeMessage = "Select a failure type",
+            markFalsePanelMessage = "Mark a false panel",
+            scope = this,
+        )
+        vm.setFailureType(PanelDetectionFailureType.MissedPanel)
+        vm.submit(ByteArray(0))
+        testScheduler.advanceUntilIdle()
+        val report = assertNotNull(repo.lastReport)
+        assertEquals("komga-book-42", report.catalogItemId)
+        assertEquals("komga", report.libraryType)
+        assertEquals(7, report.pageIndex)
+    }
+
+    @Test
     fun submit_failure_setsError() = runTest {
         val repo = FakePanelReportRepository(Result.failure(RuntimeException("network error")))
         val vm = makeVm(repository = repo)

@@ -664,6 +664,7 @@ private val readerViewModelModule = module {
             itemId = params[0],
             sourceId = params[1],
             libraryObserver = get(),
+            sourceRepository = get(),
             cbzRepository = get(),
             readingSessionRepository = get(),
             updateReadingProgressUseCase = get(),

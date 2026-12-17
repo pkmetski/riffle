@@ -209,6 +209,8 @@ fun CbzReaderScreen(
             PanelReportViewModel(
                 bookId = viewModel.bookId,
                 pageIndex = currentPage,
+                catalogItemId = viewModel.catalogItemId,
+                libraryType = viewModel.libraryType,
                 imageWidth = rawPanels?.imageWidth ?: mask.width,
                 imageHeight = rawPanels?.imageHeight ?: mask.height,
                 detectedPanels = rawPanels?.panels ?: emptyList(),

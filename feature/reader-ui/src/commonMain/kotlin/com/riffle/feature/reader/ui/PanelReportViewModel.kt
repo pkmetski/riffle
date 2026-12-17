@@ -37,6 +37,8 @@ data class PanelReportUiState(
 class PanelReportViewModel(
     val bookId: String,
     val pageIndex: Int,
+    val catalogItemId: String? = null,
+    val libraryType: String? = null,
     val imageWidth: Int,
     val imageHeight: Int,
     val detectedPanels: List<PanelRegion>,
@@ -149,6 +151,8 @@ class PanelReportViewModel(
             val report = PanelDetectionReport(
                 bookId = bookId,
                 pageIndex = pageIndex,
+                catalogItemId = catalogItemId,
+                libraryType = libraryType,
                 imageWidth = imageWidth,
                 imageHeight = imageHeight,
                 detectedPanels = detectedPanels,

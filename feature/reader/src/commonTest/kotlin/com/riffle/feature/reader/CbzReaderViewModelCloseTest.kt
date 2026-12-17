@@ -27,6 +27,12 @@ import com.riffle.core.domain.comic.panel.PanelViewPreferencesStore
 import com.riffle.core.domain.developer.DeveloperOptionsRepository
 import com.riffle.core.domain.LibraryMutator
 import com.riffle.core.domain.ReadingSessionCoordinator
+import com.riffle.core.domain.SourceRepository
+import com.riffle.core.domain.CommitSourceResult
+import com.riffle.core.domain.PendingSource
+import com.riffle.core.models.Source
+import com.riffle.core.models.SourceType
+import com.riffle.core.models.SourceUrl
 import com.riffle.core.domain.usecase.UpdateReadingProgress
 import com.riffle.core.domain.CbzDownloadResult
 import com.riffle.core.domain.CbzLocalSource
@@ -134,6 +140,7 @@ class CbzReaderViewModelCloseTest {
             itemId = "item1",
             sourceId = "src1",
             libraryObserver = FakeLibraryObserver(fakeItem),
+            sourceRepository = FakeSourceRepository(),
             cbzRepository = fakeCbzRepo,
             readingSessionRepository = FakeReadingSessionRepository(),
             updateReadingProgressUseCase = object : UpdateReadingProgress(object : LibraryMutator {
@@ -215,6 +222,7 @@ class CbzReaderViewModelCloseTest {
             itemId = "item1",
             sourceId = "src1",
             libraryObserver = FakeLibraryObserver(fakeItem),
+            sourceRepository = FakeSourceRepository(),
             cbzRepository = fakeCbzRepo,
             readingSessionRepository = fakeRepo,
             updateReadingProgressUseCase = object : UpdateReadingProgress(object : LibraryMutator {
@@ -288,6 +296,7 @@ class CbzReaderViewModelCloseTest {
             itemId = "item1",
             sourceId = "src1",
             libraryObserver = FakeLibraryObserver(fakeItem),
+            sourceRepository = FakeSourceRepository(),
             cbzRepository = fakeCbzRepo,
             readingSessionRepository = fakeRepo,
             updateReadingProgressUseCase = object : UpdateReadingProgress(object : LibraryMutator {
@@ -331,6 +340,77 @@ class CbzReaderViewModelCloseTest {
         // Cancel the heartbeat so the while(true) loop doesn't keep the test scope alive
         vm.onReaderClosed()
     }
+
+    @Test
+    fun `openBook resolves catalogItemId and library type for panel reports`() = runTest(testDispatcher) {
+        val fakeAppScope = object : ApplicationScope {
+            private val inner = CoroutineScope(testDispatcher + SupervisorJob())
+            override val coroutineScope: CoroutineScope = inner
+            override fun launchSurvivable(block: suspend CoroutineScope.() -> Unit): Job = inner.launch { block() }
+            override suspend fun <T> withSurvivable(block: suspend CoroutineScope.() -> T): T = block(inner)
+        }
+        val fakeCbzRepo = object : FakeNullCbzRepository() {
+            override suspend fun openCbz(item: LibraryItem): CbzOpenResult = CbzOpenResult.Success(
+                imageSource = object : ComicPageSource {
+                    override val pageCount = 3
+                    override fun imageBytes(pageIndex: Int) = ByteArray(0)
+                    override fun mediaType(pageIndex: Int) = "image/jpeg"
+                },
+                pageCount = 3,
+                lastPosition = null,
+            )
+        }
+        val fakeItem = LibraryItem(
+            id = "komga-book-42", libraryId = "lib1", title = "Comic", author = "Author",
+            coverUrl = null, readingProgress = 0f, isCached = true, isDownloaded = true,
+            ebookFormat = EbookFormat.Cbz, sourceId = "src1", pageCount = 3,
+        )
+        val komgaSource = Source(
+            id = "src1",
+            url = SourceUrl.parse("http://example")!!,
+            isActive = true,
+            insecureConnectionAllowed = false,
+            username = "user",
+            type = SourceType.KOMGA,
+        )
+        val vm = CbzReaderViewModel(
+            itemId = "komga-book-42",
+            sourceId = "src1",
+            libraryObserver = FakeLibraryObserver(fakeItem),
+            sourceRepository = FakeSourceRepository(komgaSource),
+            cbzRepository = fakeCbzRepo,
+            readingSessionRepository = FakeReadingSessionRepository(),
+            updateReadingProgressUseCase = object : UpdateReadingProgress(object : LibraryMutator {
+                override suspend fun markItemOpened(itemId: String) {}
+                override suspend fun currentReadingProgress(itemId: String): Float? = null
+                override suspend fun currentReadingProgress(sourceId: String, itemId: String): Float? = null
+                override suspend fun updateReadingProgress(itemId: String, progress: Float) {}
+                override suspend fun updateReadingProgress(sourceId: String, itemId: String, progress: Float) {}
+                override suspend fun deleteItem(sourceId: String, itemId: String) {}
+            }) {},
+            wakeLockPreferencesStore = FakeWakeLockStore(),
+            volumeNavigationController = VolumeNavigationController(),
+            volumeKeyDispatcher = VolumeKeyDispatcher(FakeVolumeKeyPreferencesStore(), VolumeNavigationController()),
+            readerStateHolder = ReaderStateHolder(),
+            panelEngine = FakePanelEngine(),
+            panelMaskService = FakePanelMaskService(),
+            panelViewPreferencesStore = FakePanelViewPreferencesStore(),
+            comicFormattingPreferencesStore = FakeComicFormattingStore(),
+            bookComicFormattingPreferencesStore = FakeBookComicFormattingStore(),
+            developerOptionsRepository = FakeDeveloperOptionsRepository(),
+            appearanceCoordinator = FakeAppearanceCoordinator(),
+            colorPageDecoder = FakeColorPageDecoder(),
+            dispatchers = FakeDispatcherProvider(testDispatcher),
+            panelReportRepository = FakePanelReportRepository(),
+            applicationScope = fakeAppScope,
+        )
+        runCurrent()
+
+        assertEquals("komga-book-42", vm.catalogItemId)
+        assertEquals("komga", vm.libraryType)
+
+        vm.onReaderClosed()
+    }
 }
 
 // ---- Minimal fakes ----
@@ -345,6 +425,17 @@ private abstract class FakeNullCbzRepository : CbzRepository {
     override suspend fun supportsStreaming(sourceId: String) = false
     override suspend fun fetchStreamingPageImage(sourceId: String, itemId: String, pageIndex: Int, maxWidth: Int?) = ByteArray(0)
     override suspend fun awaitCachedSource(item: LibraryItem): CbzLocalSource? = null
+}
+
+private class FakeSourceRepository(private val source: Source? = null) : SourceRepository {
+    override fun observeAll(): Flow<List<Source>> = flowOf(emptyList())
+    override suspend fun getActive(): Source? = source
+    override suspend fun getById(sourceId: String): Source? = source
+    override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult =
+        CommitSourceResult.Failure(RuntimeException("not supported in test"))
+    override suspend fun setActive(sourceId: String) {}
+    override suspend fun remove(sourceId: String) {}
+    override suspend fun getSourceVersion(sourceId: String): String? = null
 }
 
 private class FakeLibraryObserver(private val item: LibraryItem) : LibraryObserver {
