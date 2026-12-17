@@ -423,7 +423,7 @@ class PanelDetector(
      * background pixels, and both are flood-fill reachable from the page border when a speech
      * balloon opens a channel to them. The splitter therefore over-splits such panels into two
      * side-by-side strips. The cleanest column in the gap is classified by two fractions measured
-     * over the union y-band: a genuine OPEN gutter clears the flood ceiling, a genuine ENCLOSED
+     * over the overlap y-band: a genuine OPEN gutter clears the flood ceiling, a genuine ENCLOSED
      * gutter reads near-zero content, and a drawn dark border reads very high content; only an
      * art-bridged intra-figure gap lands in the partial band on both axes (flood in
      * [[Config.intraFigureMergeMinFloodFraction], [Config.intraFigureMergeMaxFloodFraction]] and
@@ -463,8 +463,10 @@ class PanelDetector(
             val gapStart = a.maxX + 1
             val gapEnd = b.minX - 1
             if (gapEnd < gapStart) return false
-            val top = minOf(a.minY, b.minY)
-            val bottom = maxOf(a.maxY, b.maxY)
+            // Overlap band only: a taller neighbour's side-background rows must not inflate the flood.
+            val top = maxOf(a.minY, b.minY)
+            val bottom = minOf(a.maxY, b.maxY)
+            if (bottom < top) return false
             val rows = (bottom - top + 1).coerceAtLeast(1)
             var best = -1L
             var bestX = gapStart

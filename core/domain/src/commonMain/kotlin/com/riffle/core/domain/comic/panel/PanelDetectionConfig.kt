@@ -140,7 +140,7 @@ data class PanelDetectionConfig(
      * an intra-figure white gap (the space between two character silhouettes inside one borderless
      * panel) rather than a genuine inter-panel gutter.
      *
-     * The signal is the gap's cleanest flood-fill-gutter column, measured over the union y-band. In
+     * The signal is the gap's cleanest flood-fill-gutter column, measured over the overlap y-band. In
      * a borderless layout three regimes appear (fractions measured on the 2026-12 page-8/9/17/19
      * reports):
      *  - **Genuine OPEN gutter** (≥ [intraFigureMergeMaxFloodFraction]): a white channel reachable
@@ -158,7 +158,7 @@ data class PanelDetectionConfig(
     val intraFigureMergeMaxFloodFraction: Double = 0.65,
 
     /**
-     * Content (dark-pixel) fraction window at the gap's cleanest column, over the union y-band. An
+     * Content (dark-pixel) fraction window at the gap's cleanest column, over the overlap y-band. An
      * intra-figure gap is partly filled by the two silhouettes' artwork, so it reads 22–31% content
      * in the samples. A clean inter-panel gutter — even one that is only partly flood-reachable
      * because a tall figure crosses it — stays near 0% (3–5% in the #759 column fragments), and a
