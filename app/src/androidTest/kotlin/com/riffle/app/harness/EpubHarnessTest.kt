@@ -60,9 +60,15 @@ class EpubHarnessTest : KoinTest {
     @After
     fun tearDown() {
         stubServer.shutdown()
+        // Let Readium's last composition/layout cycle settle before destroying the Activity.
+        // scenario.close() disposes the composition on the lifecycle backward pass; if a Readium
+        // WebView recomposition is still mid-flight the LayoutNode detach races and crashes the run
+        // with "Cannot detach node that is already detached!" (flaked progressSyncSendsBookWideFraction
+        // on CI). Same settle-before-close guard AnnotationFocusHarnessTest already uses.
+        Thread.sleep(2000)
         // Close the Activity explicitly so Fragment.onDestroy() fires before the next test
-        // launches a new Activity. The sleep gives Readium's DataStore coroutine scope time
-        // to cancel and deregister from the DataStore registry (async cancellation).
+        // launches a new Activity, letting Readium's DataStore coroutine scope cancel and
+        // deregister from the DataStore registry (async cancellation).
         composeTestRule.activityRule.scenario.close()
         // Suggest GC after closing the activity to help reclaim WebView memory before the
         // next test's Activity starts. Without this, 6 back-to-back E2E reader tests

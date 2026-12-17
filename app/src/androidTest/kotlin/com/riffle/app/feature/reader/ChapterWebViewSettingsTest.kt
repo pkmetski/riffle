@@ -89,13 +89,18 @@ class ChapterWebViewSettingsTest {
     }
 
     /**
-     * Regression guard for the chapter-boundary blank flash: in Continuous mode we stack many
-     * [ChapterWebView]s inside a NestedScrollView, so each is typically only partially visible.
-     * Without `OFF_SCREEN_PRERASTER`, Chromium's tile pipeline can drop or lazily re-raster the
-     * off-screen portion — when a chapter's tail scrolls above the viewport top and the user
-     * scrolls back down, the last visible line briefly renders as blank until the tile is
-     * re-rasterized. See `reference_continuous_chapter_boundary_blank_flash` for the full
-     * investigation.
+     * Regression guard for the chapter-boundary blank-flash wiring. In Continuous mode we stack
+     * many [ChapterWebView]s inside a NestedScrollView, so each is typically only partially visible;
+     * without `OFF_SCREEN_PRERASTER`, Chromium's tile pipeline can drop or lazily re-raster the
+     * off-screen portion, blanking the previous chapter's tail mid-scroll at a boundary.
+     *
+     * Whether a given device turns pre-raster on is decided by
+     * [com.riffle.feature.reader.ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster] (unit-tested
+     * in ContinuousMemoryPolicyTest) because the full-height tile pyramid is the dominant
+     * continuous-mode GPU cost and constrained devices must leave it off. This test therefore drives
+     * [ChapterWebView.applyOffscreenPreRaster] explicitly instead of reading the memory-gated init
+     * value, so it pins that the setter actually flips the WebView setting regardless of the CI
+     * emulator's RAM. See `reference_continuous_chapter_boundary_blank_flash`.
      */
     @Test
     fun offscreenPreRasterIsEnabledWhenSupported() {
@@ -105,18 +110,28 @@ class ChapterWebViewSettingsTest {
         ) {
             return
         }
-        var value = false
+        var enabled = false
+        var disabled = true
         instrumentation.runOnMainSync {
             val wv = ChapterWebView(context)
-            value = androidx.webkit.WebSettingsCompat.getOffscreenPreRaster(wv.settings)
+            wv.applyOffscreenPreRaster(true)
+            enabled = androidx.webkit.WebSettingsCompat.getOffscreenPreRaster(wv.settings)
+            wv.applyOffscreenPreRaster(false)
+            disabled = androidx.webkit.WebSettingsCompat.getOffscreenPreRaster(wv.settings)
             wv.destroy()
         }
         assertTrue(
-            "OFF_SCREEN_PRERASTER must be enabled on every ChapterWebView so a chapter's " +
-                "off-screen tail stays rasterized while stacked in Continuous mode — otherwise the " +
-                "trailing text of the previous chapter briefly blanks out mid-scroll at every " +
-                "chapter boundary. Do not remove this setter without a comparable substitute.",
-            value,
+            "applyOffscreenPreRaster(true) must enable OFF_SCREEN_PRERASTER so a chapter's " +
+                "off-screen tail stays rasterized while stacked in Continuous mode on devices the " +
+                "memory policy clears for it — otherwise the previous chapter's trailing text " +
+                "briefly blanks out mid-scroll at every chapter boundary.",
+            enabled,
+        )
+        assertFalse(
+            "applyOffscreenPreRaster(false) must disable OFF_SCREEN_PRERASTER so memory-constrained " +
+                "devices — where ContinuousMemoryPolicy keeps it off to avoid OOM — do not pay its " +
+                "full-height tile-pyramid GPU cost.",
+            disabled,
         )
     }
 

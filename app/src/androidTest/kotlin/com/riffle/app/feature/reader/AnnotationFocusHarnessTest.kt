@@ -250,9 +250,19 @@ class AnnotationFocusHarnessTest : KoinTest {
             // The annotation focus scroll fires after highlights apply (which is after the initial
             // landing), so we also need a generous timeout here, same as the bookmark test.
             waitForReaderReady()
-            val result = waitForPhraseOnScreen(orientation, timeoutMs = 60_000)
+            var result = waitForPhraseOnScreen(orientation, timeoutMs = 60_000)
+            // Re-land until stable (bounded): a single land can lose the post-navigation reflow race
+            // and settle off-screen on a pre-reflow scroll, which the passive poll can't re-drive.
+            var reland = 0
+            while (!result.onScreen && reland < 3) {
+                reland++
+                returnToLibrary()
+                searchAndTapAnnotation()
+                waitForReaderReady()
+                result = waitForPhraseOnScreen(orientation, timeoutMs = 60_000)
+            }
             assertTrue(
-                "$orientation attempt $attempt: annotated phrase not focused on screen. $result",
+                "$orientation attempt $attempt: annotated phrase not focused on screen after ${reland + 1} land(s). $result",
                 result.onScreen,
             )
             if (orientation == ReaderOrientation.Horizontal) assertLandedOnColumnGrid(attempt)

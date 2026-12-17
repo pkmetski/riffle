@@ -77,8 +77,21 @@ val TYPOGRAPHY_OVERRIDES: Map<String, TypographyOverride> = mapOf(
  * emit a plain comma-expanded selector list instead; specificity ends up at (0,1,1) per
  * selector which is enough to beat hostile publisher rules paired with `!important`.
  */
+// ReadiumCSS gates two-column `--USER__colCount` behind `@media (min-width: 60em)`, so a paginated viewport below 60em (high-dpr e-ink tablets land ~55em) silently falls back to one column — re-assert the user's column count ungated at every width.
+private val COLUMN_COUNT_OVERRIDE_CSS: String =
+    """
+    :root[style*="--USER__colCount"] {
+      column-count: var(--USER__colCount) !important;
+    }
+    :root[style*="--USER__colCount: 2"],
+    :root[style*="--USER__colCount:2"] {
+      column-width: auto !important;
+    }
+    """.trimIndent()
+
 fun typographyOverrideCss(): String =
-    TYPOGRAPHY_OVERRIDES.values.joinToString("\n") { override ->
+    (
+        TYPOGRAPHY_OVERRIDES.values.joinToString("\n") { override ->
         val gate = """:root""" +
             """[style*="${override.userPropertyName}"]""".repeat(override.gateAttrReps)
         // Empty `elements` means the rule targets `:root` itself.
@@ -96,7 +109,8 @@ fun typographyOverrideCss(): String =
           $declarations
         }
         """.trimIndent()
-    }
+        } + "\n" + COLUMN_COUNT_OVERRIDE_CSS
+        )
 
 // Cached because the output is fully determined by the compile-time TYPOGRAPHY_OVERRIDES
 // constant. Called on every chapter load, so recomputing joinToString and string splits on

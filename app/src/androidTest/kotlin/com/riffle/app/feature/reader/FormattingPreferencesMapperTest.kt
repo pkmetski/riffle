@@ -13,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.Spread
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -179,10 +180,40 @@ class FormattingPreferencesMapperTest {
         assertNull(result.columnCount)
     }
 
+    // Column count must flow through EpubPreferences.columnCount (--USER__colCount), not RsProperties: ReadiumCSS re-sets --RS__colCount:2 in @media(min-width:60em), so an RS pin silently loses above 60em.
     @Test
-    fun reflowableEpubNeverSetsColumnCount() {
-        assertNull(FormattingPreferences(doublePageSpread = true).toEpubPreferences(isLandscape = true).columnCount)
-        assertNull(FormattingPreferences(doublePageSpread = false).toEpubPreferences(isLandscape = true).columnCount)
+    fun reflowablePaginatedSinglePageSetsOneColumn() {
+        assertEquals(
+            ColumnCount.ONE,
+            FormattingPreferences(orientation = ReaderOrientation.Horizontal)
+                .toEpubPreferences(isLandscape = false).columnCount,
+        )
+    }
+
+    @Test
+    fun reflowableLandscapeDoublePageSetsTwoColumns() {
+        assertEquals(
+            ColumnCount.TWO,
+            FormattingPreferences(orientation = ReaderOrientation.Horizontal, doublePageSpread = true)
+                .toEpubPreferences(isLandscape = true).columnCount,
+        )
+    }
+
+    @Test
+    fun reflowableLandscapeDoublePageOffSetsOneColumn() {
+        assertEquals(
+            ColumnCount.ONE,
+            FormattingPreferences(orientation = ReaderOrientation.Horizontal, doublePageSpread = false)
+                .toEpubPreferences(isLandscape = true).columnCount,
+        )
+    }
+
+    @Test
+    fun scrollModeLeavesColumnCountUnset() {
+        assertNull(
+            FormattingPreferences(orientation = ReaderOrientation.Vertical)
+                .toEpubPreferences(isLandscape = false).columnCount,
+        )
     }
 
     @Test

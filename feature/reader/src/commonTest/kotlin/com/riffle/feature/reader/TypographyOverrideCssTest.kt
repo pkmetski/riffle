@@ -70,6 +70,39 @@ class TypographyOverrideCssTest {
         )
     }
 
+    // ReadiumCSS gates the two-column --USER__colCount override behind @media(min-width:60em),
+    // so double-page silently renders one column on sub-60em paginated viewports (high-dpr
+    // e-ink tablets). The injected CSS must re-assert the user's column count ungated.
+    @Test
+    fun column_count_override_is_ungated_by_any_media_query() {
+        val css = typographyOverrideCss()
+        assertTrue(
+            css.contains(":root[style*=\"--USER__colCount\"]"),
+            "Injected CSS must re-assert column-count from --USER__colCount so double-page works below 60em.",
+        )
+        assertTrue(
+            Regex("column-count:\\s*var\\(--USER__colCount\\)\\s*!important").containsMatchIn(css),
+            "column-count must come from var(--USER__colCount) with !important to beat ReadiumCSS.",
+        )
+        // Two columns only resolve when column-width is auto; pin it to the colCount:2 case so the
+        // single-column path keeps Readium's own column-width / line-length. Match both the spaced
+        // and unspaced inline-style serialisations so a Readium serialisation change can't silently
+        // drop the rule.
+        assertTrue(
+            css.contains(":root[style*=\"--USER__colCount: 2\"]") &&
+                css.contains(":root[style*=\"--USER__colCount:2\"]"),
+            "Two-column override must match both --USER__colCount: 2 and --USER__colCount:2 serialisations.",
+        )
+        assertTrue(
+            Regex("column-width:\\s*auto\\s*!important").containsMatchIn(css),
+            "Two-column spread must force column-width:auto so column-count:2 fills below 60em.",
+        )
+        assertFalse(
+            css.contains("@media"),
+            "The column-count override must not be wrapped in a media query, or it regresses below 60em.",
+        )
+    }
+
     // Injection JS must be idempotent — page-load fires more than once per page during
     // reflow, and naive injection would accumulate <style> tags.
     @Test

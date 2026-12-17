@@ -20,7 +20,18 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: 'false'
       - uses: ./.github/actions/setup-fonts
-      - run: ./gradlew assembleDebug
+      # A Maven Central 429 while resolving dependencies fails this job before the build runs.
+      # Retry resolution the way the test jobs do; the 429 fails in seconds, so retries are cheap.
+      - name: Build (with dependency-resolution retry)
+        run: |
+          attempts=6
+          for i in $(seq 1 "$attempts"); do
+            ./gradlew assembleDebug && exit 0
+            [ "$i" -eq "$attempts" ] && break
+            echo "Build attempt $i/$attempts failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
 
   lint:
     name: Lint
@@ -45,10 +56,28 @@ jobs:
       # gradle-actions read-only cache fails non-deterministically on a cold cache. The riffleChecks
       # tasks reference Project at execution time and are CC-incompatible anyway, so the cache is
       # discarded every run regardless — disabling it here loses nothing and removes the flake.
-      - run: ./gradlew lint riffleChecks --no-configuration-cache
+      - name: Lint and riffleChecks (with dependency-resolution retry)
+        run: |
+          attempts=6
+          for i in $(seq 1 "$attempts"); do
+            ./gradlew lint riffleChecks --no-configuration-cache && exit 0
+            [ "$i" -eq "$attempts" ] && break
+            echo "Lint attempt $i/$attempts failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       # buildSrc tests (TestGuardrailLint, ServerReferenceLint, AndroidImportLint, …) are not
       # included in the root project's `test` lifecycle since Gradle 8+. Run them explicitly.
-      - run: ./gradlew -p buildSrc test
+      - name: buildSrc tests (with dependency-resolution retry)
+        run: |
+          attempts=6
+          for i in $(seq 1 "$attempts"); do
+            ./gradlew -p buildSrc test && exit 0
+            [ "$i" -eq "$attempts" ] && break
+            echo "buildSrc test attempt $i/$attempts failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -84,17 +113,26 @@ jobs:
       # (ProgressSyncIntegrationTest, ReadingSessionIntegrationTest, ProgressSyncCycleTest) are
       # filtered out of jvmTest via -PintegrationTests and run exclusively in the Integration job.
       # --no-configuration-cache: jvmTest classpath snapshots fail CC store under gradle-actions read-only cache (non-deterministic).
-      - run: >-
-          ./gradlew test jvmTest
-          :feature:source-ui:testAndroidHostTest
-          :feature:reader-ui:testAndroidHostTest
-          :feature:design-system:testAndroidHostTest
-          :feature:library-ui:testAndroidHostTest
-          :feature:player-ui:testAndroidHostTest
-          :feature:settings-ui:testAndroidHostTest
-          :feature:shell-ui:testAndroidHostTest
-          :core:logging:testAndroidHostTest
-          -PversionName=0.0.0-ci --no-configuration-cache
+      # Maven Central 429s on the first dependency download fail this job before any test runs (e.g. the ktor-client-mock test-compile). Mirror the harness jobs' resolution retry; a deterministic test failure still fails every attempt, so it is not masked.
+      - name: Unit tests (with dependency-resolution retry)
+        run: |
+          attempts=6
+          for i in $(seq 1 "$attempts"); do
+            ./gradlew test jvmTest \
+              :feature:source-ui:testAndroidHostTest \
+              :feature:reader-ui:testAndroidHostTest \
+              :feature:design-system:testAndroidHostTest \
+              :feature:library-ui:testAndroidHostTest \
+              :feature:player-ui:testAndroidHostTest \
+              :feature:settings-ui:testAndroidHostTest \
+              :feature:shell-ui:testAndroidHostTest \
+              :core:logging:testAndroidHostTest \
+              -PversionName=0.0.0-ci --no-configuration-cache && exit 0
+            [ "$i" -eq "$attempts" ] && break
+            echo "Unit test attempt $i/$attempts failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -124,7 +162,16 @@ jobs:
       # ProgressSyncIntegrationTest, ReadingSessionIntegrationTest) which use JVM-only APIs
       # and are filtered OUT of the Unit job's jvmTest run.
       # --no-configuration-cache: core:data compileAndroidHostTest classpath snapshot isn't CC-serializable under gradle-actions read-only cache (non-deterministic store failure).
-      - run: ./gradlew :core:data:testAndroidHostTest :core:data:jvmTest -PintegrationTests --no-configuration-cache
+      - name: Integration tests (with dependency-resolution retry)
+        run: |
+          attempts=6
+          for i in $(seq 1 "$attempts"); do
+            ./gradlew :core:data:testAndroidHostTest :core:data:jvmTest -PintegrationTests --no-configuration-cache && exit 0
+            [ "$i" -eq "$attempts" ] && break
+            echo "Integration test attempt $i/$attempts failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."
+            sleep $((i * 30))
+          done
+          exit 1
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -167,7 +214,7 @@ jobs:
           arch: x86_64
           script: |
             adb devices | grep -q 'emulator-' || { echo "::error::No emulator visible to ADB — emulator-runner ran the script without booting an AVD"; exit 1; }
-            ./gradlew :core:database:connectedAndroidDeviceTest
+            for i in 1 2 3 4 5 6; do ./gradlew :core:database:connectedAndroidDeviceTest --no-configuration-cache && exit 0; [ "$i" -eq 6 ] && break; echo "core:database connected-test attempt $i/6 failed (Maven Central 429 rate limit is the usual cause), retrying in $((i * 30))s..."; sleep $((i * 30)); done; exit 1
       - name: Print failed database connected tests
         if: failure()
         run: |
@@ -255,7 +302,7 @@ jobs:
             adb devices | grep -q 'emulator-' || { echo "::error::No emulator visible to ADB — emulator-runner ran the script without booting an AVD"; exit 1; }
             adb logcat -G 16M || true
             adb logcat -c || true
-            rc=0; ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.riffle.app.harness.TabletLayout || rc=$?; adb logcat -d > logcat-phone.txt || true; exit $rc
+            adb logcat -v time > logcat-phone.txt 2>&1 & LOGCAT_PID=$!; rc=0; ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.riffle.app.harness.TabletLayout || rc=$?; sleep 2; kill $LOGCAT_PID 2>/dev/null || true; exit $rc
       - name: Print failed phone harness tests
         if: failure()
         run: |

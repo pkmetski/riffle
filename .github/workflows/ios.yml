@@ -133,6 +133,11 @@ jobs:
   unit-test:
     name: Unit Tests
     runs-on: macos-15
+    # needs: build caps peak macOS-runner usage the same way xctest-unit-tests does — this 2h+ job
+    # otherwise requests a third runner at t=0 alongside lint and build, and when the hosted macOS
+    # pool is tight that extra simultaneous request is what starves the later harness job (0-step,
+    # empty runner, 15-min auto-cancel). It does not gate the harness, which needs build, not unit.
+    needs: build
     # 240 min: :shared:iosSimulatorArm64Test alone takes 2h+ (largest K/N module; test binary links all transitive deps).
     # Other 28 modules complete in ~21 min. xcodebuild split to xctest-unit-tests job which runs in parallel.
     # Raised 65→90→120→150→240 to accommodate :shared K/N test compilation on loaded runners.
@@ -349,9 +354,17 @@ jobs:
   harness-test-phone:
     name: Harness tests (phone)
     runs-on: macos-15
-    # needs: build caps peak macOS-runner usage (see xctest-unit-tests); this job builds on the
-    # same XCFramework the build job assembles, so gating it also removes a redundant cold build.
-    needs: build
+    # Serialised after xctest-unit-tests (not just build) so the two heavy post-build macOS jobs
+    # never demand a runner at the same time: with the long-running unit-test job still holding one,
+    # build→xctest→harness keeps peak macOS concurrency at 2, not 3. Three concurrent macOS jobs
+    # starve the hosted runner pool and a queued job is cancelled with no runner at 15m2s
+    # (see reference_ios_ci_macos_runner_pool_and_modulecache). This job builds on the same
+    # XCFramework the build job assembles, so gating it also removes a redundant cold build.
+    needs: [build, xctest-unit-tests]
+    # Still run once the build is green even if xctest-unit-tests failed or was starved — needs:
+    # only orders the start (after xctest finishes); without this a red/cancelled xctest would skip
+    # harness, and a skipped required check blocks the merge.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7

@@ -56,6 +56,9 @@ class SearchHarnessTest : KoinTest {
     @After
     fun tearDown() {
         stubServer.shutdown()
+        // Settle Readium's last composition before Activity destroy, else scenario.close() can crash
+        // the run with "Cannot detach node that is already detached!" (same guard as AnnotationFocusHarnessTest).
+        Thread.sleep(2000)
         composeTestRule.activityRule.scenario.close()
         Thread.sleep(400)
         database.clearAllTables()

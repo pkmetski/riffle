@@ -11,10 +11,9 @@ import com.riffle.feature.reader.readiumFontFamilyName
 import com.riffle.feature.reader.toReadiumTextStyling
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
-import org.readium.r2.navigator.epub.css.ColCount
-import org.readium.r2.navigator.epub.css.RsProperties
 import org.readium.r2.navigator.html.HtmlDecorationTemplates
 import org.readium.r2.navigator.preferences.Color
+import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.Spread
 import org.readium.r2.navigator.preferences.TextAlign
@@ -72,8 +71,13 @@ fun FormattingPreferences.toEpubPreferences(
         lineHeight = lineSpacing.toDouble().takeIf { lineSpacing != FormattingPreferences.DEFAULT_LINE_SPACING },
         pageMargins = margins.toDouble(),
         scroll = effectiveOrientation != ReaderOrientation.Horizontal,
+        // Column count via the USER layer (--USER__colCount, !important), not RS: ReadiumCSS re-sets --RS__colCount:2 inside @media(min-width:60em), silently overriding an RsProperties pin on viewports >=60em.
+        columnCount = when (readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage)) {
+            2 -> ColumnCount.TWO
+            1 -> ColumnCount.ONE
+            else -> null
+        },
         // Fixed-layout: spread controls two-page side-by-side rendering.
-        // Reflowable: column count is set via RS properties in toFragmentConfiguration().
         spread = if (isFixedLayout) (if (isDoublePage) Spread.ALWAYS else Spread.NEVER) else null,
     )
 }
@@ -82,15 +86,6 @@ fun FormattingPreferences.toFragmentConfiguration(
     isLandscape: Boolean = false,
     isFixedLayout: Boolean = false,
 ): EpubNavigatorFragment.Configuration {
-    // --RS__colCount is injected as an unconditional inline style on <html> at page-load
-    // time, bypassing Readium's 60em media-query threshold that --USER__colCount relies on.
-    // --RS__colWidth must be "auto" to remove the default 45em minimum which would otherwise
-    // prevent two columns from fitting in a phone-width viewport.
-    val effectiveOrientation = effectiveOrientation(isLandscape)
-    val isDoublePage = !isFixedLayout &&
-        effectiveOrientation == ReaderOrientation.Horizontal &&
-        doublePageSpread &&
-        isLandscape
     return EpubNavigatorFragment.Configuration(
         // Make our bundled font assets reachable to the WebView. Without this, the
         // @font-face src URLs registered in registerBundledFonts() 404 and the WebView
@@ -103,23 +98,6 @@ fun FormattingPreferences.toFragmentConfiguration(
         // alpha channel, which is baked into [HighlightColor.argb] — one flat value across
         // themes and features; see [riffleDecorationTemplates] for the single source.
         decorationTemplates = riffleDecorationTemplates(),
-        readiumCssRsProperties = when (
-            readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage)
-        ) {
-            2 -> RsProperties(
-                colCount = ColCount.TWO,
-                overrides = mapOf("--RS__colWidth" to "auto"),
-            )
-            // Reflowable, paginated (not scroll), single page: pin to ONE column. Readium 3.0.0's
-            // default already resolves to one column on a phone, but stating it explicitly keeps it
-            // the default across future engine upgrades. Readium 3.3.0, for example, changed the
-            // default so a phone-width viewport rendered TWO columns — and its decoration renderer
-            // mispositions the readaloud highlight in a multi-column layout, so the synced highlight
-            // silently vanished. (Landscape double-page still uses TWO columns above, by design.)
-            1 -> RsProperties(colCount = ColCount.ONE)
-            // Scroll mode and fixed-layout: column count doesn't apply.
-            else -> RsProperties()
-        },
         // Compose owns all window-inset handling (navigationBarsPadding on the reader Box,
         // status-bar consumed at the AndroidView root). Without this flag, Readium's
         // R2EpubPageFragment reads displayCutout.safeInsetTop directly from decorView and
