@@ -15,6 +15,7 @@ data class FormattingPreferences(
     val showCurrentChapterLabel: Boolean = DEFAULT_SHOW_CURRENT_CHAPTER_LABEL,
     val showReadingTimeEstimate: Boolean = DEFAULT_SHOW_READING_TIME_ESTIMATE,
     val doublePageSpread: Boolean = DEFAULT_DOUBLE_PAGE_SPREAD,
+    val paginatedColumnCount: Int = DEFAULT_PAGINATED_COLUMN_COUNT,
     val forcePaginatedInLandscape: Boolean = DEFAULT_FORCE_PAGINATED_IN_LANDSCAPE,
     val justifyText: Boolean = DEFAULT_JUSTIFY_TEXT,
     val autoReaderThemeMode: AutoReaderThemeMode = DEFAULT_AUTO_READER_THEME_MODE,
@@ -43,6 +44,7 @@ data class FormattingPreferences(
         const val DEFAULT_SHOW_CURRENT_CHAPTER_LABEL: Boolean = false
         const val DEFAULT_SHOW_READING_TIME_ESTIMATE: Boolean = false
         const val DEFAULT_DOUBLE_PAGE_SPREAD: Boolean = false
+        const val DEFAULT_PAGINATED_COLUMN_COUNT: Int = 1
         const val DEFAULT_FORCE_PAGINATED_IN_LANDSCAPE: Boolean = false
         const val DEFAULT_JUSTIFY_TEXT: Boolean = false
         const val DEFAULT_AUTO_SCROLL_WPM: Int = 250

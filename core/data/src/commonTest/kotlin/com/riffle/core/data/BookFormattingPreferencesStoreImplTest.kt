@@ -57,6 +57,14 @@ class BookFormattingPreferencesStoreImplTest {
     }
 
     @Test
+    fun paginatedColumnCountOverrideRoundTripsForABook() = runTest {
+        val store = newStore()
+        store.save(sourceId, "item-1", dim, BookFormattingOverrides(paginatedColumnCount = 2))
+
+        assertEquals(2, store.load(sourceId, "item-1", dim)?.paginatedColumnCount)
+    }
+
+    @Test
     fun portraitAndLandscapeDimensionsHoldIndependentValues() = runTest {
         val store = newStore()
         store.save(sourceId, "item-1", dim, BookFormattingOverrides(fontSize = 1.4f))

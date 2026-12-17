@@ -29,6 +29,9 @@ object ReaderSettingsSections {
     fun doublePageToggleEnabled(orientation: ReaderOrientation, forcePaginatedInLandscape: Boolean): Boolean =
         orientation == ReaderOrientation.Horizontal || forcePaginatedInLandscape
 
+    fun showsPaginatedColumnCount(orientation: ReaderOrientation, forcePaginatedInLandscape: Boolean): Boolean =
+        orientation == ReaderOrientation.Horizontal || forcePaginatedInLandscape
+
     /** The Auto sub-controls only appear once Auto is the selected theme. */
     fun showsAutoThemeBlock(theme: ReaderTheme): Boolean = theme == ReaderTheme.Auto
 

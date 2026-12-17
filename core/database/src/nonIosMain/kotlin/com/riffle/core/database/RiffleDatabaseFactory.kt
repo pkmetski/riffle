@@ -79,4 +79,5 @@ internal val RIFFLE_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     RiffleDatabase.MIGRATION_74_75,
     RiffleDatabase.MIGRATION_75_76,
     RiffleDatabase.MIGRATION_76_77,
+    RiffleDatabase.MIGRATION_77_78,
 )

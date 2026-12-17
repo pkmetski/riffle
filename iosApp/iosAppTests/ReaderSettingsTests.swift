@@ -88,6 +88,14 @@ final class ReaderSettingsTests: XCTestCase {
         )
     }
 
+    func testPaginatedColumnCountOnlyShowsForPaginatedModes() {
+        let sections = ReaderSettingsSections.shared
+        XCTAssertTrue(sections.showsPaginatedColumnCount(orientation: .horizontal, forcePaginatedInLandscape: false))
+        XCTAssertFalse(sections.showsPaginatedColumnCount(orientation: .vertical, forcePaginatedInLandscape: false))
+        XCTAssertFalse(sections.showsPaginatedColumnCount(orientation: .continuous, forcePaginatedInLandscape: false))
+        XCTAssertTrue(sections.showsPaginatedColumnCount(orientation: .continuous, forcePaginatedInLandscape: true))
+    }
+
     /// The Auto sub-controls belong to the Auto theme only; any concrete theme hides them.
     func testAutoThemeBlockAppearsOnlyForTheAutoTheme() {
         let sections = ReaderSettingsSections.shared
@@ -127,7 +135,7 @@ final class ReaderSettingsTests: XCTestCase {
     // MARK: - Row summaries (ReaderSettingsSummariesTest)
 
     /// `doCopy` on a Kotlin data class exports every parameter as required, so build the variants
-    /// from `defaults()` through one helper instead of repeating 23 arguments per test.
+    /// from `defaults()` through one helper instead of repeating 24 arguments per test.
     private func prefs(
         fontFamily: ReaderFontFamily? = nil,
         fontSize: Float? = nil,
@@ -155,6 +163,7 @@ final class ReaderSettingsTests: XCTestCase {
             showCurrentChapterLabel: base.showCurrentChapterLabel,
             showReadingTimeEstimate: base.showReadingTimeEstimate,
             doublePageSpread: base.doublePageSpread,
+            paginatedColumnCount: base.paginatedColumnCount,
             forcePaginatedInLandscape: base.forcePaginatedInLandscape,
             justifyText: base.justifyText,
             autoReaderThemeMode: autoReaderThemeMode ?? base.autoReaderThemeMode,

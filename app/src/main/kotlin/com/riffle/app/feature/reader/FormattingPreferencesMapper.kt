@@ -72,7 +72,7 @@ fun FormattingPreferences.toEpubPreferences(
         pageMargins = margins.toDouble(),
         scroll = effectiveOrientation != ReaderOrientation.Horizontal,
         // Column count via the USER layer (--USER__colCount, !important), not RS: ReadiumCSS re-sets --RS__colCount:2 inside @media(min-width:60em), silently overriding an RsProperties pin on viewports >=60em.
-        columnCount = when (readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage)) {
+        columnCount = when (readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage, paginatedColumnCount)) {
             2 -> ColumnCount.TWO
             1 -> ColumnCount.ONE
             else -> null

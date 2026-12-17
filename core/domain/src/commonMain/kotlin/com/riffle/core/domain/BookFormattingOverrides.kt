@@ -13,6 +13,7 @@ data class BookFormattingOverrides(
     val showCurrentChapterLabel: Boolean? = null,
     val showReadingTimeEstimate: Boolean? = null,
     val doublePageSpread: Boolean? = null,
+    val paginatedColumnCount: Int? = null,
     val forcePaginatedInLandscape: Boolean? = null,
     val justifyText: Boolean? = null,
     val autoScrollWpm: Int? = null,
@@ -31,6 +32,7 @@ data class BookFormattingOverrides(
             showCurrentChapterLabel == null &&
             showReadingTimeEstimate == null &&
             doublePageSpread == null &&
+            paginatedColumnCount == null &&
             forcePaginatedInLandscape == null &&
             justifyText == null &&
             autoScrollWpm == null &&
@@ -49,6 +51,7 @@ data class BookFormattingOverrides(
         showCurrentChapterLabel = showCurrentChapterLabel ?: global.showCurrentChapterLabel,
         showReadingTimeEstimate = showReadingTimeEstimate ?: global.showReadingTimeEstimate,
         doublePageSpread = doublePageSpread ?: global.doublePageSpread,
+        paginatedColumnCount = paginatedColumnCount ?: global.paginatedColumnCount,
         forcePaginatedInLandscape = forcePaginatedInLandscape ?: global.forcePaginatedInLandscape,
         justifyText = justifyText ?: global.justifyText,
         // themeSchedule is intentionally global-only (no per-book override). Threading
@@ -84,6 +87,7 @@ data class BookFormattingOverrides(
         showCurrentChapterLabel = if (new.showCurrentChapterLabel != previous.showCurrentChapterLabel) new.showCurrentChapterLabel else showCurrentChapterLabel,
         showReadingTimeEstimate = if (new.showReadingTimeEstimate != previous.showReadingTimeEstimate) new.showReadingTimeEstimate else showReadingTimeEstimate,
         doublePageSpread = if (new.doublePageSpread != previous.doublePageSpread) new.doublePageSpread else doublePageSpread,
+        paginatedColumnCount = if (new.paginatedColumnCount != previous.paginatedColumnCount) new.paginatedColumnCount else paginatedColumnCount,
         forcePaginatedInLandscape = if (new.forcePaginatedInLandscape != previous.forcePaginatedInLandscape) new.forcePaginatedInLandscape else forcePaginatedInLandscape,
         justifyText = if (new.justifyText != previous.justifyText) new.justifyText else justifyText,
         autoScrollWpm = if (new.autoScrollWpm != previous.autoScrollWpm) new.autoScrollWpm else autoScrollWpm,

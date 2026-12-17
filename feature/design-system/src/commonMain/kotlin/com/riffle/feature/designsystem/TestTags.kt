@@ -318,6 +318,7 @@ object TestTags {
     fun readerSettingsOrientation(orientation: String) = "reader_settings_orientation_$orientation"
     const val READER_SETTINGS_FORCE_PAGINATED_LANDSCAPE = "reader_settings_force_paginated_landscape"
     const val READER_SETTINGS_DOUBLE_PAGE = "reader_settings_double_page"
+    fun readerSettingsPaginatedColumnCount(count: Int) = "reader_settings_paginated_column_count_$count"
 
     // Behavior section
     const val READER_SETTINGS_KEEP_SCREEN_ON = "reader_settings_keep_screen_on"

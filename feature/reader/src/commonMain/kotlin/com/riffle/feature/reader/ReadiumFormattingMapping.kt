@@ -63,7 +63,7 @@ fun FormattingPreferences.toReadiumTextStyling(
         theme = theme.toReadiumThemeName(),
         textColorArgb = if (theme == ReaderTheme.DarkDim) DARK_DIM_TEXT_ARGB else null,
         publisherStyles = false,
-        columnCount = readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage),
+        columnCount = readiumColumnCount(effectiveOrientation, isFixedLayout, isDoublePage, paginatedColumnCount),
     )
 }
 
@@ -81,11 +81,12 @@ fun readiumColumnCount(
     effectiveOrientation: ReaderOrientation,
     isFixedLayout: Boolean,
     isDoublePage: Boolean,
+    paginatedColumnCount: Int = FormattingPreferences.DEFAULT_PAGINATED_COLUMN_COUNT,
 ): Int? = when {
     // Fixed-layout uses Readium's spread setting, never a reflowable column count.
     isFixedLayout -> null
     isDoublePage -> 2
-    effectiveOrientation == ReaderOrientation.Horizontal -> 1
+    effectiveOrientation == ReaderOrientation.Horizontal -> paginatedColumnCount.coerceIn(1, 2)
     else -> null
 }
 

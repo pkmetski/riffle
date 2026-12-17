@@ -39,6 +39,7 @@ data class BookFormattingPreferencesEntity(
     val showReadingProgressLabels: Boolean? = null,
     val showCurrentChapterLabel: Boolean? = null,
     val doublePageSpread: Boolean? = null,
+    val paginatedColumnCount: Int? = null,
     val justifyText: Boolean? = null,
     val showReadingTimeEstimate: Boolean? = null,
     val autoScrollWpm: Int? = null,

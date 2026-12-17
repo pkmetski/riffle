@@ -3,11 +3,17 @@ package com.riffle.app.feature.reader
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.riffle.feature.settings.ui.readersettings.formatting.RenderCapabilities
 import com.riffle.core.domain.FormattingPreferences
+import com.riffle.core.domain.ReaderOrientation
+import com.riffle.feature.designsystem.TestTags
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +81,35 @@ class ReaderSettingsSheetCapabilitiesTest {
         composeTestRule.onNodeWithText("Theme").assertIsDisplayed()
         composeTestRule.onNodeWithText("Current chapter label").assertIsDisplayed()
         composeTestRule.onNodeWithText("Time remaining").assertIsDisplayed()
+    }
+
+    @Test
+    fun paginatedColumnCount_isEditableOnlyForPaginatedModes() {
+        var prefs by mutableStateOf(FormattingPreferences())
+        composeTestRule.setContent {
+            ReaderSettingsSheet(
+                prefs = prefs,
+                capabilities = RenderCapabilities.EPUB,
+                hasBookOverrides = false,
+                onPrefsChange = { prefs = it }, onReset = {}, onDismiss = {},
+            )
+        }
+        composeTestRule.onNodeWithText("Display").performClick()
+        // Settle on a stable top anchor so the Formatting->Display nav transition completes.
+        composeTestRule.onNodeWithText("Reading mode").assertIsDisplayed()
+        // Paginated (default Horizontal): both column-count chips are present in the tree.
+        // assertExists, not assertIsDisplayed — the FilterChip carries a merged contentDescription
+        // semantics node whose display bounds are unreliable in a scrolling sheet; presence vs.
+        // absence across modes is the gating behaviour this test pins (mirrored in RenderCapabilitiesTest
+        // and ReaderSettingsTests.swift). The 1->2 column render effect is covered by ReadiumFormattingMappingTest.
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertExists()
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(2)).assertExists()
+
+        // Scroll modes gate the chips away entirely.
+        composeTestRule.runOnIdle { prefs = prefs.copy(orientation = ReaderOrientation.Vertical) }
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertDoesNotExist()
+        composeTestRule.runOnIdle { prefs = prefs.copy(orientation = ReaderOrientation.Continuous) }
+        composeTestRule.onNodeWithTag(TestTags.readerSettingsPaginatedColumnCount(1)).assertDoesNotExist()
     }
 
     @Test

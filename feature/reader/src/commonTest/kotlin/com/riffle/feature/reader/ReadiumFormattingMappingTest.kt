@@ -52,6 +52,26 @@ class ReadiumFormattingMappingTest {
         assertEquals(1, styling.columnCount)
     }
 
+    @Test fun paginatedColumnPreferenceSelectsTwoColumns() {
+        val styling = defaults.copy(
+            orientation = ReaderOrientation.Horizontal,
+            paginatedColumnCount = 2,
+        ).toReadiumTextStyling()
+
+        assertEquals(2, styling.columnCount)
+    }
+
+    @Test fun paginatedColumnPreferenceDoesNotAffectScrollModes() {
+        for (orientation in listOf(ReaderOrientation.Vertical, ReaderOrientation.Continuous)) {
+            val styling = defaults.copy(
+                orientation = orientation,
+                paginatedColumnCount = 2,
+            ).toReadiumTextStyling()
+
+            assertNull(styling.columnCount)
+        }
+    }
+
     @Test fun landscapeDoublePageAsksForTwoColumns() {
         val styling = defaults.copy(orientation = ReaderOrientation.Horizontal)
             .toReadiumTextStyling(isLandscape = true, isDoublePage = true)
