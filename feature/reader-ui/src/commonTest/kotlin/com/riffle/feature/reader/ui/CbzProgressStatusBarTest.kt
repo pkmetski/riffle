@@ -9,14 +9,7 @@ import com.riffle.feature.reader.RailSegment
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/**
- * Pins the comic status bar to a single horizontal row: page numbers must sit on the same vertical
- * level as the progress rail, not stacked above it. Reverting to the old Column layout would push
- * the page-number text entirely above the rail and fail the vertical-overlap assertions here.
- *
- * Runs on `iosSimulatorArm64` as well as the JVM, so it also covers the iOS comic reader, which
- * mounts this exact composable via `IosCbzReaderScreen`.
- */
+// Runs on iosSimulatorArm64 too, so it also pins the iOS comic reader (IosCbzReaderScreen).
 class CbzProgressStatusBarTest {
 
     private val segments = listOf(

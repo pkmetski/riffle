@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.feature.designsystem.RiffleIcons
@@ -287,7 +289,10 @@ internal fun CbzProgressStatusBar(
                 text = "${currentPage + 1}",
                 style = labelStyle,
                 color = labelColor,
-                modifier = Modifier.testTag(TestTags.CBZ_PAGE_PROGRESS_CURRENT),
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .widthIn(min = PAGE_NUMBER_MIN_WIDTH)
+                    .testTag(TestTags.CBZ_PAGE_PROGRESS_CURRENT),
             )
             Spacer(modifier = Modifier.width(10.dp))
         }
@@ -312,11 +317,16 @@ internal fun CbzProgressStatusBar(
                 text = "-${pageCount - currentPage - 1}",
                 style = labelStyle,
                 color = labelColor,
-                modifier = Modifier.testTag(TestTags.CBZ_PAGE_PROGRESS_REMAINING),
+                textAlign = TextAlign.Start,
+                modifier = Modifier
+                    .widthIn(min = PAGE_NUMBER_MIN_WIDTH)
+                    .testTag(TestTags.CBZ_PAGE_PROGRESS_REMAINING),
             )
         }
     }
 }
+
+private val PAGE_NUMBER_MIN_WIDTH = 36.dp
 
 // ── Shared pager (Panel View OFF) ────────────────────────────────────────────
 
