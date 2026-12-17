@@ -88,6 +88,7 @@ import com.riffle.core.domain.AppThemeStore
 import com.riffle.core.domain.AppUpdatePreferencesStore
 import com.riffle.core.domain.AudiobookBookmarkSyncStore
 import com.riffle.core.domain.AudiobookPositionStore
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.CoverGridDensityStore
@@ -115,7 +116,6 @@ import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.SyncPositionStore
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.domain.VolumeKeyPreferencesStore
-import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.comic.BookComicFormattingPreferencesStore
 import com.riffle.core.domain.comic.ComicFormattingPreferencesStore

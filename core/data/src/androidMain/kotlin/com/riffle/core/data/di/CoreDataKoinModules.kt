@@ -183,6 +183,7 @@ import com.riffle.core.domain.AudiobookChapterCacheRepository
 import com.riffle.core.domain.AudiobookDownloadRepository
 import com.riffle.core.domain.AudiobookPositionStore
 import com.riffle.core.domain.AudiobookRepository
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.BundleAudiobookSource
 import com.riffle.core.domain.CbzRepository
@@ -247,7 +248,6 @@ import com.riffle.core.domain.TocRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.domain.UiProgressSink
 import com.riffle.core.domain.VolumeKeyPreferencesStore
-import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.WebSourceDescriptors
 import com.riffle.core.domain.WebSourceRegistry
