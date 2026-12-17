@@ -1,5 +1,7 @@
 package com.riffle.feature.library.ui
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runComposeUiTest
 import com.riffle.core.domain.AnnotatedBook
 import com.riffle.core.models.CatalogPlaylist
@@ -17,6 +20,7 @@ import com.riffle.core.models.Collection
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.Series
+import com.riffle.feature.designsystem.BookGrid
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.library.AnnotationsListUiState
 import com.riffle.feature.library.LibraryProjection
@@ -26,6 +30,7 @@ import com.riffle.feature.library.tabIndexForPlaylists
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Regression for the structurally-empty Annotations tab on iOS (#1071 §9).
@@ -644,5 +649,50 @@ class LibraryTabContentTest {
         onNodeWithTag(TestTags.SEE_MORE_TILE).performClick()
         assertNotNull(capturedSection, "onSectionSeeMore was never called — tap did nothing")
         assertEquals(LibrarySectionType.FINISHED, capturedSection)
+    }
+
+    /**
+     * Opening a book detail and returning tears down and recomposes the library grid through the
+     * host's `SaveableStateProvider`; the scroll position only survives that round-trip when the
+     * grid's `LazyGridState` is hoisted so the caller owns the `rememberSaveable`. A state created
+     * implicitly inside `LazyVerticalGrid` snapped back to the top on return (reproduced on-device
+     * with a long dwell on the detail).
+     *
+     * `StateRestorationTester` would force that save/restore directly, but its `platformEncodeDecode`
+     * is a `TODO()` on skiko, and this module's Compose UI tests run on `iosSimulatorArm64`. So this
+     * pins the enabling change instead: `BookGrid` must thread a caller-provided [LazyGridState] into
+     * its `LazyVerticalGrid`. Scrolling drives that hoisted state only if `state = state` is wired;
+     * drop it and the grid scrolls its own internal state while this one stays at index 0.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun bookGridThreadsHoistedScrollState() = runComposeUiTest {
+        fun book(i: Int) = LibraryItem(
+            id = "b$i", libraryId = "lib", title = "Book $i", author = "Author",
+            coverUrl = null, readingProgress = 0f, isCached = false, isDownloaded = false,
+            ebookFormat = EbookFormat.Epub,
+        )
+        val deepTitle = "Book 39"
+        lateinit var gridState: LazyGridState
+        setContent {
+            gridState = rememberLazyGridState()
+            BookGrid(
+                items = (0 until 40).map(::book),
+                token = "",
+                onItemSelected = {},
+                state = gridState,
+            )
+        }
+
+        onNodeWithTag(TestTags.BOOK_GRID).performScrollToNode(hasContentDescriptionExactly(deepTitle))
+        waitForIdle()
+
+        runOnIdle {
+            assertTrue(
+                gridState.firstVisibleItemIndex > 0,
+                "Scrolling BookGrid must drive the caller's hoisted LazyGridState; " +
+                    "firstVisibleItemIndex was ${gridState.firstVisibleItemIndex}",
+            )
+        }
     }
 }
