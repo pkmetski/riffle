@@ -35,9 +35,7 @@ class LibrarySectionViewModel constructor(
         .map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    // The expanded "See all" screen must hide items unavailable offline just like the collapsed
-    // shelf's offline projection (LibraryFilterEngine.inProgressProjection) — otherwise "+N more"
-    // reveals unopenable items offline. isAvailableOffline stats the filesystem, so filter off Main.
+    // Mirror the collapsed shelf's offline projection; isAvailableOffline stats the filesystem, so filter off Main.
     val items: StateFlow<List<LibraryItem>> = combine(
         librarySectionItems(
             libraryObserver = libraryObserver,
