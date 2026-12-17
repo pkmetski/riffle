@@ -251,6 +251,7 @@ object TestTags {
     const val SHOW_ALL_ANNOTATIONS = "show-all-annotations"
     const val DETAIL_ADD_TO_PLAYLIST = "detail-add-to-playlist"
     const val FILTERED_BOOKS_GRID = "filtered-books-grid"
+    const val BOOK_GRID = "book-grid"
     const val PLAYLIST_NEW = "playlist-new"
     const val PLAYLIST_NAME_FIELD = "playlist-name-field"
     const val PLAYLIST_PLAY = "playlist-play"

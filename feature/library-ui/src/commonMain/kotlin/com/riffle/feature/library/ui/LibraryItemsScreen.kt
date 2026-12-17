@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -559,7 +561,11 @@ internal fun SearchResultsContent(
     val booksLabel = stringResource(DsRes.string.ui_books)
     val annotationsLabel = stringResource(Res.string.ui_annotations)
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(
+        state = rememberLazyListState(),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
         if (filteredSeries.isNotEmpty()) {
             item { SectionHeader(title = seriesLabel) }
             items(filteredSeries, key = { "series_${it.id}" }) { s ->
@@ -771,6 +777,8 @@ private fun HomeTabContent(
     val continueSeries = stringResource(Res.string.ui_section_continue_series)
     val recentlyAdded = stringResource(Res.string.ui_section_recently_added)
     val completed = stringResource(Res.string.ui_section_completed)
+    // Hoisted so scroll survives the Items SaveableStateProvider save/dispose on a detail round-trip; an implicit LazyColumn state does not restore and the list snaps to the top.
+    val homeListState = rememberLazyListState()
     val allEmpty = projection.inProgress.isEmpty() &&
         projection.continueSeries.isEmpty() &&
         (!showRecentlyAdded || projection.recentlyAdded.isEmpty()) &&
@@ -791,6 +799,7 @@ private fun HomeTabContent(
         // stays put while Recently Added rows inserted above it land off-screen, so the home
         // opens scrolled past its first sections. Positional identity keeps it at the top.
         LazyColumn(
+            state = homeListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
@@ -951,7 +960,9 @@ internal fun AnnotationsTabContent(
         }
         return
     }
+    val annotationsGridState = rememberLazyGridState()
     LazyVerticalGrid(
+        state = annotationsGridState,
         columns = GridCells.Adaptive(coverGridMinCell()),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1028,6 +1039,7 @@ private fun SeriesTabContent(series: List<Series>, token: String, onSeriesSelect
         return
     }
     LazyVerticalGrid(
+        state = rememberLazyGridState(),
         columns = GridCells.Adaptive(coverGridMinCell()),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1097,6 +1109,7 @@ private fun CollectionsTabContent(
         return
     }
     LazyVerticalGrid(
+        state = rememberLazyGridState(),
         columns = GridCells.Adaptive(coverGridMinCell()),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

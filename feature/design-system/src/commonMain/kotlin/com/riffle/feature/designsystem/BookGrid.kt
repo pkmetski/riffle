@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.riffle.core.models.LibraryItem
 import com.riffle.feature.designsystem.generated.resources.Res
@@ -37,6 +40,8 @@ fun BookGrid(
     onItemSelected: (LibraryItem) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    // Hoisted so scroll survives the host SaveableStateProvider save/dispose on a detail round-trip; an implicit LazyVerticalGrid state does not restore and the grid snaps to the top.
+    state: LazyGridState = rememberLazyGridState(),
     hasReadaloudLink: (LibraryItem) -> Boolean = { false },
     seriesNameBadge: (LibraryItem) -> String? = { null },
 ) {
@@ -50,6 +55,7 @@ fun BookGrid(
         return
     }
     LazyVerticalGrid(
+        state = state,
         columns = GridCells.Adaptive(coverGridMinCell()),
         contentPadding = PaddingValues(
             start = 12.dp,
@@ -59,7 +65,7 @@ fun BookGrid(
         ),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag(TestTags.BOOK_GRID),
     ) {
         items(items, key = { it.id }) { item ->
             BookCoverTile(
