@@ -13,6 +13,7 @@ import com.riffle.core.domain.AnnotationSyncConfig
 import com.riffle.core.domain.AnnotationSyncConfigStore
 import com.riffle.core.domain.AppTheme
 import com.riffle.core.domain.AppThemeStore
+import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.AppUpdatePreferencesStore
 import com.riffle.core.domain.AppUpdateRepository
 import com.riffle.core.domain.ConnectivityObserver
@@ -69,6 +70,7 @@ class SettingsViewModel constructor(
     private val visibilityStore: LibraryVisibilityPreferencesStore,
     private val orderStore: LibraryOrderPreferencesStore,
     private val wakeLockPreferencesStore: WakeLockPreferencesStore,
+    private val autoDownloadNextInSeriesPreferencesStore: AutoDownloadNextInSeriesPreferencesStore,
     private val volumeKeyPreferencesStore: VolumeKeyPreferencesStore,
     private val listeningPreferencesStore: ListeningPreferencesStore,
     private val appThemeStore: AppThemeStore,
@@ -224,6 +226,9 @@ class SettingsViewModel constructor(
 
     val keepScreenOn: StateFlow<Boolean> = wakeLockPreferencesStore.keepScreenOn
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val autoDownloadNextInSeries: StateFlow<Boolean> = autoDownloadNextInSeriesPreferencesStore.enabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val volumeKeyNavigationEnabled: StateFlow<Boolean> = volumeKeyPreferencesStore.volumeKeyNavigationEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -387,6 +392,10 @@ class SettingsViewModel constructor(
 
     fun setKeepScreenOn(value: Boolean) {
         viewModelScope.launch { wakeLockPreferencesStore.setKeepScreenOn(value) }
+    }
+
+    fun setAutoDownloadNextInSeries(value: Boolean) {
+        viewModelScope.launch { autoDownloadNextInSeriesPreferencesStore.setEnabled(value) }
     }
 
     fun setAppTheme(value: AppTheme) {

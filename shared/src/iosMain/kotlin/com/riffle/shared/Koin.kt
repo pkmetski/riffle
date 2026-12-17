@@ -1000,6 +1000,7 @@ private fun iosLibraryModule(
             visibilityStore = get(),
             orderStore = get(),
             wakeLockPreferencesStore = get(),
+            autoDownloadNextInSeriesPreferencesStore = get(),
             volumeKeyPreferencesStore = get(),
             listeningPreferencesStore = get(),
             appThemeStore = get(),

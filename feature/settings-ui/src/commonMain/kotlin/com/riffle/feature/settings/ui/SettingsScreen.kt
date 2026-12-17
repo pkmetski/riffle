@@ -46,6 +46,7 @@ import com.riffle.feature.settings.ui.sections.AppVersionSection
 import com.riffle.feature.settings.ui.sections.AppearanceSection
 import com.riffle.feature.settings.ui.sections.ComicsSection
 import com.riffle.feature.settings.ui.sections.DeveloperOptionsSection
+import com.riffle.feature.settings.ui.sections.DownloadsSection
 import com.riffle.feature.settings.ui.sections.DictionaryPacksSection
 import com.riffle.feature.settings.ui.sections.ListeningSection
 import com.riffle.feature.settings.ui.sections.ReadaloudSection
@@ -85,6 +86,7 @@ fun SettingsScreen(
     val globalFormatting by viewModel.globalFormattingPreferences.collectAsState()
     val globalComicFormatting by viewModel.globalComicFormatting.collectAsState()
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
+    val autoDownloadNextInSeries by viewModel.autoDownloadNextInSeries.collectAsState()
     val volumeKeyNavigationEnabled by viewModel.volumeKeyNavigationEnabled.collectAsState()
     val invertVolumeKeys by viewModel.invertVolumeKeys.collectAsState()
     val appTheme by viewModel.appTheme.collectAsState()
@@ -188,6 +190,12 @@ fun SettingsScreen(
                     invertVolumeKeys = invertVolumeKeys,
                     onInvertVolumeKeysChange = viewModel::setInvertVolumeKeys,
                     showVolumeKeyRows = platformHooks.supportsVolumeKeyNavigation(),
+                )
+                HorizontalDivider()
+
+                DownloadsSection(
+                    autoDownloadNextInSeries = autoDownloadNextInSeries,
+                    onAutoDownloadNextInSeriesChange = viewModel::setAutoDownloadNextInSeries,
                 )
                 HorizontalDivider()
 

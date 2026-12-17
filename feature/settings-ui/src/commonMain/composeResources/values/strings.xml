@@ -122,6 +122,8 @@
     <string name="ui_invert_volume_keys">Invert volume keys</string>
     <string name="ui_justify_text">Justify text</string>
     <string name="ui_keep_screen_on_while_reading">Keep screen on while reading</string>
+    <string name="ui_auto_download_next_in_series">Auto-download next in series</string>
+    <string name="ui_auto_download_next_in_series_desc">When you open a book or comic, download the next one in its series over Wi-Fi so it's ready offline.</string>
     <string name="ui_light_app_reader_theme">Light app reader theme</string>
     <string name="ui_light_app_theme">Light app theme</string>
     <string name="ui_line_spacing">Line spacing</string>
