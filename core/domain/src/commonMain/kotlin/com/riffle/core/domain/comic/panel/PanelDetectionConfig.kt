@@ -133,6 +133,57 @@ data class PanelDetectionConfig(
      */
     val internalGutterInnerSampleInset: Double = 0.1,
 
+    // ── Intra-figure false-split merge ────────────────────────────────────────
+
+    /**
+     * Re-unites two horizontally-adjacent panels in the same row band when the gap between them is
+     * an intra-figure white gap (the space between two character silhouettes inside one borderless
+     * panel) rather than a genuine inter-panel gutter.
+     *
+     * The signal is the gap's cleanest flood-fill-gutter column, measured over the overlap y-band. In
+     * a borderless layout three regimes appear (fractions measured on the 2026-12 page-8/9/17/19
+     * reports):
+     *  - **Genuine OPEN gutter** (≥ [intraFigureMergeMaxFloodFraction]): a white channel reachable
+     *    top-to-bottom from the border — 67–100% in the samples. Keep the split.
+     *  - **Genuine ENCLOSED gutter** (≤ [intraFigureMergeMinFloodFraction]): a drawn gutter the
+     *    flood-fill cannot reach — ≈0%. Keep the split (projection found it for a reason).
+     *  - **Intra-figure gap** (between the two bounds): partially reachable because art bridges it
+     *    somewhere down the column — 52–62% in the samples. Merge.
+     *
+     * A real same-row gutter that happens to land in the middle band (page-8 row 2 measured 60%) is
+     * additionally protected by the gap-width floor below: its panels nearly touch (1px gap), while
+     * an intra-figure gap is wide (13–103px).
+     */
+    val intraFigureMergeMinFloodFraction: Double = 0.30,
+    val intraFigureMergeMaxFloodFraction: Double = 0.65,
+
+    /**
+     * Content (dark-pixel) fraction window at the gap's cleanest column, over the overlap y-band. An
+     * intra-figure gap is partly filled by the two silhouettes' artwork, so it reads 22–31% content
+     * in the samples. A clean inter-panel gutter — even one that is only partly flood-reachable
+     * because a tall figure crosses it — stays near 0% (3–5% in the #759 column fragments), and a
+     * drawn dark border reads very high (58% for the synthetic bordered-gutter fixture). Only the
+     * middle band is a real over-split.
+     */
+    val intraFigureMergeMinContentFraction: Double = 0.15,
+    val intraFigureMergeMaxContentFraction: Double = 0.45,
+
+    /**
+     * The intra-figure merge only joins panels within a single row band, never two page columns.
+     * A pair whose union spans more than this fraction of the page height is a column pair (e.g. a
+     * tall left panel beside a tall right column, #759) and is left untouched.
+     */
+    val intraFigureMergeMaxHeightFraction: Double = 0.40,
+
+    /**
+     * Gap-width window (as a fraction of page width) for the intra-figure merge. Below the floor the
+     * gap is a thin CC-split seam between two real panels that happen to nearly touch (page-8 row 2,
+     * #755 bottom, #767 middle); above the ceiling it is a real layout boundary. Only gaps inside
+     * the window — the characteristic width of the white space between two silhouettes — are merged.
+     */
+    val intraFigureMergeMinGapFraction: Double = 0.01,
+    val intraFigureMergeMaxGapFraction: Double = 0.15,
+
     // ── Energy-valley gutter confirmation (issue #788) ────────────────────────
 
     /**

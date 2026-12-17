@@ -74,9 +74,10 @@ class PanelDetector(
         val afterCoalesce = coalesceNarrowStripColumns(afterSplit, cropped, gutter, downscaledWidth, downscaledHeight)
         val afterJunc = repairOneSidedRowJunctions(afterCoalesce, cropped, downscaledWidth, downscaledHeight)
         val afterExpand = refineRepairedBboxes(afterJunc, cropped, gutter, downscaledWidth, downscaledHeight)
+        val afterMerge = mergeIntraFigureFalseSplits(afterExpand, cropped, gutter, downscaledWidth, downscaledHeight)
 
         val result = sanityCheck(
-            candidates = afterExpand,
+            candidates = afterMerge,
             cropped = cropped,
             originalWidth = originalWidth,
             originalHeight = originalHeight,
@@ -197,9 +198,12 @@ class PanelDetector(
         val projAfterSplit = rawBboxes.flatMap { splitSinglePanelRecursively(it, cropped, gutter, depth = 0, downscaledWidth = downscaledWidth, downscaledHeight = downscaledHeight) }
         val projAfterCoalesce = coalesceNarrowStripColumns(projAfterSplit, cropped, gutter, downscaledWidth, downscaledHeight)
         val projAfterJunc = repairOneSidedRowJunctions(projAfterCoalesce, cropped, downscaledWidth, downscaledHeight)
-        val bboxesInCropped = expandTopsToNearbyContentFragments(
-            refineRepairedBboxes(projAfterJunc, cropped, gutter, downscaledWidth, downscaledHeight),
-            cropped,
+        val bboxesInCropped = mergeIntraFigureFalseSplits(
+            expandTopsToNearbyContentFragments(
+                refineRepairedBboxes(projAfterJunc, cropped, gutter, downscaledWidth, downscaledHeight),
+                cropped,
+            ),
+            cropped, gutter, downscaledWidth, downscaledHeight,
         )
 
         val scaleX = originalWidth.toDouble() / downscaledWidth.toDouble()
@@ -408,6 +412,106 @@ class PanelDetector(
             result.addAll(splitUnionHorizontalOnly(union, cropped, gutter, downscaledHeight))
         }
         return result
+    }
+
+    /**
+     * Re-unites two horizontally-adjacent panels in the same row band when the gap between them is
+     * an intra-figure white gap rather than a genuine inter-panel gutter.
+     *
+     * Borderless art (heavy blacks, no drawn frames) makes the white space between two character
+     * silhouettes inside a single panel geometrically identical to an inter-panel gutter: both are
+     * background pixels, and both are flood-fill reachable from the page border when a speech
+     * balloon opens a channel to them. The splitter therefore over-splits such panels into two
+     * side-by-side strips. The cleanest column in the gap is classified by two fractions measured
+     * over the overlap y-band: a genuine OPEN gutter clears the flood ceiling, a genuine ENCLOSED
+     * gutter reads near-zero content, and a drawn dark border reads very high content; only an
+     * art-bridged intra-figure gap lands in the partial band on both axes (flood in
+     * [[Config.intraFigureMergeMinFloodFraction], [Config.intraFigureMergeMaxFloodFraction]] and
+     * content in [[Config.intraFigureMergeMinContentFraction], [Config.intraFigureMergeMaxContentFraction]]),
+     * and only then are the two panels merged. Runs on the flood-fill gutter already computed for
+     * the page, so it is cheap.
+     *
+     * Regression coverage: issues #1449/#1450 (p8 right panel), #1454 (p17 devil+duck), #1456
+     * (p19 two figures).
+     */
+    internal fun mergeIntraFigureFalseSplits(
+        bboxes: List<Bbox>,
+        cropped: CroppedMask,
+        gutter: BooleanArray,
+        downscaledWidth: Int,
+        downscaledHeight: Int,
+    ): List<Bbox> {
+        if (bboxes.size < 2) return bboxes
+        val minGap = (downscaledWidth * config.intraFigureMergeMinGapFraction).toInt().coerceAtLeast(1)
+        val maxGap = (downscaledWidth * config.intraFigureMergeMaxGapFraction).toInt().coerceAtLeast(1)
+        val minFloodK = (config.intraFigureMergeMinFloodFraction * 1000).toLong()
+        val maxFloodK = (config.intraFigureMergeMaxFloodFraction * 1000).toLong()
+        val minContentK = (config.intraFigureMergeMinContentFraction * 1000).toLong()
+        val maxContentK = (config.intraFigureMergeMaxContentFraction * 1000).toLong()
+        val maxHeightPx = (downscaledHeight * config.intraFigureMergeMaxHeightFraction).toInt()
+
+        fun sameRowBand(a: Bbox, b: Bbox): Boolean {
+            val top = maxOf(a.minY, b.minY)
+            val bottom = minOf(a.maxY, b.maxY)
+            if (bottom <= top) return false
+            val overlap = bottom - top + 1
+            val shorter = minOf(a.maxY - a.minY + 1, b.maxY - b.minY + 1)
+            return overlap.toDouble() / shorter >= 0.60
+        }
+
+        fun gapIsIntraFigure(a: Bbox, b: Bbox): Boolean {
+            val gapStart = a.maxX + 1
+            val gapEnd = b.minX - 1
+            if (gapEnd < gapStart) return false
+            // Overlap band only: a taller neighbour's side-background rows must not inflate the flood.
+            val top = maxOf(a.minY, b.minY)
+            val bottom = minOf(a.maxY, b.maxY)
+            if (bottom < top) return false
+            val rows = (bottom - top + 1).coerceAtLeast(1)
+            var best = -1L
+            var bestX = gapStart
+            for (x in gapStart..gapEnd) {
+                var g = 0
+                for (y in top..bottom) if (gutter[y * cropped.width + x]) g++
+                val frac = g.toLong() * 1000 / rows
+                if (frac > best) { best = frac; bestX = x }
+            }
+            if (best !in minFloodK..maxFloodK) return false
+            var c = 0
+            for (y in top..bottom) if (cropped.data[y * cropped.width + bestX] == 1.toByte()) c++
+            val contentK = c.toLong() * 1000 / rows
+            return contentK in minContentK..maxContentK
+        }
+
+        var work = bboxes.toMutableList()
+        var merged = true
+        while (merged) {
+            merged = false
+            outer@ for (i in work.indices) {
+                for (j in work.indices) {
+                    if (i == j) continue
+                    val a = work[i]
+                    val b = work[j]
+                    if (b.minX <= a.maxX) continue // require b strictly to the right of a
+                    val gap = b.minX - a.maxX - 1
+                    if (gap < minGap || gap > maxGap) continue
+                    // Exclude column pairs (a tall left panel beside a tall right column).
+                    val unionH = maxOf(a.maxY, b.maxY) - minOf(a.minY, b.minY) + 1
+                    if (unionH > maxHeightPx) continue
+                    if (!sameRowBand(a, b)) continue
+                    if (!gapIsIntraFigure(a, b)) continue
+                    // Same panel over-split by an intra-figure gap → merge to the union bbox.
+                    val union = Bbox(minOf(a.minX, b.minX), minOf(a.minY, b.minY), maxOf(a.maxX, b.maxX), maxOf(a.maxY, b.maxY))
+                    val next = mutableListOf<Bbox>()
+                    for (k in work.indices) if (k != i && k != j) next.add(work[k])
+                    next.add(union)
+                    work = next
+                    merged = true
+                    break@outer
+                }
+            }
+        }
+        return work
     }
 
     /**

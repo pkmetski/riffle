@@ -811,6 +811,105 @@ class PanelDetectorImageTest {
         )
     }
 
+    @Test
+    fun `issue 1454 page 17 bottom-left devil and duck panel is not split into vertical strips`() {
+        // Regression for issue #1454 (page 17): the borderless bottom-left panel holds a devil
+        // silhouette on the left and a duck on the right with a wide white gap between them. The
+        // gap is flood-fill reachable (the shared speech balloon opens a channel to it), so the
+        // splitter cut the one panel into two narrow vertical strips (x=31–223 and x=291–450)
+        // while the real right-hand gutter (x=450–471, 100% clean) correctly bounds the adjacent
+        // panel. mergeIntraFigureFalseSplits re-unites the strips because the gap between them is
+        // only partially flood-reachable (61%) with intra-figure content (29%), unlike the clean
+        // 100% gutter on the right.
+        //
+        // Uses loadBinaryFixture (device-identical PanelBinaryMask) — the fidelity gate showed the
+        // binary-mask loader reproduces the issue's "Detected panels" coordinate-for-coordinate,
+        // while the re-binarizing loadMaskFixture path diverges.
+        val mask = loadBinaryFixture("panel-detection-fixtures/issue-1454-split-bottom-left-p17.png")
+        val result = detector.detect(mask, pageIndex = 0, originalWidth = mask.width, originalHeight = mask.height)
+        assertEquals(PanelSource.Auto, result.source)
+        // Bottom row: y-centre in the bottom quarter of the page.
+        val bottomRow = result.panels.filter { p -> p.y + p.height / 2 > mask.height * 0.72 }
+        assertEquals(
+            "expected the bottom row to have 2 panels (merged left + right), not 3 strips; all panels=${result.panels}",
+            2, bottomRow.size,
+        )
+        val bottomLeft = bottomRow.minByOrNull { it.x }!!
+        assertTrue(
+            "bottom-left (devil+duck) must be one wide panel ≥ 38% page width, not a sliver; got w=${bottomLeft.width}",
+            bottomLeft.width >= mask.width * 0.38,
+        )
+        // No sliver strip (the #1454 fragments were 159px and 192px ≈ 16–19% of page width).
+        assertTrue(
+            "no bottom-row panel may be a narrow strip (< 25% page width); panels=$bottomRow",
+            bottomRow.all { it.width >= mask.width * 0.25 },
+        )
+    }
+
+    @Test
+    fun `issue 1456 page 19 row-two left two-figure panel is not split into vertical strips`() {
+        // Regression for issue #1456 (page 19): the row-2 left panel holds two figures (a woman and
+        // a man in a hat) with a white gap between the silhouettes. The gap scored a false vertical
+        // gutter, splitting the one panel into x=57–226 and x=255–422; the real column gutter to the
+        // wide right panel sits at x=422–462 (100% clean). mergeIntraFigureFalseSplits re-unites the
+        // two strips (gap 61% flood, 31% content) while leaving the clean gutter intact.
+        val mask = loadBinaryFixture("panel-detection-fixtures/issue-1456-split-middle-left-p19.png")
+        val result = detector.detect(mask, pageIndex = 0, originalWidth = mask.width, originalHeight = mask.height)
+        assertEquals(PanelSource.Auto, result.source)
+        // Row 2: y-centre in the second quarter of the page.
+        val row2 = result.panels.filter { p ->
+            p.y + p.height / 2 in (mask.height * 0.27).toInt()..(mask.height * 0.52).toInt()
+        }
+        assertEquals(
+            "expected row 2 to have 2 panels (merged left two-figure + wide right), not 3 strips; all panels=${result.panels}",
+            2, row2.size,
+        )
+        val row2Left = row2.minByOrNull { it.x }!!
+        assertTrue(
+            "row-2 left (two figures) must be one panel ≥ 30% page width, not a sliver; got w=${row2Left.width}",
+            row2Left.width >= mask.width * 0.30,
+        )
+        assertTrue(
+            "no row-2 panel may be a narrow strip (< 25% page width); panels=$row2",
+            row2.all { it.width >= mask.width * 0.25 },
+        )
+    }
+
+    @Test
+    fun `issue 1449 and 1450 page 8 bottom row is two panels not three`() {
+        // Regression for issues #1449 and #1450 (page 8, identical mask): the borderless bottom row
+        // is two panels — a left panel and a wide right panel holding a dog creature and a second
+        // character. The white gap between those two figures (x=784–797) was read as a vertical
+        // gutter, splitting the right panel into x=428–784 and x=797–956 and leaving three panels in
+        // the row. The real left/right gutter at x=416–428 (71% clean) is kept; the intra-figure gap
+        // (62% flood, 24% content) is merged. The adjacent row-2 gutter — also only ~60% clean but a
+        // real boundary — is protected by the gap-width floor (its panels nearly touch, 1px gap).
+        val mask = loadBinaryFixture("panel-detection-fixtures/issue-1449-split-bottom-row-p8.png")
+        val result = detector.detect(mask, pageIndex = 0, originalWidth = mask.width, originalHeight = mask.height)
+        assertEquals(PanelSource.Auto, result.source)
+        val bottomRow = result.panels.filter { p -> p.y + p.height / 2 > mask.height * 0.72 }
+        assertEquals(
+            "expected the bottom row to be 2 panels (left + merged wide right), not 3; all panels=${result.panels}",
+            2, bottomRow.size,
+        )
+        val bottomRight = bottomRow.maxByOrNull { it.x }!!
+        assertTrue(
+            "bottom-right must be one wide panel ≥ 45% page width (the dog + the second character), " +
+                "not split at the inter-figure gap; got x=${bottomRight.x} w=${bottomRight.width}",
+            bottomRight.width >= mask.width * 0.45,
+        )
+        // Row 2 must stay as two separate panels — its real gutter is only ~60% clean but the
+        // gap-width floor keeps the merge from collapsing it.
+        val row2 = result.panels.filter { p ->
+            p.y + p.height / 2 in (mask.height * 0.27).toInt()..(mask.height * 0.52).toInt()
+        }
+        assertEquals(
+            "row 2 must remain two separate panels (the intra-figure merge must not collapse a real " +
+                "same-row gutter); row2=$row2",
+            2, row2.size,
+        )
+    }
+
     // --- Helpers ---
 
     // NOTE: 20/240 deliberately misses PanelMaskBinarizer's pre-binarized 0/255 fast path, so

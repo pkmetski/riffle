@@ -2004,4 +2004,107 @@ class PanelDetectorTest {
             "the 3-column top row must keep at least 2 panels (no cascading collapse); got=$result",
         )
     }
+
+    // --- mergeIntraFigureFalseSplits boundary tests (issues #1449/#1450/#1454/#1456) ---
+    //
+    // Each scenario is a two-panel row band with a controllable gap between the panels: the gap's
+    // cleanest column has `floodPct` flood-fill-gutter rows and `contentPct` dark rows over the
+    // union y-band. The merge fires only inside all of the flood band, content band, gap window,
+    // and height ceiling; every test below pins one side of exactly one of those boundaries.
+
+    private fun intraFigureScenario(
+        floodPct: Int,
+        contentPct: Int,
+        gap: Int,
+        unionH: Int,
+        pageW: Int = 200,
+        pageH: Int = 300,
+    ): Triple<List<PanelDetector.Bbox>, PanelDetector.CroppedMask, BooleanArray> {
+        val data = ByteArray(pageW * pageH)
+        val gutter = BooleanArray(pageW * pageH)
+        val y0 = 10
+        val y1 = y0 + unionH - 1
+        val aMaxX = 50
+        val bMinX = aMaxX + gap + 1
+        val bx = aMaxX + 1 // the gap's measured (cleanest) column
+        val floodRows = floodPct * unionH / 100
+        val contentRows = contentPct * unionH / 100
+        for (k in 0 until floodRows) gutter[(y0 + k) * pageW + bx] = true
+        for (k in 0 until contentRows) data[(y1 - k) * pageW + bx] = 1
+        val a = PanelDetector.Bbox(minX = 0, minY = y0, maxX = aMaxX, maxY = y1)
+        val b = PanelDetector.Bbox(minX = bMinX, minY = y0, maxX = pageW - 1, maxY = y1)
+        return Triple(listOf(a, b), PanelDetector.CroppedMask(pageW, pageH, data, 0, 0), gutter)
+    }
+
+    private fun runIntraFigureMerge(
+        floodPct: Int,
+        contentPct: Int,
+        gap: Int,
+        unionH: Int,
+        pageW: Int = 200,
+        pageH: Int = 300,
+    ): Int {
+        val (bboxes, cropped, gutter) = intraFigureScenario(floodPct, contentPct, gap, unionH, pageW, pageH)
+        return detector.mergeIntraFigureFalseSplits(bboxes, cropped, gutter, pageW, pageH).size
+    }
+
+    @Test
+    fun `intra-figure merge fires on a partial-flood partial-content wide gap in a short row`() {
+        assertEquals(
+            1,
+            runIntraFigureMerge(floodPct = 55, contentPct = 25, gap = 10, unionH = 100),
+            "a 55%-flood 25%-content 10px gap in a short band must merge into one panel",
+        )
+    }
+
+    @Test
+    fun `intra-figure merge does not fire when the gutter is a clean open channel`() {
+        // 80% flood clears the upper flood bound (a real open inter-panel gutter).
+        assertEquals(2, runIntraFigureMerge(floodPct = 80, contentPct = 0, gap = 10, unionH = 100))
+        // 66% is one point above the ceiling → still no merge; 64% just below → merge.
+        assertEquals(2, runIntraFigureMerge(floodPct = 66, contentPct = 25, gap = 10, unionH = 100))
+        assertEquals(1, runIntraFigureMerge(floodPct = 64, contentPct = 25, gap = 10, unionH = 100))
+    }
+
+    @Test
+    fun `intra-figure merge does not fire when the gutter is enclosed and clean`() {
+        // 10% flood is below the lower bound (a drawn/enclosed gutter the flood cannot reach).
+        assertEquals(2, runIntraFigureMerge(floodPct = 10, contentPct = 5, gap = 10, unionH = 100))
+        // 29% just below the floor → no merge; 31% just above → merge.
+        assertEquals(2, runIntraFigureMerge(floodPct = 29, contentPct = 25, gap = 10, unionH = 100))
+        assertEquals(1, runIntraFigureMerge(floodPct = 31, contentPct = 25, gap = 10, unionH = 100))
+    }
+
+    @Test
+    fun `intra-figure merge does not fire when the gap is a drawn dark border`() {
+        // High content at the cleanest column = a drawn border line, not white silhouette space.
+        assertEquals(2, runIntraFigureMerge(floodPct = 40, contentPct = 58, gap = 8, unionH = 100))
+        // 46% just over the content ceiling → no merge; 44% just under → merge.
+        assertEquals(2, runIntraFigureMerge(floodPct = 50, contentPct = 46, gap = 10, unionH = 100))
+        assertEquals(1, runIntraFigureMerge(floodPct = 50, contentPct = 44, gap = 10, unionH = 100))
+    }
+
+    @Test
+    fun `intra-figure merge does not fire when the gap content is too low for a silhouette gap`() {
+        // 5% content = a clean gutter even if a tall figure dropped its flood below the ceiling.
+        assertEquals(2, runIntraFigureMerge(floodPct = 55, contentPct = 5, gap = 10, unionH = 100))
+        // 14% just under the content floor → no merge; 16% just over → merge.
+        assertEquals(2, runIntraFigureMerge(floodPct = 55, contentPct = 14, gap = 10, unionH = 100))
+        assertEquals(1, runIntraFigureMerge(floodPct = 55, contentPct = 16, gap = 10, unionH = 100))
+    }
+
+    @Test
+    fun `intra-figure merge does not fire on a near-touching thin seam`() {
+        // gap 1px is below the gap floor (2px at pageW=200): two real panels that nearly touch,
+        // the page-8 row-2 protection case.
+        assertEquals(2, runIntraFigureMerge(floodPct = 55, contentPct = 25, gap = 1, unionH = 100))
+    }
+
+    @Test
+    fun `intra-figure merge does not fire on a tall column pair`() {
+        // A pair spanning > 40% of the page height is two page columns, never a row over-split.
+        assertEquals(2, runIntraFigureMerge(floodPct = 55, contentPct = 25, gap = 10, unionH = 200))
+        // Just under the height ceiling (119 of 300 = 39.6%) still merges.
+        assertEquals(1, runIntraFigureMerge(floodPct = 55, contentPct = 25, gap = 10, unionH = 119))
+    }
 }

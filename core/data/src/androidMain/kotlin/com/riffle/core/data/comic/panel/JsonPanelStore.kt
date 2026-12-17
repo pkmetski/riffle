@@ -366,8 +366,13 @@ class JsonPanelStore constructor(
          *      panel ending level with a right-column spanning panel was exiled into its own band,
          *      reading the tall column between the rows it spans instead of after them. v41 caches
          *      hold that wrong reading order (panels are stored ordered).
+         * v43: mergeIntraFigureFalseSplits re-unites two horizontally-adjacent same-row panels
+         *      whose gap is an intra-figure white channel between character silhouettes rather than
+         *      a real gutter (issues #1449/#1450 page 8, #1454 page 17, #1456 page 19). A borderless
+         *      wide panel holding two figures was over-split into vertical strips. v42 caches hold
+         *      the strips.
          */
-        internal const val CURRENT_SCHEMA_VERSION: Int = 42
+        internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
         private val UNSAFE = Regex("[^A-Za-z0-9._-]")
     }

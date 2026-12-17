@@ -5,8 +5,11 @@ import com.riffle.core.domain.comic.panel.PanelRegion
 import com.riffle.core.domain.comic.panel.PanelSource
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUUID
+import platform.Foundation.writeToFile
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -112,5 +115,36 @@ class IosJsonPanelStoreTest {
         val store2 = IosJsonPanelStore(dir)
         val loaded = store2.load("book-x", 7)
         assertEquals(samplePagePanels(7), loaded)
+    }
+
+    @Test
+    fun load_treatsStaleSchemaVersion_asMiss() {
+        val dir = NSTemporaryDirectory() + "panel_store_schema_" + NSUUID().UUIDString()
+        tmpRoots += dir
+        NSFileManager.defaultManager.createDirectoryAtPath(dir, true, null, null)
+        val stale = """{"schemaVersion":1,"bookId":"book-s","pages":[{"pageIndex":0,"imageWidth":400,""" +
+            """"imageHeight":600,"panels":[{"x":0,"y":0,"width":100,"height":100}],"source":"Auto"}]}"""
+        (stale as NSString).writeToFile("$dir/book-s.json", true, NSUTF8StringEncoding, null)
+        val store = IosJsonPanelStore(dir)
+        assertTrue(store.loadAll("book-s").isEmpty())
+    }
+
+    @Test
+    fun load_treatsMissingSchemaVersion_asMiss() {
+        val dir = NSTemporaryDirectory() + "panel_store_noschema_" + NSUUID().UUIDString()
+        tmpRoots += dir
+        NSFileManager.defaultManager.createDirectoryAtPath(dir, true, null, null)
+        val preVersioning = """{"bookId":"book-p","pages":[{"pageIndex":0,"imageWidth":400,""" +
+            """"imageHeight":600,"panels":[{"x":0,"y":0,"width":100,"height":100}],"source":"Auto"}]}"""
+        (preVersioning as NSString).writeToFile("$dir/book-p.json", true, NSUTF8StringEncoding, null)
+        val store = IosJsonPanelStore(dir)
+        assertTrue(store.loadAll("book-p").isEmpty())
+    }
+
+    @Test
+    fun save_writesCurrentSchemaVersion_soItReloads() {
+        val store = makeStore()
+        store.save("book-cur", samplePagePanels(0))
+        assertEquals(1, store.loadAll("book-cur").size)
     }
 }

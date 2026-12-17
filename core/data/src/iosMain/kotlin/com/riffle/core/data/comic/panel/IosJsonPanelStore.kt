@@ -50,7 +50,7 @@ class IosJsonPanelStore(private val rootDir: String) : PanelStore {
         val path = filePath(bookId)
         val text = readText(path) ?: return emptyMap()
         val doc = runCatching { json.decodeFromString(BookFile.serializer(), text) }.getOrNull() ?: return emptyMap()
-        if (doc.bookId != bookId) return emptyMap()
+        if (doc.bookId != bookId || doc.schemaVersion != PANEL_CACHE_SCHEMA_VERSION) return emptyMap()
         return doc.pages.associateBy { it.pageIndex }
     }
 
@@ -72,7 +72,7 @@ class IosJsonPanelStore(private val rootDir: String) : PanelStore {
     }
 
     private fun writeAll(bookId: String, pages: List<PagePanels>) {
-        val doc = BookFile(bookId = bookId, pages = pages)
+        val doc = BookFile(schemaVersion = PANEL_CACHE_SCHEMA_VERSION, bookId = bookId, pages = pages)
         val text = runCatching { json.encodeToString(BookFile.serializer(), doc) }.getOrNull() ?: return
         writeText(filePath(bookId), text)
     }
@@ -104,5 +104,11 @@ class IosJsonPanelStore(private val rootDir: String) : PanelStore {
     }
 
     @Serializable
-    private data class BookFile(val bookId: String, val pages: List<PagePanels>)
+    private data class BookFile(
+        // Missing on files written before the field was added — defaults to 1 so those
+        // pre-versioning caches mismatch PANEL_CACHE_SCHEMA_VERSION and re-detect, matching Android.
+        val schemaVersion: Int = 1,
+        val bookId: String,
+        val pages: List<PagePanels>,
+    )
 }
