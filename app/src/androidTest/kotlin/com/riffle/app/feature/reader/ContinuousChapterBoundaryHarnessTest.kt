@@ -690,22 +690,22 @@ class ContinuousChapterBoundaryHarnessTest : KoinTest {
         // Two back-to-back flushes cover the two-level chain: port.post { … postOnAnimation { } }.
         composeTestRule.activityRule.scenario.onActivity { }
         composeTestRule.activityRule.scenario.onActivity { }
-        // On loaded CI runners the emulator scroll container occasionally doesn't respond to the
-        // first fling (scrollY remains unchanged). Retry up to two extra times: each attempt
-        // re-reads scrollY before dispatching so it doesn't retry after a successful but slow move.
-        val scrollYBeforeFling = run {
-            var y = -1
-            composeTestRule.activityRule.scenario.onActivity { y = reader.scrollY }
-            y
-        }
         dispatchFlingSwipeBackward(reader)
         var flingAttempts = 1
-        while (flingAttempts < 3) {
+        // A weak fling on a loaded CI runner can move scrollY yet still fall short of the
+        // backward-prepend threshold, so the crossing never arms backwardNavigationIntent and the
+        // previous chapter is never requested — the 30 s measure-poll below then times out on a
+        // window that never contained prevHref. Retry until the crossing is actually initiated
+        // (intent armed or prevHref requested), not merely until scrollY twitches.
+        while (flingAttempts < 5) {
             Thread.sleep(500)
-            var yAfter = -1
-            composeTestRule.activityRule.scenario.onActivity { yAfter = reader.scrollY }
-            if (yAfter != scrollYBeforeFling) break
-            // scrollY unchanged — the fling had no effect; drain callbacks and retry
+            var crossingInitiated = false
+            composeTestRule.activityRule.scenario.onActivity {
+                crossingInitiated = reader.hasPendingBackwardNavigationIntent ||
+                    loadedChapterHrefs(reader).any { it.endsWith(prevHref) }
+            }
+            if (crossingInitiated) break
+            // No crossing yet — drain callbacks and re-fling from the current resting position.
             composeTestRule.activityRule.scenario.onActivity { }
             composeTestRule.activityRule.scenario.onActivity { }
             dispatchFlingSwipeBackward(reader)
