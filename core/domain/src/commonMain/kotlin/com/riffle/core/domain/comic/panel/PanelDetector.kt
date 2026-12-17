@@ -459,12 +459,6 @@ class PanelDetector(
             return overlap.toDouble() / shorter >= 0.60
         }
 
-        // The gap is an intra-figure white gap (not a real gutter) when, at the gap's cleanest
-        // flood-fill column (max flood-gutter fraction over the union y-band), BOTH the flood
-        // fraction and the content (dark-pixel) fraction land in the partial bands. A genuine OPEN
-        // gutter clears the flood ceiling (clean channel); a genuine ENCLOSED/clean gutter has
-        // near-zero content even when a figure drops its flood fraction; a drawn dark border reads
-        // very high content. Only an art-bridged intra-figure gap sits in the middle on both axes.
         fun gapIsIntraFigure(a: Bbox, b: Bbox): Boolean {
             val gapStart = a.maxX + 1
             val gapEnd = b.minX - 1
@@ -499,8 +493,7 @@ class PanelDetector(
                     if (b.minX <= a.maxX) continue // require b strictly to the right of a
                     val gap = b.minX - a.maxX - 1
                     if (gap < minGap || gap > maxGap) continue
-                    // Row-band pair only: a column pair (tall left panel beside a tall right column)
-                    // spans most of the page height and must never be joined across its gutter.
+                    // Exclude column pairs (a tall left panel beside a tall right column).
                     val unionH = maxOf(a.maxY, b.maxY) - minOf(a.minY, b.minY) + 1
                     if (unionH > maxHeightPx) continue
                     if (!sameRowBand(a, b)) continue
