@@ -1,15 +1,8 @@
 package com.riffle.core.common
 
-/**
- * Shared search-matching contract used by every library and source search surface.
- *
- * A query matches an item when *all* of its whitespace-separated words are present, each word
- * found (case-insensitive, as a substring) in *at least one* of the item's provided fields. Blank
- * or null fields are ignored, so a source that only exposes title/author still matches on what it
- * has. An empty query matches everything; callers that want a blank query to show nothing gate on
- * that before calling.
- */
 object SearchQueryMatcher {
+
+    // An empty query matches everything; callers that want a blank query to show nothing gate first.
 
     private val WHITESPACE = Regex("\\s+")
 

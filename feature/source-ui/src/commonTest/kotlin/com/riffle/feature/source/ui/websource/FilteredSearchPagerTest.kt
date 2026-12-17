@@ -88,16 +88,34 @@ class FilteredSearchPagerTest {
     }
 
     @Test
-    fun honoursMaxServerPagesCapAndLeavesHasMoreTrue() = runTest {
+    fun drainsThroughNonMatchingPagesToExhaustionRatherThanStrandingAnEmptyPage() = runTest {
+        // Full non-matching pages must not stop the drain at an empty-but-hasMore page (which would
+        // leave the grid with nothing to re-trigger loadMore); it keeps going until the source ends.
         var fetched = 0
-        val page = accumulateFilteredSearchPage("nomatch", pageSize = 5, startPage = 0, excludeIds = emptySet(), maxServerPages = 3) {
+        val page = accumulateFilteredSearchPage("nomatch", pageSize = 5, startPage = 0, excludeIds = emptySet()) {
             fetched++
-            // Full pages of non-matches so exhaustion never triggers before the cap.
-            List(5) { i -> item("p$it-$i", "something else") }
+            when {
+                it < 2 -> List(5) { i -> item("p$it-$i", "something else") } // full pages, no match
+                else -> emptyList() // short page → exhausted
+            }
         }
         assertEquals(3, fetched)
         assertTrue(page.items.isEmpty())
-        assertTrue(page.hasMore)
+        assertFalse(page.hasMore)
+    }
+
+    @Test
+    fun findsMatchesSeveralNonMatchingPagesDeepAndReportsMore() = runTest {
+        val pages = mapOf(
+            0 to List(2) { item("a$it", "noise") },
+            1 to List(2) { item("b$it", "noise") },
+            2 to listOf(item("hit1", "dune one"), item("hit2", "dune two")),
+        )
+        val page = accumulateFilteredSearchPage("dune", pageSize = 2, startPage = 0, excludeIds = emptySet()) {
+            pages[it] ?: emptyList()
+        }
+        assertEquals(listOf("hit1", "hit2"), page.items.map { it.id })
         assertEquals(2, page.lastServerPage)
+        assertTrue(page.hasMore)
     }
 }
