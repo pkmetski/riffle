@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.feature.designsystem.RiffleIcons
@@ -50,6 +53,7 @@ import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.designsystem.generated.resources.ui_back
 import com.riffle.feature.reader.CbzReaderState
 import com.riffle.feature.reader.CbzReaderViewModel
+import com.riffle.feature.reader.RailSegment
 import com.riffle.feature.reader.VolumeNavEvent
 import com.riffle.feature.reader.cbzSegmentPageIndex
 import com.riffle.feature.reader.ui.generated.resources.Res
@@ -231,48 +235,20 @@ fun CbzReaderScreen(
 
             // Chapter map — always at bottom, never animated
             if (effectiveComicFormatting.showChapterMap && railSegments.isNotEmpty()) {
-                val labelColor = readerThemeLabelColor(ReaderTheme.Dark)
-                val labelStyle = MaterialTheme.typography.labelSmall
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { chapterMapContentPx = it.height },
-                    ) {
-                        if (effectiveComicFormatting.showPageProgress) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(ReaderTheme.Dark.readerPalette.background)
-                                    .padding(horizontal = 14.dp, vertical = 2.dp),
-                            ) {
-                                Text(text = "${currentPage + 1}", style = labelStyle, color = labelColor)
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(text = "-${ready.pageCount - currentPage - 1}", style = labelStyle, color = labelColor)
-                            }
-                        }
-                        ChapterMapOverlay(
-                            segments = railSegments,
-                            activeIndex = activeRailSegmentIndex,
-                            cursorPosition = railCursorPosition,
-                            totalProgress = railCursorPosition,
-                            readerTheme = ReaderTheme.Dark,
-                            showRail = true,
-                            coloredChapterMap = true,
-                            showCurrentChapterLabel = false,
-                            showProgressLabels = false,
-                            showReadingTimeEstimate = false,
-                            templates = chapterMapProgressLabelTemplates(),
-                            onSegmentClick = { segment ->
-                                viewModel.jumpToPage(cbzSegmentPageIndex(segment))
-                            },
-                        )
-                    }
-                }
+                CbzProgressStatusBar(
+                    currentPage = currentPage,
+                    pageCount = ready.pageCount,
+                    showPageNumbers = effectiveComicFormatting.showPageProgress,
+                    railSegments = railSegments,
+                    activeRailSegmentIndex = activeRailSegmentIndex,
+                    railCursorPosition = railCursorPosition,
+                    templates = chapterMapProgressLabelTemplates(),
+                    onSegmentClick = { segment ->
+                        viewModel.jumpToPage(cbzSegmentPageIndex(segment))
+                    },
+                    onHeightChanged = { chapterMapContentPx = it },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
     }
@@ -281,6 +257,76 @@ fun CbzReaderScreen(
         formattingSheet { formattingSheetOpen = false }
     }
 }
+
+// ── Bottom progress status bar ───────────────────────────────────────────────
+
+@Composable
+internal fun CbzProgressStatusBar(
+    currentPage: Int,
+    pageCount: Int,
+    showPageNumbers: Boolean,
+    railSegments: List<RailSegment>,
+    activeRailSegmentIndex: Int,
+    railCursorPosition: Float,
+    templates: ChapterMapProgressLabelTemplates,
+    onSegmentClick: (RailSegment) -> Unit,
+    onHeightChanged: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelColor = readerThemeLabelColor(ReaderTheme.Dark)
+    val labelStyle = MaterialTheme.typography.labelSmall
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { onHeightChanged(it.height) }
+            .background(ReaderTheme.Dark.readerPalette.background)
+            .padding(horizontal = 14.dp, vertical = 2.dp)
+            .testTag(TestTags.CBZ_PROGRESS_STATUS_BAR),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showPageNumbers) {
+            Text(
+                text = "${currentPage + 1}",
+                style = labelStyle,
+                color = labelColor,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .widthIn(min = PAGE_NUMBER_MIN_WIDTH)
+                    .testTag(TestTags.CBZ_PAGE_PROGRESS_CURRENT),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+        }
+        ChapterMapOverlay(
+            segments = railSegments,
+            activeIndex = activeRailSegmentIndex,
+            cursorPosition = railCursorPosition,
+            totalProgress = railCursorPosition,
+            readerTheme = ReaderTheme.Dark,
+            showRail = true,
+            coloredChapterMap = true,
+            showCurrentChapterLabel = false,
+            showProgressLabels = false,
+            showReadingTimeEstimate = false,
+            templates = templates,
+            onSegmentClick = onSegmentClick,
+            modifier = Modifier.weight(1f),
+        )
+        if (showPageNumbers) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "-${pageCount - currentPage - 1}",
+                style = labelStyle,
+                color = labelColor,
+                textAlign = TextAlign.Start,
+                modifier = Modifier
+                    .widthIn(min = PAGE_NUMBER_MIN_WIDTH)
+                    .testTag(TestTags.CBZ_PAGE_PROGRESS_REMAINING),
+            )
+        }
+    }
+}
+
+private val PAGE_NUMBER_MIN_WIDTH = 36.dp
 
 // ── Shared pager (Panel View OFF) ────────────────────────────────────────────
 
