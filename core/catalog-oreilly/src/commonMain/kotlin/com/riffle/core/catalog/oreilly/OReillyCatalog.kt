@@ -23,6 +23,7 @@ import com.riffle.core.catalog.LazySpineItem
 import com.riffle.core.catalog.CatalogPlaylist
 import com.riffle.core.catalog.PlaylistsCapability
 import com.riffle.core.catalog.ReadCapability
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.models.TocEntry
@@ -91,6 +92,8 @@ class OReillyCatalog internal constructor(
     private val onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     /** Called when synthesis finishes or fails, to clear the progress UI. */
     private val onProgressDone: () -> Unit = {},
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild.
+    private val searchCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : Catalog,
     AudiobookMediaCapability,
     ReadCapability,
@@ -122,8 +125,12 @@ class OReillyCatalog internal constructor(
         page: Int,
         pageSize: Int,
         facet: FacetSelection?,
-    ): List<CatalogItem> =
-        OReillyParser.parseSearch(api.getJson(api.browseUrl(rootId, page, pageSize)), rootId)
+    ): List<CatalogItem> {
+        val url = api.browseUrl(rootId, page, pageSize)
+        return searchCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            OReillyParser.parseSearch(api.getJson(url), rootId)
+        }
+    }
 
     override suspend fun search(
         rootId: String,
@@ -132,7 +139,10 @@ class OReillyCatalog internal constructor(
         pageSize: Int,
     ): List<CatalogItem> {
         if (query.isBlank()) return emptyList()
-        return OReillyParser.parseSearch(api.getJson(api.searchUrl(query, rootId, page, pageSize)), rootId)
+        val url = api.searchUrl(query, rootId, page, pageSize)
+        return searchCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            OReillyParser.parseSearch(api.getJson(url), rootId)
+        }
     }
 
     override suspend fun getItem(itemId: String): CatalogItem? {

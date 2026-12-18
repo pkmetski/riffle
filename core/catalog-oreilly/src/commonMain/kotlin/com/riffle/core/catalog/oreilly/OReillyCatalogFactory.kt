@@ -2,6 +2,8 @@ package com.riffle.core.catalog.oreilly
 
 import com.riffle.core.catalog.Catalog
 import com.riffle.core.catalog.CatalogFactory
+import com.riffle.core.catalog.CatalogItem
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.domain.BookPreparationProgress
 import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
@@ -26,6 +28,7 @@ class OReillyCatalogFactory(
     private val cookieProvider: () -> String?,
     private val userAgentProvider: () -> String? = { null },
     private val bookPreparationProgress: BookPreparationProgress? = null,
+    private val searchCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
     private val baseUrl: String = OReillyApi.DEFAULT_BASE_URL,
 ) : CatalogFactory {
 
@@ -46,6 +49,7 @@ class OReillyCatalogFactory(
             cookieHeader = cookieHeader,
             onProgress = { done, total -> bookPreparationProgress?.report(done, total) },
             onProgressDone = { bookPreparationProgress?.clear() },
+            searchCache = searchCache,
         )
     }
 }

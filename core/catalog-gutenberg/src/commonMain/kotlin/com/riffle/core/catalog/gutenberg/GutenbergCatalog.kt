@@ -14,6 +14,7 @@ import com.riffle.core.catalog.FacetedSearchCapability
 import com.riffle.core.catalog.FacetSelection
 import com.riffle.core.catalog.OfflineBrowseCapability
 import com.riffle.core.catalog.ReadCapability
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.catalog.withCatalogFileStream
@@ -48,6 +49,8 @@ class GutenbergCatalog(
     private val userAgent: String = "Riffle",
     // Overridable so tests can point the API + download hosts at a MockWebServer.
     private val apiBase: String = GutenbergParser.BASE,
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild.
+    private val listingCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : Catalog,
     OfflineBrowseCapability,
     DownloadsCapability,
@@ -85,14 +88,11 @@ class GutenbergCatalog(
     ): List<CatalogItem> {
         if (rootId != ROOT_BOOKS) return emptyList()
         val url = browseUrlFor(facet, page)
-        val body = http.getString(url)
-        val listing = GutenbergParser.parseListing(body)
-        // Gutendex returns 32 books per page — smaller than Riffle's typical 50. Slice into the
-        // requested page-size window so an eager caller asking for pageSize=100 gets one Gutendex
-        // page (32 items) rather than mishandled expectations. Grow if needed via `next` walking
-        // in a future patch; today's Library screen calls page=0,pageSize=50 and pages one page
-        // per scroll threshold, so page:1-to-1 mapping is fine.
-        return listing.items.map { it.toCatalogItem() }.take(pageSize)
+        // Key on the page URL (facet + page) so reopen/back-nav serves the parsed page from memory.
+        val items = listingCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            GutenbergParser.parseListing(http.getString(url)).items.map { it.toCatalogItem() }
+        }
+        return items.take(pageSize)
     }
 
     internal fun browseUrlFor(facet: FacetSelection?, page: Int): String {

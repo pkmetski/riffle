@@ -2,6 +2,8 @@ package com.riffle.core.catalog.gutenberg
 
 import com.riffle.core.catalog.Catalog
 import com.riffle.core.catalog.CatalogFactory
+import com.riffle.core.catalog.CatalogItem
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import io.ktor.client.HttpClient
@@ -24,6 +26,8 @@ import io.ktor.client.plugins.HttpTimeout
 class GutenbergCatalogFactory(
     sharedHttpClient: HttpClient,
     private val userAgent: String,
+    // One cache for the lifetime of this singleton factory, shared across every catalog it builds.
+    private val listingCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : CatalogFactory {
 
     private val httpClient: HttpClient = sharedHttpClient.config {
@@ -38,7 +42,12 @@ class GutenbergCatalogFactory(
 
     override suspend fun create(source: Source): Catalog {
         val http = GutenbergHttpClient(client = httpClient, userAgent = userAgent)
-        return GutenbergCatalog(http = http, bytesClient = httpClient, userAgent = userAgent)
+        return GutenbergCatalog(
+            http = http,
+            bytesClient = httpClient,
+            userAgent = userAgent,
+            listingCache = listingCache,
+        )
     }
 
     private companion object {
