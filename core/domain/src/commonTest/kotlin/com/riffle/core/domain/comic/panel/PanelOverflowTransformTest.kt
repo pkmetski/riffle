@@ -282,4 +282,50 @@ class PanelOverflowTransformTest {
         assertEquals(tallPanel.width, bottom.width)
         assertEquals(713, bottom.height) // 1425 - 712 = 713
     }
+
+    private val croppedBanner = PanelRegion(
+        x = 100, y = 0, width = 800, height = 300,
+        crop = PanelRegion(x = 0, y = 0, width = 1080, height = 300),
+    )
+
+    @Test
+    fun offModeReturnsPanelsUnchangedIncludingCrop() {
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(croppedBanner), imgW, imgH, vpW, vpH, PanelOverflowBehavior.OFF,
+        )
+        assertEquals(listOf(croppedBanner), result)
+        assertEquals(croppedBanner.crop, result[0].crop)
+    }
+
+    @Test
+    fun splitSplitsTheCropBoxNotTheArtworkBox() {
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(croppedBanner), imgW, imgH, vpW, vpH, PanelOverflowBehavior.SPLIT,
+        )
+        val box = croppedBanner.cropBox
+        assertEquals(2, result.size)
+        assertEquals(box.x, result[0].x)
+        assertEquals(box.right, result[1].right)
+        assertEquals(result[0].right, result[1].x)
+        assertTrue(result[0].x != croppedBanner.x)
+        assertTrue(result[1].right != croppedBanner.right)
+    }
+
+    @Test
+    fun smartSplitSplitsTheCropBox() {
+        val box = croppedBanner.cropBox
+        var sampledRegion: PanelRegion? = null
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { region, _ ->
+            sampledRegion = region
+            FloatArray(region.width) { 1f }.also { it[region.width / 2] = 0f }
+        }
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(croppedBanner), imgW, imgH, vpW, vpH, PanelOverflowBehavior.SMART_SPLIT, sampler,
+        )
+        assertEquals(box, sampledRegion)
+        assertEquals(2, result.size)
+        assertEquals(box.x, result[0].x)
+        assertEquals(box.right, result[1].right)
+        assertEquals(result[0].right, result[1].x)
+    }
 }
