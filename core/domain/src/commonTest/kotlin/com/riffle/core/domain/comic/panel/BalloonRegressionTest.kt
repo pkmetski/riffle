@@ -43,6 +43,7 @@ class BalloonRegressionTest {
 
         assertTrue(abs(middle.x - MIDDLE_ARTWORK_X) <= TOLERANCE, "middle artwork x ${middle.x}")
         assertTrue(middle.cropBox.x <= BALLOON_REACH_BOUND, "middle cropBox.x ${middle.cropBox.x}")
+        assertTrue(middle.cropBox.x < left.right, "middle cropBox.x ${middle.cropBox.x} must reach into left panel ending at ${left.right}")
         assertTrue(middle.cropBox.right >= middle.right, "crop must still contain the artwork")
         assertNull(left.crop, "left panel must not own the balloon: $left")
         assertNull(right.crop, "right panel must not own the balloon: $right")
@@ -54,7 +55,7 @@ class BalloonRegressionTest {
         const val PAGE_H = 1488
         const val ROW_THREE_TOP = 745
         const val MIDDLE_ARTWORK_X = 397
-        const val BALLOON_REACH_BOUND = 345
+        const val BALLOON_REACH_BOUND = 360
         const val TOLERANCE = 15
 
         val BANDS = listOf(
