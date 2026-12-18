@@ -375,6 +375,8 @@ class JsonPanelStore constructor(
          *      beside it (issue #1451). A tall-left column pulling the two middle rows into one band
          *      made the plain left-to-right sort read mid-bottom before mid-top. v43 caches hold that
          *      wrong reading order (panels are stored ordered).
+         * v45: PanelRegion gains an optional crop box for balloon-aware Panel-View zoom. v44 caches
+         *      hold no crop box; re-detect to populate balloon crops.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
