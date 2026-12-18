@@ -62,8 +62,10 @@ class ChitankaCatalog(
     // throttles/blocks requests carrying the raw `okhttp/x.x.x` default. Without this the
     // EPUB download URL 429s on the first request even though browse succeeds.
     private val userAgent: String = "Riffle",
-    // Overridable in tests to point search requests at a mock server instead of chitanka.info.
+    // Overridable in tests to point search/browse requests at a mock server instead of chitanka.info.
     internal val baseUrl: String = ChitankaScraper.BASE,
+    // Gramofonche host for the audiobooks root; overridable in tests.
+    internal val audiobooksBaseUrl: String = GramofoncheScraper.BASE,
 ) : Catalog,
     SeriesCapability,
     AudiobookMediaCapability,
@@ -132,42 +134,76 @@ class ChitankaCatalog(
         pageSize: Int,
         facet: FacetSelection?,
     ): List<CatalogItem> {
-        val url = browseUrlFor(rootId, facet, page) ?: return emptyList()
-        val html = http.getString(url)
-        val listing = when (rootId) {
-            ROOT_BOOKS -> ChitankaScraper.parseSearchResults(html)
-            ROOT_AUDIOBOOKS -> GramofoncheScraper.parseSearchResults(html)
-            else -> return emptyList()
+        val host = browseHostFor(rootId) ?: return emptyList()
+        val parse = browseParserFor(rootId) ?: return emptyList()
+        val firstUrl = browseUrlFor(rootId, facet) ?: return emptyList()
+
+        // chitanka.info paginates its Books listings via `.html/N` PATH segments
+        // (`/books/category/x.html/2`, `/new/books.html/2`) — the `?page=` query it is sometimes
+        // handed is silently ignored, so one listing response is NOT the whole catalogue. Follow
+        // the scraper's parsed `nextPagePath` (the authoritative end-of-list signal) until the
+        // requested window is filled or the listing is exhausted, then slice to [pageSize].
+        // gramofonche returns its whole listing on a single page (nextPagePath == null), so this
+        // loop fetches once and the window is a pure slice — preserving the single-response shape.
+        val needed = (page + 1) * pageSize
+        val collected = mutableListOf<ChitankaBookSummary>()
+        val visited = mutableSetOf<String>()
+        var url: String? = firstUrl
+        while (url != null && collected.size < needed && visited.add(url)) {
+            val listing = fetchListing(url, parse)
+            if (listing.items.isEmpty()) break
+            collected += listing.items
+            url = listing.nextPagePath?.let { resolveNextPageUrl(host, it) }
         }
-        // Both chitanka.info and gramofonche.chitanka.info return the FULL listing on a single
-        // HTML page — the `?page=N` query param is silently ignored (verified against
-        // gramofonche.chitanka.info/prikazki/ = 442 items, byte-identical response for ?page=2).
-        // Slice with drop+take so callers requesting page N>0 actually receive the next window.
-        // Without this, ChitankaBrowseViewModel's lazy-loading refetches the same first 50 items
-        // over and over and its id-dedup filters them all out — visually "pagination is broken".
-        return listing.items.map { it.toCatalogItem(rootId) }.drop(page * pageSize).take(pageSize)
+        return collected.map { it.toCatalogItem(rootId) }.drop(page * pageSize).take(pageSize)
     }
 
-    internal fun browseUrlFor(rootId: String, facet: FacetSelection?, page: Int): String? {
-        val pageQuery = if (page > 0) "?page=${page + 1}" else ""
-        return when (rootId) {
-            ROOT_BOOKS -> {
-                val base = when {
-                    facet == null -> "${ChitankaScraper.BASE}/new"
-                    facet.key.startsWith("cat:") ->
-                        "${ChitankaScraper.BASE}/books/category/${facet.key.removePrefix("cat:")}"
-                    facet.key == "collection:school" -> "${ChitankaScraper.BASE}/collections/school"
-                    facet.key == "collection:university" -> "${ChitankaScraper.BASE}/collections/university"
-                    else -> "${ChitankaScraper.BASE}/new"
-                }
-                base + pageQuery
-            }
-            ROOT_AUDIOBOOKS -> {
-                val bucket = facet?.key ?: "prikazki"
-                "${GramofoncheScraper.BASE}/$bucket/" + pageQuery
-            }
-            else -> null
+    private fun browseHostFor(rootId: String): String? = when (rootId) {
+        ROOT_BOOKS -> baseUrl
+        ROOT_AUDIOBOOKS -> audiobooksBaseUrl
+        else -> null
+    }
+
+    private fun browseParserFor(rootId: String): ((String) -> ChitankaListingResult)? = when (rootId) {
+        ROOT_BOOKS -> ChitankaScraper::parseSearchResults
+        ROOT_AUDIOBOOKS -> GramofoncheScraper::parseSearchResults
+        else -> null
+    }
+
+    private fun resolveNextPageUrl(host: String, path: String): String? {
+        if (path.isEmpty()) return null
+        if (path.startsWith("http")) return path
+        return host.trimEnd('/') + if (path.startsWith("/")) path else "/$path"
+    }
+
+    // Session-scoped cache of parsed listing pages keyed by URL. The stateless page-window contract
+    // re-walks from the first page on every loadMore; without this each re-walk re-fetches pages it
+    // already read and chitanka.info throttles aggressive clients (429). Mirrors cachedBooksFacets.
+    @Volatile private var listingCache: Map<String, ChitankaListingResult> = emptyMap()
+
+    private suspend fun fetchListing(
+        url: String,
+        parse: (String) -> ChitankaListingResult,
+    ): ChitankaListingResult {
+        listingCache[url]?.let { return it }
+        val result = parse(http.getString(url))
+        listingCache = listingCache + (url to result)
+        return result
+    }
+
+    internal fun browseUrlFor(rootId: String, facet: FacetSelection?): String? = when (rootId) {
+        ROOT_BOOKS -> when {
+            facet == null -> "$baseUrl/new"
+            facet.key.startsWith("cat:") -> "$baseUrl/books/category/${facet.key.removePrefix("cat:")}"
+            facet.key == "collection:school" -> "$baseUrl/collections/school"
+            facet.key == "collection:university" -> "$baseUrl/collections/university"
+            else -> "$baseUrl/new"
         }
+        ROOT_AUDIOBOOKS -> {
+            val bucket = facet?.key ?: "prikazki"
+            "$audiobooksBaseUrl/$bucket/"
+        }
+        else -> null
     }
 
     // ---- Search -------------------------------------------------------------
