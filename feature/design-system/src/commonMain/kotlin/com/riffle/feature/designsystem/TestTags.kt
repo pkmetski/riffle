@@ -226,6 +226,10 @@ object TestTags {
     const val SETTINGS_APP_VERSION_RELEASE_PAGE = "settings_app_version_release_page"
     const val SETTINGS_BETA_UPDATES_TOGGLE = "settings_beta_updates_toggle"
 
+    // ── Update sheet ──────────────────────────────────────────────────────────
+    const val UPDATE_SHEET_CHANGELOG = "update_sheet_changelog"
+    const val UPDATE_SHEET_INSTALL = "update_sheet_install"
+
     // ── Source management ─────────────────────────────────────────────────────
     const val SOURCE_TYPE_PICKER_CONFIRM = "source_type_picker_confirm"
     const val SOURCE_TYPE_PICKER_CANCEL = "source_type_picker_cancel"
