@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,57 +70,84 @@ internal fun UpdateAvailableSheet(
     onDismiss: () -> Unit,
 ) {
     val isDownloading = downloadState != null
-    val sheetState = rememberModalBottomSheetState(confirmValueChange = { !isDownloading })
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { !isDownloading },
+    )
     ModalBottomSheet(
         onDismissRequest = { if (!isDownloading) onDismiss() },
         sheetState = sheetState,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        UpdateAvailableSheetContent(
+            state = state,
+            downloadState = downloadState,
+            onUpdate = onUpdate,
+        )
+    }
+}
+
+@Composable
+internal fun UpdateAvailableSheetContent(
+    state: UpdateState,
+    downloadState: UpdateDownloadState?,
+    onUpdate: (update: AvailableUpdate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.ui_update_available_version, state.update.versionName),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (state.latestChangelog.isNotBlank()) {
             Text(
-                text = stringResource(R.string.ui_update_available_version, state.update.versionName),
-                style = MaterialTheme.typography.titleMedium,
+                text = state.latestChangelog,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .testTag(TestTags.UPDATE_SHEET_CHANGELOG)
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState()),
             )
-            if (state.latestChangelog.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        when (downloadState) {
+            is UpdateDownloadState.Downloading ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(
+                        progress = { downloadState.percent / 100f },
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(stringResource(R.string.ui_download_percent, downloadState.percent), style = MaterialTheme.typography.bodySmall)
+                }
+            is UpdateDownloadState.Installing ->
                 Text(
-                    text = state.latestChangelog,
+                    stringResource(R.string.ui_starting_installer),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            when (downloadState) {
-                is UpdateDownloadState.Downloading ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            progress = { downloadState.percent / 100f },
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Text(stringResource(R.string.ui_download_percent, downloadState.percent), style = MaterialTheme.typography.bodySmall)
-                    }
-                is UpdateDownloadState.Installing ->
-                    Text(
-                        stringResource(R.string.ui_starting_installer),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                is UpdateDownloadState.Failed ->
-                    Button(onClick = { onUpdate(state.update) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(composeStringResource(DsRes.string.ui_retry))
-                    }
-                null ->
-                    Button(onClick = { onUpdate(state.update) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.ui_download_and_install))
-                    }
-            }
+            is UpdateDownloadState.Failed ->
+                Button(
+                    onClick = { onUpdate(state.update) },
+                    modifier = Modifier.fillMaxWidth().testTag(TestTags.UPDATE_SHEET_INSTALL),
+                ) {
+                    Text(composeStringResource(DsRes.string.ui_retry))
+                }
+            null ->
+                Button(
+                    onClick = { onUpdate(state.update) },
+                    modifier = Modifier.fillMaxWidth().testTag(TestTags.UPDATE_SHEET_INSTALL),
+                ) {
+                    Text(stringResource(R.string.ui_download_and_install))
+                }
         }
     }
 }
