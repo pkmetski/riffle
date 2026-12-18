@@ -1479,6 +1479,45 @@ class PanelDetectorImageTest {
         )
     }
 
+    @Test
+    fun `issue 1451 page 9 tall-left column beside 2x2 grid reads row-major`() {
+        // Regression for issue #1451: a tall-left column spans the two middle rows beside a 2×2
+        // grid; the reading order read mid-bottom before mid-top. loadBinaryFixture is the faithful
+        // loader here — it reproduces the device detection (8 panels, bottom merged) exactly, while
+        // loadMaskFixture's re-binarization yields a different middle geometry.
+        val mask = loadBinaryFixture("panel-detection-fixtures/issue-1451-1452-page9.png")
+        val detected = detector.detect(mask, pageIndex = 0, originalWidth = mask.width, originalHeight = mask.height)
+        assertEquals(PanelSource.Auto, detected.source)
+        val ordered = PanelOrderer().order(detected.panels)
+        // The two middle rows sit at y≈422 (row 2) and y≈756 (row 3). Every row-2 panel must be
+        // read before every row-3 panel.
+        val lastRow2 = ordered.indexOfLast { it.y in 350..600 }
+        val firstRow3 = ordered.indexOfFirst { it.y in 700..900 }
+        assertTrue("could not locate the two middle rows in $ordered", lastRow2 >= 0 && firstRow3 >= 0)
+        assertTrue(
+            "every middle-top (row 2) panel must be read before every middle-bottom (row 3) panel; " +
+                "lastRow2=$lastRow2 firstRow3=$firstRow3 ordered=$ordered",
+            lastRow2 < firstRow3,
+        )
+    }
+
+    @Test
+    fun `issue 1452 page 9 bottom row is one wide panel not a false split`() {
+        // Regression for issue #1452: the bottom-left panel (user drew one wide panel x≈59 w≈731)
+        // was falsely split into two. The #1459 borderless-merge fix merges it; this pins that the
+        // bottom row stays a single wide panel plus the small far-right panel.
+        val mask = loadBinaryFixture("panel-detection-fixtures/issue-1451-1452-page9.png")
+        val result = detector.detect(mask, pageIndex = 0, originalWidth = mask.width, originalHeight = mask.height)
+        assertEquals(PanelSource.Auto, result.source)
+        val bottom = result.panels.filter { it.y > 1000 }
+        val wide = bottom.filter { it.width >= 600 }
+        assertEquals(
+            "bottom-left must be ONE wide panel, not a false split; bottom=$bottom",
+            1, wide.size,
+        )
+        assertTrue("wide bottom panel must start at the left margin; got ${wide[0]}", wide[0].x < 100)
+    }
+
 
 
 }

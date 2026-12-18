@@ -371,6 +371,10 @@ class JsonPanelStore constructor(
          *      a real gutter (issues #1449/#1450 page 8, #1454 page 17, #1456 page 19). A borderless
          *      wide panel holding two figures was over-split into vertical strips. v42 caches hold
          *      the strips.
+         * v44: PanelOrderer reads a multi-row sub-grid row-by-row when a tall column spans the band
+         *      beside it (issue #1451). A tall-left column pulling the two middle rows into one band
+         *      made the plain left-to-right sort read mid-bottom before mid-top. v43 caches hold that
+         *      wrong reading order (panels are stored ordered).
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
