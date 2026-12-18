@@ -794,6 +794,8 @@ private val coreDataRepositoriesModule = module {
 private val coreDataCatalogModule = module {
     // Shared, optional book-preparation progress (O'Reilly synthesis feeds it; the reader shows it).
     single { com.riffle.core.domain.BookPreparationProgress() }
+    // Shared, long-lived cache for O'Reilly browse/search listings (catalogs are rebuilt per nav).
+    single { com.riffle.core.catalog.oreilly.OReillySearchCache() }
     single<Map<SourceType, CatalogFactory>>(named(CATALOG_FACTORIES_BY_SOURCE_TYPE)) {
         mapOf(
             SourceType.LOCAL_FILES to LocalFilesCatalogFactory(
@@ -853,6 +855,7 @@ private val coreDataCatalogModule = module {
                     android.webkit.WebSettings.getDefaultUserAgent(androidContext())
                 },
                 bookPreparationProgress = get(),
+                searchCache = get(),
             ),
         )
     }

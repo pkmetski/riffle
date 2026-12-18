@@ -26,6 +26,7 @@ class OReillyCatalogFactory(
     private val cookieProvider: () -> String?,
     private val userAgentProvider: () -> String? = { null },
     private val bookPreparationProgress: BookPreparationProgress? = null,
+    private val searchCache: OReillySearchCache = OReillySearchCache(),
     private val baseUrl: String = OReillyApi.DEFAULT_BASE_URL,
 ) : CatalogFactory {
 
@@ -46,6 +47,7 @@ class OReillyCatalogFactory(
             cookieHeader = cookieHeader,
             onProgress = { done, total -> bookPreparationProgress?.report(done, total) },
             onProgressDone = { bookPreparationProgress?.clear() },
+            searchCache = searchCache,
         )
     }
 }
