@@ -313,30 +313,6 @@ class ChitankaCatalogTest {
         assertEquals(3600.0, ChitankaCatalog.buildAudiobookStream(tracks).totalDurationSec, 0.0)
     }
 
-    /**
-     * chitanka.info and gramofonche.chitanka.info both ignore `?page=N` and return the FULL
-     * listing on a single HTML page — [browse] must slice with `drop(page * pageSize).take(pageSize)`
-     * so higher pages actually advance the window. The pre-fix implementation only ran `take(50)`,
-     * which made every page look like page 0 to the caller. Verified against
-     * `gramofonche.chitanka.info/prikazki/` (442 items, byte-identical response for `?page=2`).
-     *
-     * This test is a documentation guard: since [ChitankaCatalog] holds a hardcoded [ChitankaScraper.BASE]
-     * that we can't redirect at the OkHttp level without an interceptor, we can't hit MockWebServer
-     * here. Instead, we assert that [ChitankaCatalog.browse]'s public contract (as documented in
-     * the source comment) is called consistently by the ViewModel — enforcement lives in
-     * `ChitankaBrowseViewModelTest.loadMore appends next page results`.
-     */
-    @Test
-    fun `browseUrlFor preserves the page query param on subsequent pages`() {
-        val cat = catalog()
-        val page0 = cat.browseUrlFor(ChitankaCatalog.ROOT_AUDIOBOOKS, com.riffle.core.catalog.FacetSelection("prikazki"), page = 0)
-        val page1 = cat.browseUrlFor(ChitankaCatalog.ROOT_AUDIOBOOKS, com.riffle.core.catalog.FacetSelection("prikazki"), page = 1)
-        assertNotNull(page0)
-        assertNotNull(page1)
-        assertTrue("page 0 must NOT include ?page=", !page0!!.contains("?page="))
-        assertTrue("page 1 must include ?page=2 (1-indexed)", page1!!.contains("?page=2"))
-    }
-
     @Test
     fun `buildAudiobookStream tolerates zero-length HEAD estimates without crashing`() {
         // headContentLength can return null (server rejects HEAD / no Content-Length header). The
@@ -410,53 +386,47 @@ class ChitankaCatalogTest {
         assertTrue(ChitankaCatalog.CYRILLIC_LETTERS.contains("Я"))
     }
 
-    // region browseUrlFor — URL dispatch by (rootId, facet, page). If any of these regress,
+    // region browseUrlFor — URL dispatch by (rootId, facet). If any of these regress,
     // browse() silently hits the wrong endpoint and returns empty results, which is the exact
     // "chip filter looks fine but shows no books" failure mode the browse UI would present.
 
     @Test fun `books null facet dispatches to new arrivals`() {
-        val url = catalog().browseUrlFor("books", null, 0)
+        val url = catalog().browseUrlFor("books", null)
         assertEquals("https://chitanka.info/new", url)
     }
 
     @Test fun `books category facet builds books-category url`() {
-        val url = catalog().browseUrlFor("books", FacetSelection("cat:antichna-literatura"), 0)
+        val url = catalog().browseUrlFor("books", FacetSelection("cat:antichna-literatura"))
         assertEquals("https://chitanka.info/books/category/antichna-literatura", url)
     }
 
     @Test fun `books collection school dispatches to collections url`() {
-        val url = catalog().browseUrlFor("books", FacetSelection("collection:school"), 0)
+        val url = catalog().browseUrlFor("books", FacetSelection("collection:school"))
         assertEquals("https://chitanka.info/collections/school", url)
     }
 
     @Test fun `books collection university dispatches to collections url`() {
-        val url = catalog().browseUrlFor("books", FacetSelection("collection:university"), 0)
+        val url = catalog().browseUrlFor("books", FacetSelection("collection:university"))
         assertEquals("https://chitanka.info/collections/university", url)
     }
 
     @Test fun `audiobooks null facet defaults to prikazki`() {
-        val url = catalog().browseUrlFor("audiobooks", null, 0)
+        val url = catalog().browseUrlFor("audiobooks", null)
         assertEquals("https://gramofonche.chitanka.info/prikazki/", url)
     }
 
     @Test fun `audiobooks pesnicki facet dispatches to pesnicki`() {
-        val url = catalog().browseUrlFor("audiobooks", FacetSelection("pesnicki"), 0)
+        val url = catalog().browseUrlFor("audiobooks", FacetSelection("pesnicki"))
         assertEquals("https://gramofonche.chitanka.info/pesnicki/", url)
     }
 
     @Test fun `audiobooks zagolemi facet dispatches to zagolemi`() {
-        val url = catalog().browseUrlFor("audiobooks", FacetSelection("zagolemi"), 0)
+        val url = catalog().browseUrlFor("audiobooks", FacetSelection("zagolemi"))
         assertEquals("https://gramofonche.chitanka.info/zagolemi/", url)
     }
 
-    @Test fun `page 1 appends page 2 query parameter`() {
-        // Chitanka pages are 1-indexed on the site; our page is 0-indexed. page=1 → ?page=2.
-        val url = catalog().browseUrlFor("books", null, 1)
-        assertEquals("https://chitanka.info/new?page=2", url)
-    }
-
     @Test fun `unknown root returns null`() {
-        assertNull(catalog().browseUrlFor("nonesuch", null, 0))
+        assertNull(catalog().browseUrlFor("nonesuch", null))
     }
 
     // region Gramofonche duration → audioDurationSec
@@ -650,7 +620,7 @@ class ChitankaCatalogTest {
     @Test fun `books unknown facet key falls back to new arrivals`() {
         // A facet key the catalog doesn't recognise should not silently 404 on a bogus URL —
         // fall back to the safe default surface.
-        val url = catalog().browseUrlFor("books", FacetSelection("garbage:xyz"), 0)
+        val url = catalog().browseUrlFor("books", FacetSelection("garbage:xyz"))
         assertEquals("https://chitanka.info/new", url)
     }
 
