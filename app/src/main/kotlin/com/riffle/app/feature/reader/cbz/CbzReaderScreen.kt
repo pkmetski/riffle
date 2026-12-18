@@ -226,7 +226,7 @@ fun CbzReaderScreen(
             maskBitmap = maskBitmap,
             maskWidth = mask.width,
             maskHeight = mask.height,
-            onSubmit = { panelReportVm.submit(maskPng) },
+            onSubmit = { panelReportVm.submit() },
             onDismiss = { reportSheetOpen = false },
         )
     }

@@ -17,11 +17,9 @@ private class FakePanelReportRepository(
     private val result: Result<String> = Result.success("https://github.com/test/issues/1"),
 ) : PanelReportRepository {
     var lastReport: PanelDetectionReport? = null
-    var lastMaskPng: ByteArray? = null
 
-    override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> {
+    override suspend fun submit(report: PanelDetectionReport): Result<String> {
         lastReport = report
-        lastMaskPng = maskPng
         return result
     }
 }
@@ -117,7 +115,7 @@ class PanelReportViewModelTest {
     fun submit_withoutFailureType_setsError() = runTest {
         val repo = FakePanelReportRepository()
         val vm = makeVm(repository = repo, selectMsg = "pick type")
-        vm.submit(ByteArray(0))
+        vm.submit()
         assertEquals("pick type", vm.state.value.error)
         assertNull(repo.lastReport)
     }
@@ -127,7 +125,7 @@ class PanelReportViewModelTest {
         val repo = FakePanelReportRepository()
         val vm = makeVm(repository = repo, markFalseMsg = "mark panel")
         vm.setFailureType(PanelDetectionFailureType.FalsePanel)
-        vm.submit(ByteArray(0))
+        vm.submit()
         assertEquals("mark panel", vm.state.value.error)
         assertNull(repo.lastReport)
     }
@@ -138,7 +136,7 @@ class PanelReportViewModelTest {
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
         vm.addDrawnPanel(0, 0, 50, 50)
-        vm.submit(ByteArray(4))
+        vm.submit()
         testScheduler.advanceUntilIdle()
         assertEquals("https://github.com/test/issues/42", vm.state.value.submittedIssueUrl)
         assertNull(vm.state.value.error)
@@ -163,7 +161,7 @@ class PanelReportViewModelTest {
             scope = this,
         )
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
-        vm.submit(ByteArray(0))
+        vm.submit()
         testScheduler.advanceUntilIdle()
         val report = assertNotNull(repo.lastReport)
         assertEquals("komga-book-42", report.catalogItemId)
@@ -176,7 +174,7 @@ class PanelReportViewModelTest {
         val repo = FakePanelReportRepository(Result.failure(RuntimeException("network error")))
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
-        vm.submit(ByteArray(0))
+        vm.submit()
         testScheduler.advanceUntilIdle()
         assertEquals("network error", vm.state.value.error)
         assertNull(vm.state.value.submittedIssueUrl)

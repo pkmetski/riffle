@@ -60,92 +60,58 @@ class GitHubPanelReportRepositoryTest {
         tappedPanelIndex = 0,
     )
 
-    private fun gistResponse(gistUrl: String, maskRawUrl: String): String =
-        """{"html_url":"$gistUrl","files":{"mask.b64":{"raw_url":"$maskRawUrl"}}}"""
-
     @Test
-    fun `submit makes 2 API calls and returns issue URL`() = runTest {
-        // 1. create gist
-        server.enqueue(
-            MockResponse().setBody(
-                gistResponse("https://gist.github.com/pkmetski/abc123", "https://gist.githubusercontent.com/raw/mask.b64")
-            ).setResponseCode(201)
-        )
-        // 2. create issue
+    fun `submit makes 1 API call and returns issue URL`() = runTest {
         server.enqueue(MockResponse().setBody("""{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""").setResponseCode(201))
 
-        val result = repo().submit(fakeReport, ByteArray(5) { it.toByte() })
+        val result = repo().submit(fakeReport)
 
         assertTrue(result.isSuccess)
         assertEquals("https://github.com/pkmetski/riffle/issues/99", result.getOrNull())
-        assertEquals(2, server.requestCount)
+        assertEquals(1, server.requestCount)
     }
 
     @Test
-    fun `gist body contains base64-encoded mask and metadata`() = runTest {
-        server.enqueue(
-            MockResponse().setBody(
-                gistResponse("https://gist.github.com/pkmetski/abc123", "https://gist.githubusercontent.com/raw/mask.b64")
-            ).setResponseCode(201)
-        )
+    fun `submit uploads no gist and no mask`() = runTest {
         server.enqueue(MockResponse().setBody("""{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""").setResponseCode(201))
 
-        val maskBytes = ByteArray(5) { it.toByte() }
-        repo().submit(fakeReport, maskBytes).getOrThrow()
+        repo().submit(fakeReport).getOrThrow()
 
-        val gistRequest = requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" }
-        val gistBody = Json { ignoreUnknownKeys = true }
-            .parseToJsonElement(gistRequest.body.readUtf8()).jsonObject
-        val expectedBase64 = java.util.Base64.getEncoder().encodeToString(maskBytes)
-        val maskContent = gistBody["files"]!!.jsonObject["mask.b64"]!!
-            .jsonObject["content"]!!.jsonPrimitive.content
-        assertEquals(expectedBase64, maskContent)
-        // metadata file present
-        val metadata = gistBody["files"]!!.jsonObject["metadata.json"]!!
-            .jsonObject["content"]!!.jsonPrimitive.content
-        assertTrue("metadata contains pageIndex", metadata.contains("3"))
-        assertTrue("metadata contains failureType", metadata.contains("Merged panels"))
+        val request = requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" }
+        assertEquals("/repos/pkmetski/riffle/issues", request.path)
+        assertEquals(1, server.requestCount)
+        assertTrue("no mask payload", !request.body.readUtf8().contains("mask.b64"))
     }
 
     @Test
-    fun `issue body contains gist URL and mask raw URL`() = runTest {
-        val gistHtmlUrl = "https://gist.github.com/pkmetski/abc123"
-        val maskRawUrl = "https://gist.githubusercontent.com/raw/mask.b64"
-        server.enqueue(
-            MockResponse().setBody(
-                gistResponse(gistHtmlUrl, maskRawUrl)
-            ).setResponseCode(201)
-        )
+    fun `issue body references the source and omits the mask`() = runTest {
         server.enqueue(MockResponse().setBody("""{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""").setResponseCode(201))
 
-        repo().submit(fakeReport, ByteArray(0)).getOrThrow()
+        repo().submit(fakeReport.copy(catalogItemId = "item-7", libraryType = "komga")).getOrThrow()
 
-        requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" } // consume gist
         val issueRequest = requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" }
         val parsedBody = Json { ignoreUnknownKeys = true }
             .parseToJsonElement(issueRequest.body.readUtf8()).jsonObject["body"]?.jsonPrimitive?.content ?: ""
-        assertTrue("body contains gist URL", parsedBody.contains(gistHtmlUrl))
-        assertTrue("body contains mask raw URL", parsedBody.contains(maskRawUrl))
+        assertTrue("body contains book id", parsedBody.contains("test-book"))
+        assertTrue("body contains source id", parsedBody.contains("item-7"))
+        assertTrue("body marks 0-based page", parsedBody.contains("0-based"))
         assertTrue("body contains failure type", parsedBody.contains("Merged panels"))
         assertTrue("body contains notes", parsedBody.contains("Top two panels merged"))
+        assertTrue("body has no gist", !parsedBody.contains("gist"))
+        assertTrue("body has no mask.b64", !parsedBody.contains("mask.b64"))
+        assertTrue("body has no mask raw url", !parsedBody.contains("Mask raw URL"))
     }
 
     @Test
     fun `issue body contains expected panel order when WrongPanelOrder report submitted`() = runTest {
-        server.enqueue(
-            MockResponse().setBody(
-                gistResponse("https://gist.github.com/pkmetski/abc123", "https://gist.githubusercontent.com/raw/mask.b64")
-            ).setResponseCode(201)
-        )
         server.enqueue(MockResponse().setBody("""{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""").setResponseCode(201))
 
         val reportWithOrder = fakeReport.copy(
             failureType = PanelDetectionFailureType.WrongPanelOrder,
             expectedPanelOrder = listOf(1, 0),
         )
-        repo().submit(reportWithOrder, ByteArray(0)).getOrThrow()
+        repo().submit(reportWithOrder).getOrThrow()
 
-        requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" } // consume gist
         val issueRequest = requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" }
         val parsedBody = Json { ignoreUnknownKeys = true }
             .parseToJsonElement(issueRequest.body.readUtf8()).jsonObject["body"]?.jsonPrimitive?.content ?: ""
@@ -153,46 +119,15 @@ class GitHubPanelReportRepositoryTest {
     }
 
     @Test
-    fun `gist metadata contains false panel indices when FalsePanel report submitted`() = runTest {
-        server.enqueue(
-            MockResponse().setBody(
-                gistResponse("https://gist.github.com/pkmetski/abc123", "https://gist.githubusercontent.com/raw/mask.b64")
-            ).setResponseCode(201)
-        )
-        server.enqueue(MockResponse().setBody("""{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""").setResponseCode(201))
-
-        val reportWithFalsePanels = fakeReport.copy(
-            failureType = PanelDetectionFailureType.FalsePanel,
-            falsePanelIndices = listOf(0, 2),
-        )
-        repo().submit(reportWithFalsePanels, ByteArray(0)).getOrThrow()
-
-        val gistRequest = requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" }
-        val gistBody = Json { ignoreUnknownKeys = true }
-            .parseToJsonElement(gistRequest.body.readUtf8()).jsonObject
-        val metadata = gistBody["files"]!!.jsonObject["metadata.json"]!!
-            .jsonObject["content"]!!.jsonPrimitive.content
-        assertTrue("metadata contains falsePanelIndices", metadata.contains("falsePanelIndices"))
-        assertTrue("metadata contains panel 0", metadata.contains("0"))
-        assertTrue("metadata contains panel 2", metadata.contains("2"))
-    }
-
-    @Test
     fun `issue body contains false panel indices when FalsePanel report submitted`() = runTest {
-        server.enqueue(
-            MockResponse().setBody(
-                gistResponse("https://gist.github.com/pkmetski/abc123", "https://gist.githubusercontent.com/raw/mask.b64")
-            ).setResponseCode(201)
-        )
         server.enqueue(MockResponse().setBody("""{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""").setResponseCode(201))
 
         val reportWithFalsePanels = fakeReport.copy(
             failureType = PanelDetectionFailureType.FalsePanel,
             falsePanelIndices = listOf(0, 2),
         )
-        repo().submit(reportWithFalsePanels, ByteArray(0)).getOrThrow()
+        repo().submit(reportWithFalsePanels).getOrThrow()
 
-        requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" } // consume gist
         val issueRequest = requireNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { "expected request never reached the mock server" }
         val parsedBody = Json { ignoreUnknownKeys = true }
             .parseToJsonElement(issueRequest.body.readUtf8()).jsonObject["body"]?.jsonPrimitive?.content ?: ""
@@ -203,7 +138,7 @@ class GitHubPanelReportRepositoryTest {
     fun `submit returns failure when API call fails`() = runTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"message":"Bad credentials"}"""))
 
-        val result = repo().submit(fakeReport, ByteArray(0))
+        val result = repo().submit(fakeReport)
 
         assertTrue(result.isFailure)
     }

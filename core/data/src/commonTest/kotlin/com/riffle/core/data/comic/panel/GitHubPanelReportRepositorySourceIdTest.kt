@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
-import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GitHubPanelReportRepositorySourceIdTest {
@@ -42,7 +42,6 @@ class GitHubPanelReportRepositorySourceIdTest {
         val bodies = mutableListOf<String>()
         val responses = ArrayDeque(
             listOf(
-                """{"html_url":"https://gist.github.com/pkmetski/abc","files":{"mask.b64":{"raw_url":"https://raw/mask.b64"}}}""",
                 """{"html_url":"https://github.com/pkmetski/riffle/issues/99"}""",
             )
         )
@@ -63,41 +62,27 @@ class GitHubPanelReportRepositorySourceIdTest {
         GitHubPanelReportRepository(pat = "test-pat", client = client, apiBase = "https://api.github.com")
 
     @Test
-    fun metadataIncludesSourceIdAndLibraryType() = runTest {
-        val (bodies, client) = captureBodies()
-        repo(client).submit(reportWithSource, ByteArray(3)).getOrThrow()
-
-        val gistBody = json.parseToJsonElement(bodies[0]).jsonObject
-        val metadata = gistBody["files"]!!.jsonObject["metadata.json"]!!
-            .jsonObject["content"]!!.jsonPrimitive.content
-        val metaJson = json.parseToJsonElement(metadata).jsonObject
-        assertEquals("komga-book-42", metaJson["sourceId"]!!.jsonPrimitive.content)
-        assertEquals("komga", metaJson["libraryType"]!!.jsonPrimitive.content)
-        assertEquals(7, metaJson["pageIndex"]!!.jsonPrimitive.content.toInt())
-    }
-
-    @Test
     fun issueBodyIncludesSourceIdLibraryTypeAndPageIndex() = runTest {
         val (bodies, client) = captureBodies()
-        repo(client).submit(reportWithSource, ByteArray(0)).getOrThrow()
+        repo(client).submit(reportWithSource).getOrThrow()
 
-        val issueBody = json.parseToJsonElement(bodies[1]).jsonObject["body"]!!.jsonPrimitive.content
+        val issueBody = json.parseToJsonElement(bodies[0]).jsonObject["body"]!!.jsonPrimitive.content
         assertTrue(issueBody.contains("komga-book-42"), "body carries the opaque source id")
         assertTrue(issueBody.contains("komga"), "body names the library type")
         assertTrue(issueBody.contains("0-based"), "body marks the page index as 0-based")
+        assertTrue(issueBody.contains("src-xyz::komga-book-42"), "body carries the book id")
+        assertFalse(issueBody.contains("mask.b64"), "body no longer references an uploaded mask")
+        assertFalse(issueBody.contains("Mask raw URL"), "body no longer links a mask raw URL")
     }
 
     @Test
     fun reportWithoutSourceIdOmitsTheFields() = runTest {
         val (bodies, client) = captureBodies()
         val noSource = reportWithSource.copy(catalogItemId = null, libraryType = null)
-        repo(client).submit(noSource, ByteArray(0)).getOrThrow()
+        repo(client).submit(noSource).getOrThrow()
 
-        val gistBody = json.parseToJsonElement(bodies[0]).jsonObject
-        val metadata = gistBody["files"]!!.jsonObject["metadata.json"]!!
-            .jsonObject["content"]!!.jsonPrimitive.content
-        val metaJson = json.parseToJsonElement(metadata).jsonObject
-        assertTrue(metaJson["sourceId"] == null, "no sourceId key when unknown")
-        assertTrue(metaJson["libraryType"] == null, "no libraryType key when unknown")
+        val issueBody = json.parseToJsonElement(bodies[0]).jsonObject["body"]!!.jsonPrimitive.content
+        assertFalse(issueBody.contains("**Source ID:**"), "no Source ID line when unknown")
+        assertFalse(issueBody.contains("**Library type:**"), "no Library type line when unknown")
     }
 }
