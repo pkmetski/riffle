@@ -219,4 +219,20 @@ data class PanelDetectionConfig(
      * where a full-width panel happens to have a low-energy column at the candidate position.
      */
     val energyValleyMinPartialGutterFraction: Double = 0.15,
+
+    // ── Speech-balloon detection ──────────────────────────────────────────────
+
+    /** A pixel is balloon-bright when its luma is strictly above this value. */
+    val balloonBrightThreshold: Int = 200,
+
+    /** Enclosed bright region must cover between these fractions of the page. */
+    val balloonMinAreaFraction: Double = 0.003,
+    val balloonMaxAreaFraction: Double = 0.05,
+
+    /** Lettering: fraction of the filled balloon interior that is non-bright. */
+    val balloonTextMinDensity: Double = 0.02,
+    val balloonTextMaxDensity: Double = 0.5,
+
+    /** Filled area over bbox area must be at least this (rounded shapes are ~0.78). */
+    val balloonMinFillRatio: Double = 0.6,
 )
