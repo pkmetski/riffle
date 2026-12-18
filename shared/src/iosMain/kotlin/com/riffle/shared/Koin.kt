@@ -9,7 +9,6 @@ import com.riffle.core.catalog.chitanka.ChitankaCatalogFactory
 import com.riffle.core.catalog.gutenberg.GutenbergCatalogFactory
 import com.riffle.core.catalog.komga.KomgaCatalogFactory
 import com.riffle.core.catalog.oreilly.OReillyCatalogFactory
-import com.riffle.core.catalog.oreilly.OReillySearchCache
 import com.riffle.core.catalog.radioes.RadioEsCatalogFactory
 import com.riffle.core.common.Clock
 import com.riffle.core.common.EncryptedKeyValueStore
@@ -311,8 +310,6 @@ private fun iosLibraryModule(
     single<IosShareSheetPresenter> { shareSheetPresenter }
     single { createDefaultHttpClient() }
     single<HttpClient>(named("streamingHttpClient")) { createStreamingHttpClient() }
-    // Shared, long-lived cache for O'Reilly browse/search listings (catalogs are rebuilt per nav).
-    single { OReillySearchCache() }
     single { AbsApiClient(get()) }
     single<AbsApi> { get<AbsApiClient>() }
     single<AbsLibraryApi> { get<AbsApiClient>() }
@@ -1192,7 +1189,6 @@ private fun iosLibraryModule(
                 httpClient = get(named("streamingHttpClient")),
                 cookieProvider = { iosOReillySessionStore.cookieHeader },
                 userAgentProvider = { IOS_DEFAULT_USER_AGENT },
-                searchCache = get(),
             ),
         )
     }

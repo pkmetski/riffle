@@ -1,11 +1,11 @@
-package com.riffle.core.catalog.oreilly
+package com.riffle.core.catalog
 
 import com.riffle.core.common.Clock
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class OReillySearchCacheTest {
+class RemoteListingCacheTest {
 
     private class MutableClock(var millis: Long = 0L) : Clock {
         override fun nowMs(): Long = millis
@@ -13,9 +13,9 @@ class OReillySearchCacheTest {
     }
 
     @Test
-    fun secondCallWithinTtlServesCachedBodyWithoutRefetching() = runTest {
+    fun secondCallWithinTtlServesCachedValueWithoutRefetching() = runTest {
         val clock = MutableClock(0L)
-        val cache = OReillySearchCache(ttlMs = 1_000L, clock = clock)
+        val cache = RemoteListingCache<String>(ttlMs = 1_000L, clock = clock)
         var fetches = 0
 
         val first = cache.getOrFetch("url-a") { fetches++; "body-$fetches" }
@@ -30,7 +30,7 @@ class OReillySearchCacheTest {
     @Test
     fun callAfterTtlRefetches() = runTest {
         val clock = MutableClock(0L)
-        val cache = OReillySearchCache(ttlMs = 1_000L, clock = clock)
+        val cache = RemoteListingCache<String>(ttlMs = 1_000L, clock = clock)
         var fetches = 0
 
         cache.getOrFetch("url-a") { fetches++; "body-$fetches" }
@@ -42,8 +42,8 @@ class OReillySearchCacheTest {
     }
 
     @Test
-    fun distinctUrlsAreCachedIndependently() = runTest {
-        val cache = OReillySearchCache(ttlMs = 10_000L, clock = MutableClock(0L))
+    fun distinctKeysAreCachedIndependently() = runTest {
+        val cache = RemoteListingCache<String>(ttlMs = 10_000L, clock = MutableClock(0L))
         var fetches = 0
 
         cache.getOrFetch("url-a") { fetches++; "a" }
@@ -56,12 +56,10 @@ class OReillySearchCacheTest {
 
     @Test
     fun failedFetchIsNotCached() = runTest {
-        val cache = OReillySearchCache(ttlMs = 10_000L, clock = MutableClock(0L))
+        val cache = RemoteListingCache<String>(ttlMs = 10_000L, clock = MutableClock(0L))
         var attempts = 0
 
-        runCatching {
-            cache.getOrFetch("url-a") { attempts++; error("boom") }
-        }
+        runCatching { cache.getOrFetch("url-a") { attempts++; error("boom") } }
         val recovered = cache.getOrFetch("url-a") { attempts++; "ok" }
 
         assertEquals("ok", recovered)
@@ -69,9 +67,25 @@ class OReillySearchCacheTest {
     }
 
     @Test
+    fun valueRejectedByShouldCacheIsNotStored() = runTest {
+        val cache = RemoteListingCache<List<String>>(ttlMs = 10_000L, clock = MutableClock(0L))
+        var fetches = 0
+
+        // A transient empty listing must not be pinned for the TTL.
+        val empty = cache.getOrFetch("k", shouldCache = { it.isNotEmpty() }) { fetches++; emptyList() }
+        val nonEmpty = cache.getOrFetch("k", shouldCache = { it.isNotEmpty() }) { fetches++; listOf("x") }
+        val cached = cache.getOrFetch("k", shouldCache = { it.isNotEmpty() }) { fetches++; listOf("y") }
+
+        assertEquals(emptyList(), empty)
+        assertEquals(listOf("x"), nonEmpty)
+        assertEquals(listOf("x"), cached)
+        assertEquals(2, fetches)
+    }
+
+    @Test
     fun oldestEntryIsEvictedWhenOverCapacity() = runTest {
         val clock = MutableClock(0L)
-        val cache = OReillySearchCache(ttlMs = 100_000L, maxEntries = 2, clock = clock)
+        val cache = RemoteListingCache<String>(ttlMs = 100_000L, maxEntries = 2, clock = clock)
         var fetches = 0
 
         cache.getOrFetch("a") { fetches++; "a" }
@@ -79,7 +93,6 @@ class OReillySearchCacheTest {
         cache.getOrFetch("b") { fetches++; "b" }
         clock.millis = 2L
         cache.getOrFetch("c") { fetches++; "c" }
-        // "a" was the oldest and should have been evicted, forcing a refetch.
         val aAgain = cache.getOrFetch("a") { fetches++; "a-refetched" }
 
         assertEquals("a-refetched", aAgain)

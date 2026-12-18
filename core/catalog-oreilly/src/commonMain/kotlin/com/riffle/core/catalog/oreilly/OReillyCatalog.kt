@@ -23,6 +23,7 @@ import com.riffle.core.catalog.LazySpineItem
 import com.riffle.core.catalog.CatalogPlaylist
 import com.riffle.core.catalog.PlaylistsCapability
 import com.riffle.core.catalog.ReadCapability
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.models.TocEntry
@@ -92,11 +93,11 @@ class OReillyCatalog internal constructor(
     /** Called when synthesis finishes or fails, to clear the progress UI. */
     private val onProgressDone: () -> Unit = {},
     /**
-     * Shared, in-memory cache for the `/api/v2/search/` browse/search listing. Supplied as a DI
-     * singleton so it survives the per-navigation rebuild of this catalog; a reopened shelf then
-     * serves from memory instead of re-fetching the whole listing.
+     * Shared, in-memory cache for the `/api/v2/search/` browse/search listing. Owned by the
+     * singleton factory so it survives the per-navigation rebuild of this catalog; a reopened shelf
+     * then serves from memory instead of re-fetching the whole listing.
      */
-    private val searchCache: OReillySearchCache = OReillySearchCache(),
+    private val searchCache: RemoteListingCache<String> = RemoteListingCache(),
 ) : Catalog,
     AudiobookMediaCapability,
     ReadCapability,

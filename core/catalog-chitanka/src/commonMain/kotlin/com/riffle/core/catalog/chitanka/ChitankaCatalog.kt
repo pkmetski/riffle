@@ -21,6 +21,7 @@ import com.riffle.core.catalog.DownloadsCapability
 import com.riffle.core.catalog.FacetSelection
 import com.riffle.core.catalog.OfflineBrowseCapability
 import com.riffle.core.catalog.ReadCapability
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.catalog.SeriesCapability
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.catalog.ToReadListCapability
@@ -32,8 +33,6 @@ import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import io.ktor.http.encodeURLParameter
 import kotlin.concurrent.Volatile
@@ -68,6 +67,11 @@ class ChitankaCatalog(
     internal val baseUrl: String = ChitankaScraper.BASE,
     // Gramofonche host for the audiobooks root; overridable in tests.
     internal val audiobooksBaseUrl: String = GramofoncheScraper.BASE,
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild: a reopened
+    // shelf (and back-navigation from an item detail) serves each parsed listing page from memory
+    // instead of re-fetching AND re-parsing it. Keyed by the concrete page URL so it composes with
+    // the Books `.html/N` path-walk below and gramofonche's single-page listings alike.
+    private val listingCache: RemoteListingCache<ChitankaListingResult> = RemoteListingCache(),
 ) : Catalog,
     SeriesCapability,
     AudiobookMediaCapability,
@@ -161,23 +165,17 @@ class ChitankaCatalog(
         else -> null
     }
 
-    // Session cache of parsed listing pages keyed by URL: the stateless page-window re-walks from the
-    // first page on every loadMore, and chitanka.info throttles aggressive clients (429).
-    @Volatile private var listingCache: Map<String, ChitankaListingResult> = emptyMap()
-    private val listingCacheMutex = Mutex()
-
+    // The stateless page-window re-walks from the first page on every loadMore, and chitanka.info
+    // throttles aggressive clients (429). Caching each parsed page in the factory-owned
+    // [listingCache] means a reopened shelf and loadMore both serve from memory; an empty parse is
+    // left uncached so a transient failure self-heals on the next entry.
     private suspend fun fetchListing(
         url: String,
         parse: (String) -> ChitankaListingResult,
-    ): ChitankaListingResult {
-        listingCache[url]?.let { return it }
-        val result = parse(http.getString(url))
-        listingCacheMutex.withLock {
-            listingCache[url]?.let { return it }
-            listingCache = listingCache + (url to result)
+    ): ChitankaListingResult =
+        listingCache.getOrFetch(url, shouldCache = { it.items.isNotEmpty() }) {
+            parse(http.getString(url))
         }
-        return result
-    }
 
     internal fun browseUrlFor(rootId: String, facet: FacetSelection?): String? = when (rootId) {
         ROOT_BOOKS -> when {

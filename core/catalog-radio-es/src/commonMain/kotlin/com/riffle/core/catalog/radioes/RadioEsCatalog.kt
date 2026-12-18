@@ -14,6 +14,7 @@ import com.riffle.core.catalog.CatalogFileStream
 import com.riffle.core.catalog.CatalogHealth
 import com.riffle.core.catalog.CatalogItem
 import com.riffle.core.catalog.CatalogRoot
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.catalog.DownloadsCapability
 import com.riffle.core.catalog.FacetSelection
 import com.riffle.core.catalog.LiveStreamCapability
@@ -34,6 +35,10 @@ class RadioEsCatalog(
     private val bytesClient: HttpClient,
     private val apiBase: String = RadioEsParser.BASE,
     private val clock: Clock = platformSystemClock,
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild: a reopened
+    // shelf (and back-navigation) serves the parsed page from memory. On iOS, whose Darwin client
+    // has no HTTP cache, this is the only layer sparing the refetch.
+    private val listingCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : Catalog,
     AudiobookMediaCapability,
     DownloadsCapability,
@@ -127,10 +132,12 @@ class RadioEsCatalog(
             ?.removePrefix("lang:")
             ?.let { LANGUAGE_SLUG_TO_TAG[it] }
         val url = browseUrlFor(facet = facet, page = page, pageSize = pageSize)
-        val body = http.getString(url, acceptLanguageOverride = languageTag)
-        return RadioEsParser.parsePodcasts(body).podcasts
-            .filter { it.playable }
-            .map { it.toCatalogItem() }
+        return listingCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            val body = http.getString(url, acceptLanguageOverride = languageTag)
+            RadioEsParser.parsePodcasts(body).podcasts
+                .filter { it.playable }
+                .map { it.toCatalogItem() }
+        }
     }
 
     private suspend fun browseStations(facet: FacetSelection?, page: Int, pageSize: Int): List<CatalogItem> {
@@ -141,16 +148,18 @@ class RadioEsCatalog(
                 ?: slug.split("-").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
             val encoded = countryName.encodeURLParameter()
             val url = "$apiBase/stations/search?query=$encoded&count=$pageSize&offset=$offset"
-            val body = http.getString(url)
-            return RadioEsParser.parseStations(body).stations
+            return listingCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+                RadioEsParser.parseStations(http.getString(url)).stations
+                    .filter { !it.streamUrl.isNullOrBlank() }
+                    .map { it.toCatalogItem() }
+            }
+        }
+        val url = "$apiBase/stations/local?count=$pageSize&offset=$offset"
+        return listingCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            RadioEsParser.parseStations(http.getString(url)).stations
                 .filter { !it.streamUrl.isNullOrBlank() }
                 .map { it.toCatalogItem() }
         }
-        val url = "$apiBase/stations/local?count=$pageSize&offset=$offset"
-        val body = http.getString(url)
-        return RadioEsParser.parseStations(body).stations
-            .filter { !it.streamUrl.isNullOrBlank() }
-            .map { it.toCatalogItem() }
     }
 
     internal fun browseUrlFor(facet: FacetSelection?, page: Int, pageSize: Int): String {

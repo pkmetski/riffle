@@ -1,5 +1,6 @@
 package com.riffle.core.catalog.oreilly
 
+import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.common.Clock
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -14,7 +15,7 @@ import kotlin.test.assertEquals
 
 /**
  * Regression test for O'Reilly browse caching: a reopened shelf must serve from the shared
- * [OReillySearchCache] instead of re-fetching the whole listing. Fails if the cache wiring in
+ * [RemoteListingCache] instead of re-fetching the whole listing. Fails if the cache wiring in
  * [OReillyCatalog.browse] is reverted.
  */
 class OReillyCatalogSearchCacheTest {
@@ -43,7 +44,7 @@ class OReillyCatalogSearchCacheTest {
         return HttpClient(engine)
     }
 
-    private fun catalog(cache: OReillySearchCache): OReillyCatalog {
+    private fun catalog(cache: RemoteListingCache<String>): OReillyCatalog {
         client = newClient()
         val api = OReillyApi(client, cookieHeader = "orm-jwt=x", baseUrl = BASE_URL)
         return OReillyCatalog(
@@ -61,7 +62,7 @@ class OReillyCatalogSearchCacheTest {
 
     @Test
     fun reopenedBrowseServesFromSharedCacheWithoutRefetching() = runTest {
-        val sharedCache = OReillySearchCache(ttlMs = 60_000L, clock = MutableClock(0L))
+        val sharedCache = RemoteListingCache<String>(ttlMs = 60_000L, clock = MutableClock(0L))
 
         // First navigation builds a catalog and browses.
         val first = catalog(sharedCache).browse(OReillyRoots.BOOKS, page = 0)
@@ -77,7 +78,7 @@ class OReillyCatalogSearchCacheTest {
 
     @Test
     fun differentPageIsFetchedSeparately() = runTest {
-        val sharedCache = OReillySearchCache(ttlMs = 60_000L, clock = MutableClock(0L))
+        val sharedCache = RemoteListingCache<String>(ttlMs = 60_000L, clock = MutableClock(0L))
 
         catalog(sharedCache).browse(OReillyRoots.BOOKS, page = 0)
         client.close()
