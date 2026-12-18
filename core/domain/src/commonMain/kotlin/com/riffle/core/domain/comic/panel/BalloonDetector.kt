@@ -13,19 +13,20 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         val maxArea = config.balloonMaxAreaFraction * pageArea
         val visited = BooleanArray(w * h)
         val stack = IntArray(w * h)
+        val members = IntArray(w * h)
         val result = ArrayList<PanelDetector.Bbox>()
         for (start in 0 until w * h) {
             if (!enclosed[start] || visited[start]) continue
-            val component = collectComponent(start, enclosed, visited, stack, w, h)
-            if (component.pixels.size > maxArea) continue
+            val component = collectComponent(start, enclosed, visited, stack, members, w, h)
+            if (component.size > maxArea) continue
             val bbox = component.bbox
             if (bbox.area() < minArea) continue
-            if (isBalloon(component, bright, w, minArea, maxArea)) result.add(bbox)
+            if (isBalloon(component, bright, w, minArea)) result.add(bbox)
         }
         return result
     }
 
-    private class Component(val pixels: IntArray, val bbox: PanelDetector.Bbox)
+    private class Component(val pixels: IntArray, val size: Int, val bbox: PanelDetector.Bbox)
 
     private fun enclosedBright(bright: BooleanArray, w: Int, h: Int): BooleanArray {
         val reachable = BooleanArray(w * h)
@@ -62,10 +63,11 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         enclosed: BooleanArray,
         visited: BooleanArray,
         stack: IntArray,
+        members: IntArray,
         w: Int,
         h: Int,
     ): Component {
-        val members = ArrayList<Int>()
+        var count = 0
         var sp = 0
         visited[start] = true
         stack[sp++] = start
@@ -81,7 +83,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         }
         while (sp > 0) {
             val i = stack[--sp]
-            members.add(i)
+            members[count++] = i
             val x = i % w
             val y = i / w
             if (x < minX) minX = x
@@ -93,7 +95,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
             if (y > 0) push(i - w)
             if (y < h - 1) push(i + w)
         }
-        return Component(members.toIntArray(), PanelDetector.Bbox(minX, minY, maxX, maxY))
+        return Component(members, count, PanelDetector.Bbox(minX, minY, maxX, maxY))
     }
 
     private fun isBalloon(
@@ -101,13 +103,12 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         bright: BooleanArray,
         w: Int,
         minArea: Double,
-        maxArea: Double,
     ): Boolean {
         val box = component.bbox
         val bw = box.maxX - box.minX + 1
         val bh = box.maxY - box.minY + 1
         val inComponent = BooleanArray(bw * bh)
-        for (i in component.pixels) inComponent[(i / w - box.minY) * bw + (i % w - box.minX)] = true
+        for (k in 0 until component.size) inComponent[(component.pixels[k] / w - box.minY) * bw + (component.pixels[k] % w - box.minX)] = true
         val outside = floodOutside(inComponent, bw, bh)
         var holes = 0L
         var filled = 0L
@@ -120,7 +121,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
                 if (!bright[(ly + box.minY) * w + lx + box.minX]) holes++
             }
         }
-        if (filled < minArea || filled > maxArea) return false
+        if (filled < minArea) return false
         if (filled.toDouble() / box.area() < config.balloonMinFillRatio) return false
         val density = holes.toDouble() / filled
         return density >= config.balloonTextMinDensity && density <= config.balloonTextMaxDensity

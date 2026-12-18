@@ -79,9 +79,9 @@ class BalloonDetectorTest {
     }
 
     @Test
-    fun `brightThreshold boundary accepts luma above and rejects luma at or below`() {
-        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, fill = 205))).size)
-        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, fill = 195))).size)
+    fun `brightThreshold boundary accepts luma 201 and rejects luma 200`() {
+        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, fill = 201))).size)
+        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, fill = 200))).size)
     }
 
     @Test
@@ -94,6 +94,34 @@ class BalloonDetectorTest {
     fun `textMinDensity boundary accepts sparse enough lettering and rejects sparser`() {
         assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, textStride = 9))).size)
         assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 40))).size)
+    }
+
+    @Test
+    fun `rejects a page-sized bright region as too large`() {
+        assertEquals(0, detect(listOf(Oval(500, 500, 480, 480))).size)
+    }
+
+    @Test
+    fun `rejects a near-solid dark interior as too dense`() {
+        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 1))).size)
+    }
+
+    @Test
+    fun `rejects a thin L-shaped region as insufficiently filled`() {
+        val g = grid(PAGE_SIZE, PAGE_SIZE) { x, y ->
+            when {
+                inL(x, y, 0) -> if (x % 9 < BLOB && y % 9 < BLOB) RIM else WHITE
+                inL(x, y, 3) -> RIM
+                else -> PAGE
+            }
+        }
+        assertEquals(0, BalloonDetector().detect(g).size)
+    }
+
+    private fun inL(x: Int, y: Int, pad: Int): Boolean {
+        val inBox = x in (400 - pad)..(599 + pad) && y in (400 - pad)..(599 + pad)
+        val inArms = x < 450 + pad || y >= 550 - pad
+        return inBox && inArms
     }
 
     private companion object {
