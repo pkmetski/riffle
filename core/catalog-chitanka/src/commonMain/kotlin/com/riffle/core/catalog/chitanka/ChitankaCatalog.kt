@@ -32,6 +32,8 @@ import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import io.ktor.http.encodeURLParameter
 import kotlin.concurrent.Volatile
@@ -134,34 +136,23 @@ class ChitankaCatalog(
         pageSize: Int,
         facet: FacetSelection?,
     ): List<CatalogItem> {
-        val host = browseHostFor(rootId) ?: return emptyList()
         val parse = browseParserFor(rootId) ?: return emptyList()
-        val firstUrl = browseUrlFor(rootId, facet) ?: return emptyList()
+        var url: String? = browseUrlFor(rootId, facet) ?: return emptyList()
 
-        // chitanka.info paginates its Books listings via `.html/N` PATH segments
-        // (`/books/category/x.html/2`, `/new/books.html/2`) — the `?page=` query it is sometimes
-        // handed is silently ignored, so one listing response is NOT the whole catalogue. Follow
-        // the scraper's parsed `nextPagePath` (the authoritative end-of-list signal) until the
-        // requested window is filled or the listing is exhausted, then slice to [pageSize].
-        // gramofonche returns its whole listing on a single page (nextPagePath == null), so this
-        // loop fetches once and the window is a pure slice — preserving the single-response shape.
+        // chitanka.info paginates Books listings via `.html/N` PATH segments, not the `?page=` query
+        // it silently ignores — so one listing response is NOT the whole catalogue. Walk the
+        // scraper's `nextPagePath` (its authoritative end-of-list signal) until the window is filled
+        // or the chain ends; gramofonche's single-page listings have no nextPagePath and fetch once.
         val needed = (page + 1) * pageSize
         val collected = mutableListOf<ChitankaBookSummary>()
         val visited = mutableSetOf<String>()
-        var url: String? = firstUrl
         while (url != null && collected.size < needed && visited.add(url)) {
-            val listing = fetchListing(url, parse)
-            if (listing.items.isEmpty()) break
+            val current = url
+            val listing = fetchListing(current, parse)
             collected += listing.items
-            url = listing.nextPagePath?.let { resolveNextPageUrl(host, it) }
+            url = listing.nextPagePath?.let { ChitankaScraper.toAbsolute(it, current) }
         }
         return collected.map { it.toCatalogItem(rootId) }.drop(page * pageSize).take(pageSize)
-    }
-
-    private fun browseHostFor(rootId: String): String? = when (rootId) {
-        ROOT_BOOKS -> baseUrl
-        ROOT_AUDIOBOOKS -> audiobooksBaseUrl
-        else -> null
     }
 
     private fun browseParserFor(rootId: String): ((String) -> ChitankaListingResult)? = when (rootId) {
@@ -170,16 +161,10 @@ class ChitankaCatalog(
         else -> null
     }
 
-    private fun resolveNextPageUrl(host: String, path: String): String? {
-        if (path.isEmpty()) return null
-        if (path.startsWith("http")) return path
-        return host.trimEnd('/') + if (path.startsWith("/")) path else "/$path"
-    }
-
-    // Session-scoped cache of parsed listing pages keyed by URL. The stateless page-window contract
-    // re-walks from the first page on every loadMore; without this each re-walk re-fetches pages it
-    // already read and chitanka.info throttles aggressive clients (429). Mirrors cachedBooksFacets.
+    // Session cache of parsed listing pages keyed by URL: the stateless page-window re-walks from the
+    // first page on every loadMore, and chitanka.info throttles aggressive clients (429).
     @Volatile private var listingCache: Map<String, ChitankaListingResult> = emptyMap()
+    private val listingCacheMutex = Mutex()
 
     private suspend fun fetchListing(
         url: String,
@@ -187,7 +172,10 @@ class ChitankaCatalog(
     ): ChitankaListingResult {
         listingCache[url]?.let { return it }
         val result = parse(http.getString(url))
-        listingCache = listingCache + (url to result)
+        listingCacheMutex.withLock {
+            listingCache[url]?.let { return it }
+            listingCache = listingCache + (url to result)
+        }
         return result
     }
 
