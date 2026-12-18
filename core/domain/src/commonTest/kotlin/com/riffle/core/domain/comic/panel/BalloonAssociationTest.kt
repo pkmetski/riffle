@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class BalloonAssociationTest {
 
-    private data class Balloon(val cx: Int, val cy: Int, val rx: Int, val ry: Int)
+    private data class Balloon(val cx: Int, val cy: Int, val rx: Int, val ry: Int, val rim: Int = RIM)
 
     private val detector = PanelDetector()
 
@@ -23,6 +23,14 @@ class BalloonAssociationTest {
         return PixelGrid(size, size, luma)
     }
 
+    private fun stackedPanelsPage(balloon: Balloon): PixelGrid {
+        val size = PAGE_SIZE
+        val luma = ByteArray(size * size) { BACKGROUND.toByte() }
+        for ((top, bottom) in STACK_ROWS) for (y in top until bottom) for (x in MARGIN until size - MARGIN) luma[y * size + x] = PANEL.toByte()
+        drawBalloon(luma, size, balloon)
+        return PixelGrid(size, size, luma)
+    }
+
     private fun drawBalloon(luma: ByteArray, size: Int, b: Balloon) {
         for (y in 0 until size) for (x in 0 until size) {
             val dx = (x - b.cx).toDouble() / b.rx
@@ -30,7 +38,7 @@ class BalloonAssociationTest {
             val e = dx * dx + dy * dy
             if (e > 1.0) continue
             val letter = e < TEXT_AREA && (x - b.cx + 1000) % STRIDE < BLOB && (y - b.cy + 1000) % STRIDE < BLOB
-            luma[y * size + x] = (if (e > RIM_INNER || letter) RIM else FILL).toByte()
+            luma[y * size + x] = (if (e > RIM_INNER || letter) b.rim else FILL).toByte()
         }
     }
 
@@ -64,10 +72,27 @@ class BalloonAssociationTest {
 
     @Test
     fun `balloon overlapping two panels equally goes to the lower index`() {
-        val result = detect(twoPanelPage(listOf(Balloon(499, 500, 91, 60))))
+        val grid = twoPanelPage(listOf(Balloon(499, 500, 91, 60)))
+        val box = BalloonDetector().detect(grid).single()
+        val rect = PanelRegion(box.minX, box.minY, box.maxX + 1 - box.minX, box.maxY + 1 - box.minY)
+        val result = detect(grid)
         val (left, right) = result.panels
+        assertEquals(left.overlapFraction(rect), right.overlapFraction(rect), "overlaps must be an exact tie")
         assertNotNull(left.crop)
         assertNull(right.crop)
+    }
+
+    @Test
+    fun `balloon straddling a gutter found by the connected component path grows the owner crop`() {
+        val result = detect(stackedPanelsPage(Balloon(500, 340, 80, 55)))
+        val upper = result.panels.single { it.y < 100 }
+        val middle = result.panels.single { it.y in 300..400 }
+        val lower = result.panels.single { it.y > 700 }
+        assertNull(upper.crop)
+        assertNull(lower.crop)
+        val crop = assertNotNull(middle.crop)
+        assertTrue(crop.y < middle.y, "crop.y ${crop.y} should reach above ${middle.y}")
+        assertEquals(middle.bottom, crop.bottom)
     }
 
     @Test
@@ -88,23 +113,28 @@ class BalloonAssociationTest {
     }
 
     @Test
-    fun `crop box stays within page bounds`() {
-        val grid = twoPanelPage(listOf(Balloon(900, 500, 95, 60)))
+    fun `crop box reaches the page edge without exceeding it`() {
+        val rightEdge = twoPanelPage(listOf(Balloon(904, 500, 95, 60)))
+        val leftEdge = twoPanelPage(listOf(Balloon(95, 500, 95, 60)))
         for (scale in listOf(1, 2)) {
-            val w = grid.width * scale
-            val h = grid.height * scale
-            val result = detector.detect(grid, 0, w, h)
-            val crop = assertNotNull(result.panels.last().crop)
-            assertTrue(crop.x >= 0 && crop.y >= 0, "$crop")
-            assertTrue(crop.right <= w && crop.bottom <= h, "$crop in ${w}x$h")
-            assertTrue(crop.width > 0 && crop.height > 0)
-            assertTrue(crop.right >= 985 * scale, "crop must reach the balloon right edge: $crop")
+            val w = rightEdge.width * scale
+            val h = rightEdge.height * scale
+            val rightCrop = assertNotNull(detector.detect(rightEdge, 0, w, h).panels.last().crop)
+            val leftCrop = assertNotNull(detector.detect(leftEdge, 0, w, h).panels.first().crop)
+            assertTrue(rightCrop.right >= w - EDGE_SLACK * scale, "right crop must reach the page edge: $rightCrop")
+            assertTrue(leftCrop.x <= EDGE_SLACK * scale, "left crop must reach the page edge: $leftCrop")
+            for (crop in listOf(rightCrop, leftCrop)) {
+                assertTrue(crop.x >= 0 && crop.y >= 0 && crop.right <= w && crop.bottom <= h, "$crop in ${w}x$h")
+                assertTrue(crop.width > 0 && crop.height > 0)
+            }
         }
     }
 
     private companion object {
         const val PAGE_SIZE = 1000
+        val STACK_ROWS = listOf(40 to 300, 380 to 640, 720 to 960)
         const val MARGIN = 40
+        const val EDGE_SLACK = 8
         const val LEFT_END = 460
         const val RIGHT_START = 539
         const val PANEL = 60
