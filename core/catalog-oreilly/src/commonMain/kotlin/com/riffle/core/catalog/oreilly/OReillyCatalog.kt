@@ -92,12 +92,8 @@ class OReillyCatalog internal constructor(
     private val onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     /** Called when synthesis finishes or fails, to clear the progress UI. */
     private val onProgressDone: () -> Unit = {},
-    /**
-     * Shared, in-memory cache for the `/api/v2/search/` browse/search listing. Owned by the
-     * singleton factory so it survives the per-navigation rebuild of this catalog; a reopened shelf
-     * then serves from memory instead of re-fetching the whole listing.
-     */
-    private val searchCache: RemoteListingCache<String> = RemoteListingCache(),
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild.
+    private val searchCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : Catalog,
     AudiobookMediaCapability,
     ReadCapability,
@@ -131,7 +127,9 @@ class OReillyCatalog internal constructor(
         facet: FacetSelection?,
     ): List<CatalogItem> {
         val url = api.browseUrl(rootId, page, pageSize)
-        return OReillyParser.parseSearch(searchCache.getOrFetch(url) { api.getJson(url) }, rootId)
+        return searchCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            OReillyParser.parseSearch(api.getJson(url), rootId)
+        }
     }
 
     override suspend fun search(
@@ -142,7 +140,9 @@ class OReillyCatalog internal constructor(
     ): List<CatalogItem> {
         if (query.isBlank()) return emptyList()
         val url = api.searchUrl(query, rootId, page, pageSize)
-        return OReillyParser.parseSearch(searchCache.getOrFetch(url) { api.getJson(url) }, rootId)
+        return searchCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
+            OReillyParser.parseSearch(api.getJson(url), rootId)
+        }
     }
 
     override suspend fun getItem(itemId: String): CatalogItem? {

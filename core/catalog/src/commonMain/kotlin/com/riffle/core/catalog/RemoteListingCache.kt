@@ -45,7 +45,12 @@ class RemoteListingCache<T>(
     ): T {
         mutex.withLock {
             val cached = entries[key]
-            if (cached != null && clock.nowMs() - cached.fetchedAtMs < ttlMs) return cached.value
+            if (cached != null && clock.nowMs() - cached.fetchedAtMs < ttlMs) {
+                // Re-insert to move it to the most-recently-used end (access-order eviction).
+                entries.remove(key)
+                entries[key] = cached
+                return cached.value
+            }
         }
         val value = fetch()
         if (shouldCache(value)) {
@@ -53,8 +58,8 @@ class RemoteListingCache<T>(
                 entries.remove(key)
                 entries[key] = Entry(value, clock.nowMs())
                 while (entries.size > maxEntries) {
-                    val oldest = entries.keys.firstOrNull() ?: break
-                    entries.remove(oldest)
+                    val leastRecentlyUsed = entries.keys.firstOrNull() ?: break
+                    entries.remove(leastRecentlyUsed)
                 }
             }
         }

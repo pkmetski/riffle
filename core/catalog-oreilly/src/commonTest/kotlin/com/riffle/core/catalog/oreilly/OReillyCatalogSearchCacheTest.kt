@@ -1,5 +1,6 @@
 package com.riffle.core.catalog.oreilly
 
+import com.riffle.core.catalog.CatalogItem
 import com.riffle.core.catalog.RemoteListingCache
 import com.riffle.core.common.Clock
 import io.ktor.client.HttpClient
@@ -44,7 +45,7 @@ class OReillyCatalogSearchCacheTest {
         return HttpClient(engine)
     }
 
-    private fun catalog(cache: RemoteListingCache<String>): OReillyCatalog {
+    private fun catalog(cache: RemoteListingCache<List<CatalogItem>>): OReillyCatalog {
         client = newClient()
         val api = OReillyApi(client, cookieHeader = "orm-jwt=x", baseUrl = BASE_URL)
         return OReillyCatalog(
@@ -62,7 +63,7 @@ class OReillyCatalogSearchCacheTest {
 
     @Test
     fun reopenedBrowseServesFromSharedCacheWithoutRefetching() = runTest {
-        val sharedCache = RemoteListingCache<String>(ttlMs = 60_000L, clock = MutableClock(0L))
+        val sharedCache = RemoteListingCache<List<CatalogItem>>(ttlMs = 60_000L, clock = MutableClock(0L))
 
         // First navigation builds a catalog and browses.
         val first = catalog(sharedCache).browse(OReillyRoots.BOOKS, page = 0)
@@ -78,7 +79,7 @@ class OReillyCatalogSearchCacheTest {
 
     @Test
     fun differentPageIsFetchedSeparately() = runTest {
-        val sharedCache = RemoteListingCache<String>(ttlMs = 60_000L, clock = MutableClock(0L))
+        val sharedCache = RemoteListingCache<List<CatalogItem>>(ttlMs = 60_000L, clock = MutableClock(0L))
 
         catalog(sharedCache).browse(OReillyRoots.BOOKS, page = 0)
         client.close()

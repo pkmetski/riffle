@@ -83,6 +83,24 @@ class RemoteListingCacheTest {
     }
 
     @Test
+    fun recentlyReadEntrySurvivesEvictionOverAColderOne() = runTest {
+        val cache = RemoteListingCache<String>(ttlMs = 100_000L, maxEntries = 2, clock = MutableClock(0L))
+        var fetches = 0
+
+        cache.getOrFetch("a") { fetches++; "a" } // [a]
+        cache.getOrFetch("b") { fetches++; "b" } // [a, b]
+        cache.getOrFetch("a") { fetches++; "a2" } // hit → moves a to MRU end → [b, a]
+        cache.getOrFetch("c") { fetches++; "c" } // over cap → evicts LRU (b) → [a, c]
+
+        val aAgain = cache.getOrFetch("a") { fetches++; "a-refetched" } // still cached
+        val bAgain = cache.getOrFetch("b") { fetches++; "b-refetched" } // was evicted
+
+        assertEquals("a", aAgain)
+        assertEquals("b-refetched", bAgain)
+        assertEquals(4, fetches) // a, b, c, b-refetched (the two 'a' reads were hits)
+    }
+
+    @Test
     fun oldestEntryIsEvictedWhenOverCapacity() = runTest {
         val clock = MutableClock(0L)
         val cache = RemoteListingCache<String>(ttlMs = 100_000L, maxEntries = 2, clock = clock)

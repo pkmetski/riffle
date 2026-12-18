@@ -35,9 +35,7 @@ class RadioEsCatalog(
     private val bytesClient: HttpClient,
     private val apiBase: String = RadioEsParser.BASE,
     private val clock: Clock = platformSystemClock,
-    // Owned by the singleton factory so it survives the per-navigation catalog rebuild: a reopened
-    // shelf (and back-navigation) serves the parsed page from memory. On iOS, whose Darwin client
-    // has no HTTP cache, this is the only layer sparing the refetch.
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild.
     private val listingCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : Catalog,
     AudiobookMediaCapability,

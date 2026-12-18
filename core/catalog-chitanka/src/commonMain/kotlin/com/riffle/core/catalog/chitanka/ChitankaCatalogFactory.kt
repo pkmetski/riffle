@@ -16,9 +16,12 @@ import io.ktor.client.HttpClient
 class ChitankaCatalogFactory(
     private val httpClient: HttpClient,
     private val userAgent: String,
-    // One cache for the lifetime of this singleton factory, shared across every catalog it builds.
-    private val listingCache: RemoteListingCache<ChitankaListingResult> = RemoteListingCache(),
 ) : CatalogFactory {
+
+    // One cache for the lifetime of this singleton factory, shared across every catalog it builds.
+    // A private property rather than a constructor param so the public signature doesn't expose the
+    // module-internal [ChitankaListingResult] (EXPOSED_PARAMETER_TYPE).
+    private val listingCache: RemoteListingCache<ChitankaListingResult> = RemoteListingCache()
 
     override val sourceType: SourceType = SourceType.CHITANKA
 

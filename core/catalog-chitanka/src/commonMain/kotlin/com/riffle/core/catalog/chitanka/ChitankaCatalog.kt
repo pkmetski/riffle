@@ -56,7 +56,7 @@ import kotlin.time.measureTimedValue
  *   a wrapper repository layer will (Slice 9, follow-up PR).
  * - Absent: Collections, Playlists, Progress, ReadingSessions, Stats, Bookmarks.
  */
-class ChitankaCatalog(
+class ChitankaCatalog internal constructor(
     private val http: ChitankaHttpClient,
     private val bytesClient: HttpClient,
     // Must match the UA [ChitankaHttpClient] sends for HTML fetches — chitanka.info

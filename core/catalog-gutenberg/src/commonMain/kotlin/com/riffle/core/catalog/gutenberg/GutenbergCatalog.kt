@@ -49,9 +49,7 @@ class GutenbergCatalog(
     private val userAgent: String = "Riffle",
     // Overridable so tests can point the API + download hosts at a MockWebServer.
     private val apiBase: String = GutenbergParser.BASE,
-    // Owned by the singleton factory so it survives the per-navigation catalog rebuild: a reopened
-    // shelf (and back-navigation from a book detail) serves the parsed page from memory. On iOS,
-    // whose Darwin client has no HTTP cache, this is the only layer sparing the refetch.
+    // Owned by the singleton factory so it survives the per-navigation catalog rebuild.
     private val listingCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
 ) : Catalog,
     OfflineBrowseCapability,
@@ -90,10 +88,7 @@ class GutenbergCatalog(
     ): List<CatalogItem> {
         if (rootId != ROOT_BOOKS) return emptyList()
         val url = browseUrlFor(facet, page)
-        // Gutendex returns 32 books per page — smaller than Riffle's typical 50. Slice into the
-        // requested page-size window so an eager caller asking for pageSize=100 gets one Gutendex
-        // page (32 items) rather than mishandled expectations. The cache key is the page URL (facet
-        // + page), so reopening/back-navigation serves the parsed page from memory.
+        // Key on the page URL (facet + page) so reopen/back-nav serves the parsed page from memory.
         val items = listingCache.getOrFetch(url, shouldCache = { it.isNotEmpty() }) {
             GutenbergParser.parseListing(http.getString(url)).items.map { it.toCatalogItem() }
         }
