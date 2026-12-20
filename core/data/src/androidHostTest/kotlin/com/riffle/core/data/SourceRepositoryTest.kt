@@ -32,7 +32,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ServerRepositoryTest {
+class SourceRepositoryTest {
 
     private val fakeServerInfoApi = object : AbsServerInfoApi {
         override suspend fun getServerInfo(baseUrl: String, token: String, insecureAllowed: Boolean): String? = null

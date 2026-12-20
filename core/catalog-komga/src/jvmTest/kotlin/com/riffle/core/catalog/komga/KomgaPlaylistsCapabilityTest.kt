@@ -238,7 +238,7 @@ class KomgaPlaylistsCapabilityTest {
     // silent no-op. This test locks in the seeded-POST behaviour that fixes it.
     @Test fun `createPlaylist with initialItemId POSTs seeded readlist when none matches`() = runTest {
         enqueueMe()
-        server.enqueue(readListPage(/* empty page */))
+        server.enqueue(readListPage())
         server.enqueue(
             MockResponse().setBody(
                 """{"id":"RL_NEW","name":"To Read","bookIds":["B_SEED"],"ownerId":"USER_ME"}"""
