@@ -70,6 +70,7 @@ import io.ktor.utils.io.jvm.javaio.toByteReadChannel
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
+import kotlin.math.min
 import java.io.File
 import java.io.FileInputStream
 
@@ -173,17 +174,22 @@ class AbsCatalog(
                         totalFiles = uploadBatches.size,
                     ),
                 )
-                val result = libraryApi.uploadBook(
-                    baseUrl = config.baseUrl,
-                    libraryId = request.libraryId,
-                    // ABS requires the configured library-folder id here. ABS creates the actual
-                    // item directory beneath it from author/series/title metadata.
-                    metadata = request.metadata.toNetworkUploadMetadata(request.folderId),
-                    files = files,
-                    token = config.token,
-                    insecureAllowed = config.insecureAllowed,
-                )
-                result.unwrap()
+                // Retry on a transient connection failure (e.g. a VPN/tunnel resetting the TCP
+                // flow mid-send while the route stays up — surfaces as CatalogException.Offline).
+                // ABS keys the item by its author/title folder, so re-sending the same book lands
+                // in the same directory and reconciliation still resolves a single item.
+                retryOnTransient("upload") {
+                    libraryApi.uploadBook(
+                        baseUrl = config.baseUrl,
+                        libraryId = request.libraryId,
+                        // ABS requires the configured library-folder id here. ABS creates the actual
+                        // item directory beneath it from author/series/title metadata.
+                        metadata = request.metadata.toNetworkUploadMetadata(request.folderId),
+                        files = files,
+                        token = config.token,
+                        insecureAllowed = config.insecureAllowed,
+                    ).unwrap()
+                }
             }
             request.onProgress(
                 CatalogImportProgress(
@@ -227,6 +233,29 @@ class AbsCatalog(
         } finally {
             tempFiles.forEach(File::delete)
         }
+    }
+
+    /**
+     * Run [block], retrying only on a transient connection failure ([CatalogException.Offline], which
+     * wraps an IOException such as a tunnel resetting the TCP flow). Non-transient failures (auth,
+     * server errors, parse) are not retryable and propagate immediately. Backs off between tries and
+     * rethrows the last transient failure once [UPLOAD_RETRY_ATTEMPTS] are exhausted.
+     */
+    private suspend fun <T> retryOnTransient(label: String, block: suspend () -> T): T {
+        var lastOffline: CatalogException.Offline? = null
+        repeat(UPLOAD_RETRY_ATTEMPTS) { attempt ->
+            try {
+                return block()
+            } catch (cause: CancellationException) {
+                throw cause
+            } catch (cause: CatalogException.Offline) {
+                lastOffline = cause
+                if (attempt < UPLOAD_RETRY_ATTEMPTS - 1) {
+                    delay(min(UPLOAD_RETRY_BASE_DELAY_MS shl attempt, UPLOAD_RETRY_MAX_DELAY_MS))
+                }
+            }
+        }
+        throw lastOffline ?: CatalogException.Offline(IllegalStateException("$label failed"))
     }
 
     private suspend fun materializeImportFile(file: com.riffle.core.catalog.CatalogImportFile): File {
@@ -336,7 +365,9 @@ class AbsCatalog(
             }?.let {
                 if (request.claimDestinationItem(it.id)) return ReconciledDestinationItem(it.id, it.addedAt)
             }
-            if (attempt < RECONCILIATION_ATTEMPTS - 1) delay(RECONCILIATION_DELAY_MS)
+            if (attempt < RECONCILIATION_ATTEMPTS - 1) {
+                delay(RECONCILIATION_DELAY_MS)
+            }
         }
         return null
     }
@@ -760,6 +791,13 @@ class AbsCatalog(
         const val RECONCILIATION_LIMIT = 1_000
         const val RESCAN_INTERVAL_ATTEMPTS = 5
         const val METADATA_SETTLE_DELAY_MS = 14_000L
+
+        // Upload is retried on a transient connection abort (VPN/tunnel resetting the TCP flow mid
+        // send while the route stays reachable). 4 tries with 1s/2s/4s backoff covers a multi-second
+        // blip; a genuinely-down server still fails fast via the non-transient error paths.
+        const val UPLOAD_RETRY_ATTEMPTS = 4
+        const val UPLOAD_RETRY_BASE_DELAY_MS = 1_000L
+        const val UPLOAD_RETRY_MAX_DELAY_MS = 8_000L
     }
 
     // endregion

@@ -470,6 +470,40 @@ class AbsCatalogTest {
         assertTrue(phases.contains(CatalogImportPhase.Finalizing))
     }
 
+    @Test fun `importBook retries the upload after a transient connection abort`() = runTest {
+        // The first two upload attempts fail with a transient Offline (a tunnel resetting the TCP
+        // flow); the third succeeds. Without retry the whole import would fail on the first abort.
+        libraryApi.uploadOfflineUntilAttempt = 2
+        libraryApi.libraryItems["lib-a"] = listOf(
+            item("created", title = "A title", author = "An author", addedAt = clock.now + 1),
+        )
+
+        val result = catalog.importBook(
+            CatalogImportRequest(
+                libraryId = "lib-a",
+                folderId = "folder-a",
+                metadata = CatalogImportMetadata(title = "A title", author = "An author"),
+                files = listOf(
+                    CatalogImportFile(
+                        fileName = "book.epub",
+                        mimeType = "application/epub+zip",
+                        withStream = { block ->
+                            block(object : CatalogFileStream {
+                                override val contentLength = 1L
+                                override val channel = ByteReadChannel(byteArrayOf(1))
+                            })
+                        },
+                    ),
+                ),
+            ),
+        )
+
+        val uploaded = result as CatalogImportResult.Uploaded
+        assertEquals("created", uploaded.destinationItemId)
+        assertEquals(3, libraryApi.uploadAttemptCount)
+        assertEquals(1, libraryApi.uploadCalls.size)
+    }
+
     @Test fun `importBook triggers recovery scanLibrary when item does not appear within RESCAN_INTERVAL_ATTEMPTS polls`() = runTest {
         // Simulate the item not appearing until after RESCAN_INTERVAL_ATTEMPTS (5) polls.
         // The reconciliation loop must call scanLibrary at that point, not before.
@@ -1385,6 +1419,9 @@ private class FakeAbsLibraryApi : AbsLibraryApi {
     var delayItemsUntilPoll: Int = 0
     // When set, getRecentlyAddedLibraryItems returns this map's items after delayItemsUntilPoll polls.
     val libraryItemsAfterDelay = mutableMapOf<String, List<NetworkLibraryItem>>()
+    // When > 0, the first N uploadBook calls return a transient Offline result.
+    var uploadOfflineUntilAttempt: Int = 0
+    var uploadAttemptCount: Int = 0
 
     override suspend fun uploadBook(
         baseUrl: String,
@@ -1394,6 +1431,9 @@ private class FakeAbsLibraryApi : AbsLibraryApi {
         token: String,
         insecureAllowed: Boolean,
     ): NetworkResult<Unit> {
+        if (uploadAttemptCount++ < uploadOfflineUntilAttempt) {
+            return NetworkResult.Offline(java.io.IOException("Software caused connection abort"))
+        }
         lastUploadLibraryId = libraryId
         lastUploadMetadata = metadata
         lastUploadFiles = files
