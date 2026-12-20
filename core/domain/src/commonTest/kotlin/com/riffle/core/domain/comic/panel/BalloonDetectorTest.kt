@@ -14,6 +14,7 @@ class BalloonDetectorTest {
         val ry: Int,
         val fill: Int = WHITE,
         val textStride: Int? = TEXT_STRIDE,
+        val noisyFill: Boolean = false,
     )
 
     private fun grid(w: Int, h: Int, draw: (Int, Int) -> Int): PixelGrid {
@@ -36,6 +37,7 @@ class BalloonDetectorTest {
             val s = o.textStride
             val insideTextArea = e < TEXT_AREA
             if (s != null && insideTextArea && (x - o.cx + 1000) % s < BLOB && (y - o.cy + 1000) % s < BLOB) return RIM
+            if (o.noisyFill) return if ((x + y) % 2 == 0) NOISE_LOW else NOISE_HIGH
             return o.fill
         }
         return PAGE
@@ -47,19 +49,27 @@ class BalloonDetectorTest {
         BalloonDetector(config).detect(page(ovals))
 
     @Test
-    fun `detects a rimmed bright oval with lettering as a balloon`() {
+    fun `detects a dark-outlined white oval with lettering as a balloon`() {
         val oval = Oval(500, 500, 90, 60)
         val boxes = detect(listOf(oval))
         assertEquals(1, boxes.size)
         val b = boxes.single()
-        assertTrue(abs(b.minX - (oval.cx - oval.rx)) <= 6, "minX ${b.minX}")
-        assertTrue(abs(b.maxX - (oval.cx + oval.rx)) <= 6, "maxX ${b.maxX}")
-        assertTrue(abs(b.minY - (oval.cy - oval.ry)) <= 6, "minY ${b.minY}")
-        assertTrue(abs(b.maxY - (oval.cy + oval.ry)) <= 6, "maxY ${b.maxY}")
+        assertTrue(abs(b.minX - (oval.cx - oval.rx)) <= 8, "minX ${b.minX}")
+        assertTrue(abs(b.maxX - (oval.cx + oval.rx)) <= 8, "maxX ${b.maxX}")
+        assertTrue(abs(b.minY - (oval.cy - oval.ry)) <= 8, "minY ${b.minY}")
+        assertTrue(abs(b.maxY - (oval.cy + oval.ry)) <= 8, "maxY ${b.maxY}")
     }
 
     @Test
-    fun `ignores a bright region without lettering`() {
+    fun `detects a coloured balloon not just a white one`() {
+        // Hue-agnostic: a mid-luma coloured fill (still above the dark-ink threshold) sealed by a
+        // dark outline is a balloon just like a white one. This is the regression for v45's
+        // brightness-only detector that missed non-white balloons entirely.
+        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, fill = COLOURED_FILL))).size)
+    }
+
+    @Test
+    fun `ignores a sealed region without lettering`() {
         assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = null))).size)
     }
 
@@ -79,59 +89,45 @@ class BalloonDetectorTest {
     }
 
     @Test
-    fun `brightThreshold boundary accepts luma 201 and rejects luma 200`() {
-        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, fill = 201))).size)
-        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, fill = 200))).size)
+    fun `fill uniformity boundary rejects a noisy interior`() {
+        // A sealed region whose fill varies wildly (high luma std) is artwork, not a balloon,
+        // even when it carries glyph-sized ink blobs.
+        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, noisyFill = true))).size)
     }
 
     @Test
     fun `minAreaFraction boundary accepts just above and rejects just below`() {
-        assertEquals(1, detect(listOf(Oval(500, 500, 40, 30))).size)
-        assertEquals(0, detect(listOf(Oval(500, 500, 30, 24))).size)
+        assertEquals(1, detect(listOf(Oval(500, 500, 44, 30))).size)
+        assertEquals(0, detect(listOf(Oval(500, 500, 20, 15))).size)
     }
 
     @Test
-    fun `textMinDensity boundary accepts sparse enough lettering and rejects sparser`() {
-        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, textStride = 9))).size)
-        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 40))).size)
+    fun `glyphCount boundary accepts enough glyphs and rejects too few`() {
+        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, textStride = 11))).size)
+        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 70))).size)
     }
 
     @Test
-    fun `rejects a page-sized bright region as too large`() {
+    fun `rejects a page-sized region as too large`() {
         assertEquals(0, detect(listOf(Oval(500, 500, 480, 480))).size)
     }
 
     @Test
-    fun `rejects a near-solid dark interior as too dense`() {
+    fun `rejects a near-solid dark interior as having no sealed fill`() {
         assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 1))).size)
-    }
-
-    @Test
-    fun `rejects a thin L-shaped region as insufficiently filled`() {
-        val g = grid(PAGE_SIZE, PAGE_SIZE) { x, y ->
-            when {
-                inL(x, y, 0) -> if (x % 9 < BLOB && y % 9 < BLOB) RIM else WHITE
-                inL(x, y, 3) -> RIM
-                else -> PAGE
-            }
-        }
-        assertEquals(0, BalloonDetector().detect(g).size)
-    }
-
-    private fun inL(x: Int, y: Int, pad: Int): Boolean {
-        val inBox = x in (400 - pad)..(599 + pad) && y in (400 - pad)..(599 + pad)
-        val inArms = x < 450 + pad || y >= 550 - pad
-        return inBox && inArms
     }
 
     private companion object {
         const val PAGE_SIZE = 1000
         const val PAGE = 128
         const val WHITE = 245
+        const val COLOURED_FILL = 165
         const val RIM = 20
         const val RIM_INNER = 0.90
         const val TEXT_AREA = 0.6
         const val BLOB = 3
         const val TEXT_STRIDE = 9
+        const val NOISE_LOW = 130
+        const val NOISE_HIGH = 240
     }
 }

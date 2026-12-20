@@ -377,6 +377,9 @@ class JsonPanelStore constructor(
          *      wrong reading order (panels are stored ordered).
          * v45: PanelRegion gains an optional crop box for balloon-aware Panel-View zoom. v44 caches
          *      hold no crop box; re-detect to populate balloon crops.
+         * v46: balloon detection is hue-agnostic (keyed on the dark outline, not fill brightness),
+         *      so it now finds coloured balloons and balloons that overflow into white gutters. v45
+         *      caches miss those crops (or carry brightness-era crops); re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 

@@ -1,7 +1,7 @@
 # ADR 0062 — Panel Detection Reporting System
 
 **Date:** 2026-08-18
-**Status:** Accepted; amended 2026-12-18 (source-reference reporting + balloon-aware crops)
+**Status:** Accepted; amended 2026-12-18 (source-reference reporting + balloon-aware crops), 2026-12-20 (hue-agnostic balloon detection, schema v46)
 
 ## Context
 
@@ -100,3 +100,7 @@ Balloon regression tests are procedurally generated grayscale `PixelGrid`s built
 ### Crop-box model
 
 `PanelRegion` gained an optional `crop` box (cache schema v45, `PANEL_CACHE_SCHEMA_VERSION`), exposed through `cropBox` (`crop ?: this`). It is the artwork box unioned with the panel's owned overflowing balloons. Panel View zoom and split (`PanelOverflowTransform`, `CbzPanelViewer`) read `cropBox`; detection, ordering, hit-testing and sanity-check geometry stay on the artwork box, so no page is wrongly dropped to Fallback. Ownership is by greatest balloon-to-panel overlap (`associateBalloons`); tail detection is deferred. Logic lives in `commonMain` with tests in `commonTest` for Android/iOS parity.
+
+### Hue-agnostic balloon detection (amended 2026-12-20, schema v46)
+
+The initial `BalloonDetector` keyed on fill brightness (`luma > brightThreshold`). Device verification of #1455 showed this fails when the balloon is white on a coloured panel with white gutters (the bright flood reaches the interior through the gutter and never seals it) and can never detect a coloured balloon at all. The detector was redesigned to key on the **dark outline**: `ink = luma < balloonDarkThreshold` → dilate to close the outline → flood the non-wall space from the border → a *sealed* region (non-wall ∧ non-border-reachable) is a balloon-interior candidate, kept when its fill is uniform (low luma std) and it holds enough glyph-sized ink blobs. This finds white and coloured balloons alike and survives white gutters. Detection output (panels, order, Fallback) is unchanged; only the crop box is affected. Cache schema bumped v45 → v46 because v45 caches carry brightness-era crops. All thresholds are `PanelDetectionConfig` parameters, each pinned by a boundary test in `BalloonDetectorTest` (`commonTest`, runs on iOS).

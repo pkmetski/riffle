@@ -220,19 +220,31 @@ data class PanelDetectionConfig(
      */
     val energyValleyMinPartialGutterFraction: Double = 0.15,
 
-    // ── Speech-balloon detection ──────────────────────────────────────────────
+    // ── Speech-balloon detection (hue-agnostic; keyed on the dark outline) ──────
+    //
+    // A balloon is a uniform-fill region (any colour) sealed by a dark ink outline
+    // and holding glyph-row lettering. Keying on the outline rather than on fill
+    // brightness detects white AND coloured balloons, and a balloon that overflows
+    // into a white gutter is still sealed by its own outline (the brightness-based
+    // predecessor lost exactly those overflowing balloons to the gutter/margin network).
 
-    /** A pixel is balloon-bright when its luma is strictly above this value. */
-    val balloonBrightThreshold: Int = 200,
+    /** A pixel is ink (outline/lettering) when its luma is strictly below this value. */
+    val balloonDarkThreshold: Int = 115,
 
-    /** Enclosed bright region must cover between these fractions of the page. */
-    val balloonMinAreaFraction: Double = 0.003,
+    /** Dilation (px) applied to the ink mask to bridge thin gaps in a balloon outline. */
+    val balloonDarkDilation: Int = 1,
+
+    /** A balloon's sealed fill must cover between these fractions of the page. */
+    val balloonMinAreaFraction: Double = 0.0015,
     val balloonMaxAreaFraction: Double = 0.05,
 
-    /** Lettering: fraction of the filled balloon interior that is non-bright. */
-    val balloonTextMinDensity: Double = 0.02,
-    val balloonTextMaxDensity: Double = 0.5,
+    /** Max standard deviation of fill luma — a balloon fill is flat; artwork is textured. */
+    val balloonFillUniformityMaxStd: Double = 14.0,
 
-    /** Filled area over bbox area must be at least this (rounded shapes are ~0.78). */
-    val balloonMinFillRatio: Double = 0.6,
+    /** A balloon must hold at least this many glyph-sized ink components (lettering). */
+    val balloonMinGlyphs: Int = 10,
+
+    /** Ink component pixel-area bounds that count as a glyph (excludes the outline and specks). */
+    val balloonGlyphMinArea: Int = 4,
+    val balloonGlyphMaxArea: Int = 400,
 )
