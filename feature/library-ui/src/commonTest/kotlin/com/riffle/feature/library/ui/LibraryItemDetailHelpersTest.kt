@@ -89,6 +89,51 @@ class LibraryItemDetailHelpersTest {
         )
     }
 
+    @Test
+    fun coverDimensionsUsesCoverRatioWhenProvidedSoWideCoversAreNotCropped() {
+        assertEquals(
+            CoverDimensions(360f, 180f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = false, coverHeightToWidthRatio = 0.5f),
+        )
+    }
+
+    @Test
+    fun coverDimensionsFallsBackToPortraitWhenCoverRatioNull() {
+        assertEquals(
+            CoverDimensions(360f, 540f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = false, coverHeightToWidthRatio = null),
+        )
+    }
+
+    @Test
+    fun coverDimensionsIgnoresNonPositiveCoverRatio() {
+        assertEquals(
+            CoverDimensions(360f, 540f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = false, coverHeightToWidthRatio = 0f),
+        )
+    }
+
+    @Test
+    fun coverDimensionsClampsHeightUsingCoverRatio() {
+        assertEquals(
+            CoverDimensions(150f, 300f),
+            coverDimensions(
+                availableWidthDp = 360f,
+                isAudiobook = false,
+                maxHeightDp = 300f,
+                coverHeightToWidthRatio = 2f,
+            ),
+        )
+    }
+
+    @Test
+    fun coverDimensionsKeepsAudiobookSquareEvenWithCoverRatio() {
+        assertEquals(
+            CoverDimensions(360f, 360f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = true, coverHeightToWidthRatio = 0.5f),
+        )
+    }
+
     // formatCompactDuration -------------------------------------------------------
 
     @Test

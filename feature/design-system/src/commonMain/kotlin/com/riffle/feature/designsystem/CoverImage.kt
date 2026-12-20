@@ -59,13 +59,15 @@ fun CoverImage(
     modifier: Modifier = Modifier,
     instrumentationKind: String = "item",
     instrumentationKey: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
+    onImageSizeResolved: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     // A Box, not two siblings: the artwork is drawn *over* the placeholder, so a caller that is
     // a Column or a Row would otherwise stack them instead of layering them.
     Box(modifier = modifier) {
         DefaultCoverPlaceholder(isAudiobook = isAudiobook, modifier = Modifier.fillMaxSize())
         if (!url.isNullOrBlank()) {
-            RemoteCover(url, token, contentDescription, instrumentationKind, instrumentationKey)
+            RemoteCover(url, token, contentDescription, instrumentationKind, instrumentationKey, contentScale, onImageSizeResolved)
         }
     }
 }
@@ -77,6 +79,8 @@ private fun RemoteCover(
     contentDescription: String?,
     instrumentationKind: String,
     instrumentationKey: String?,
+    contentScale: ContentScale,
+    onImageSizeResolved: ((widthPx: Int, heightPx: Int) -> Unit)?,
 ) {
     val reporter = LocalCoverLoadReporter.current
     val header = token.asAuthHeader()
@@ -115,7 +119,13 @@ private fun RemoteCover(
             }
             .build(),
         contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
+        contentScale = contentScale,
+        onSuccess = { state ->
+            val image = state.result.image
+            if (image.width > 0 && image.height > 0) {
+                onImageSizeResolved?.invoke(image.width, image.height)
+            }
+        },
         modifier = Modifier.fillMaxSize(),
     )
 }
