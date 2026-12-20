@@ -89,6 +89,55 @@ private val COLUMN_COUNT_OVERRIDE_CSS: String =
     }
     """.trimIndent()
 
+/**
+ * Stable id for the render-blocking column-count `<style>` injected into every reflowable EPUB
+ * resource *before first paint*. Distinct from the post-load `riffle-typography-override` id so the
+ * two injections never collide: this one guarantees the correct column count on the very first paint
+ * of each chapter (including off-screen preloaded resources), the other carries the full typography
+ * override bundle after load.
+ */
+const val COLUMN_COUNT_STYLE_ID: String = "riffle-column-count"
+
+/**
+ * The `<style>` element injected at resource-load time so a chapter paints its final column count
+ * immediately. ReadiumCSS only sets `--USER__colCount` inline on `<html>` pre-paint but gates the
+ * actual `column-count` rule behind `@media (min-width: 60em)`; below that width a chapter would
+ * paint one column and then reflow to two once a post-load script arrived. Carrying this ungated
+ * rule in the served HTML closes that gap. The rule is value-agnostic — it reads the inline
+ * `--USER__colCount` variable — so it stays correct across live column-count toggles with no
+ * re-injection.
+ */
+val COLUMN_COUNT_STYLE_ELEMENT: String =
+    "<style id=\"$COLUMN_COUNT_STYLE_ID\">\n$COLUMN_COUNT_OVERRIDE_CSS\n</style>"
+
+/**
+ * Whether a resource at [path] is a reflowable (X)HTML content document that should receive the
+ * pre-paint column-count `<style>`. Deliberately excludes stylesheets, images, fonts and the OPF/NCX
+ * so the transform never touches resources the publication parser reads as XML or binary.
+ */
+fun isReflowableHtmlPath(path: String?): Boolean {
+    val ext = (path ?: return false).substringAfterLast('.', "").lowercase()
+    return ext == "xhtml" || ext == "html" || ext == "htm"
+}
+
+private val HEAD_CLOSE_REGEX = Regex("</head>", RegexOption.IGNORE_CASE)
+
+/**
+ * Inserts [COLUMN_COUNT_STYLE_ELEMENT] immediately before the first `</head>` in [html]. Idempotent
+ * (a resource already carrying [COLUMN_COUNT_STYLE_ID] is returned unchanged) and a no-op when the
+ * document has no `</head>` — in which case the post-load install script remains the fallback.
+ */
+fun injectColumnCountStyleElement(html: String): String {
+    if (html.contains("id=\"$COLUMN_COUNT_STYLE_ID\"")) return html
+    val match = HEAD_CLOSE_REGEX.find(html) ?: return html
+    return buildString(html.length + COLUMN_COUNT_STYLE_ELEMENT.length + 1) {
+        append(html, 0, match.range.first)
+        append(COLUMN_COUNT_STYLE_ELEMENT)
+        append('\n')
+        append(html, match.range.first, html.length)
+    }
+}
+
 fun typographyOverrideCss(): String =
     (
         TYPOGRAPHY_OVERRIDES.values.joinToString("\n") { override ->

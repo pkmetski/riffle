@@ -402,6 +402,23 @@ final class EpubReaderTests: XCTestCase {
                       "Install script must contain triple --USER__textAlign gate to beat Readium's (0,2,4) rule")
     }
 
+    func testTypographyOverrideInstallScriptContainsUngatedColumnCountRule() {
+        // iOS parity for the chapter-start column reflow fix: iOS injects the typography override as
+        // a WKUserScript at .atDocumentEnd on every spread load (including preloaded, off-screen
+        // spreads), so each chapter paints its final column count on first paint — no visible 1->2
+        // reflow at chapter start. The Android equivalent bakes the same rule into the served HTML
+        // (ColumnCountCssResource). This pins that the pre-paint script keeps the *ungated*
+        // column-count rule; ReadiumCSS's own rule is gated behind @media(min-width:60em) and is
+        // inert on sub-60em paginated viewports.
+        let script = TypographyOverrideKt.TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT
+        XCTAssertTrue(
+            script.range(of: "column-count:\\s*var\\(--USER__colCount\\)\\s*!important", options: .regularExpression) != nil,
+            "Pre-paint install script must re-assert column-count from var(--USER__colCount) !important"
+        )
+        XCTAssertFalse(script.contains("@media"),
+                       "Column-count rule must stay ungated in the pre-paint script, or it regresses below 60em")
+    }
+
     func testApplyReaderPreferencesWithJustifyTextSetsTextAlignJustify() {
         // Verify the bridge side still correctly maps justifyText:true → textAlign:.justify
         // (the Readium preference that sets --USER__textAlign on :root so the injected CSS
