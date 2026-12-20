@@ -44,7 +44,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.feature.designsystem.RiffleIcons
@@ -290,7 +289,6 @@ internal fun CbzProgressStatusBar(
                 text = "${currentPage + 1}",
                 style = labelStyle,
                 color = labelColor,
-                textAlign = TextAlign.Start,
                 modifier = Modifier.testTag(TestTags.CBZ_PAGE_PROGRESS_CURRENT),
             )
             Spacer(modifier = Modifier.width(PAGE_NUMBER_RAIL_GAP))
@@ -316,7 +314,6 @@ internal fun CbzProgressStatusBar(
                 text = "-${pageCount - currentPage - 1}",
                 style = labelStyle,
                 color = labelColor,
-                textAlign = TextAlign.End,
                 modifier = Modifier.testTag(TestTags.CBZ_PAGE_PROGRESS_REMAINING),
             )
         }
