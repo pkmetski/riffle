@@ -16,7 +16,9 @@ plugins {
 kotlin {
     android {
         namespace = "com.riffle.feature.player.ui"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 24
 
         withHostTest {}
