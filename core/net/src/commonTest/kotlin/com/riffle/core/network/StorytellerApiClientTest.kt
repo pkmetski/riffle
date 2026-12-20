@@ -36,10 +36,16 @@ class StorytellerApiClientTest {
         val req = engine.requestHistory[0]
         assertEquals(req.method.value, "POST")
         assertEquals(req.url.encodedPath, "/api/token")
-        assertTrue(capturedBody.contains("name=username") || capturedBody.contains("name=\"username\""), "body should carry multipart username field, was: $capturedBody")
+        assertTrue(
+            capturedBody.contains("name=username") || capturedBody.contains("name=\"username\""),
+            "body should carry multipart username field, was: $capturedBody",
+        )
         assertTrue(capturedBody.contains("plamen"), "body should carry the username value, was: $capturedBody")
         assertTrue(capturedBody.contains("secret"), "body should carry the password value, was: $capturedBody")
-        assertTrue(capturedBody.contains("Content-Disposition: form-data") || capturedContentType.startsWith("multipart/form-data"), "body should be multipart, was: $capturedBody")
+        assertTrue(
+            capturedBody.contains("Content-Disposition: form-data") || capturedContentType.startsWith("multipart/form-data"),
+            "body should be multipart, was: $capturedBody",
+        )
     }
 
     @Test
@@ -82,7 +88,8 @@ class StorytellerApiClientTest {
             """[
                 {"id":1385738337074647,"title":"The Martian: A Novel","authors":[{"name":"Andy Weir","file_as":"Andy Weir","role":"aut"}],"processing_status":null},
                 {"id":2941916867078952,"title":"The Early Asimov - 2","authors":[{"name":"Isaac Asimov","file_as":"Isaac Asimov","role":"aut"}],"processing_status":null}
-            ]""".trimIndent() to HttpStatusCode.OK,
+            ]
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.listReadalouds(BASE_URL, "tok", false)

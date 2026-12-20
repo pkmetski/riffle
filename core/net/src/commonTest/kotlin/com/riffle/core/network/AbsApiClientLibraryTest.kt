@@ -14,7 +14,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraries success parses all libraries`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"libraries":[{"id":"lib-1","name":"My Books","mediaType":"book"},{"id":"lib-2","name":"Podcasts","mediaType":"podcast"}]}""" to HttpStatusCode.OK,
+            """{"libraries":[{"id":"lib-1","name":"My Books","mediaType":"book"},{"id":"lib-2","name":"Podcasts","mediaType":"podcast"}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraries(BASE_URL, "token-abc", false)
         assertTrue(result is NetworkResult.Success)
@@ -28,7 +29,9 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraries parses audiobooksOnly from settings`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"libraries":[{"id":"lib-1","name":"Books","mediaType":"book","settings":{"audiobooksOnly":false}},{"id":"lib-2","name":"Audiobooks","mediaType":"book","settings":{"audiobooksOnly":true}}]}""" to HttpStatusCode.OK,
+            """{"libraries":[{"id":"lib-1","name":"Books","mediaType":"book","settings":{"audiobooksOnly":false}},""" +
+                """{"id":"lib-2","name":"Audiobooks","mediaType":"book","settings":{"audiobooksOnly":true}}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraries(BASE_URL, "token", false)
         val success = result as NetworkResult.Success
@@ -66,10 +69,13 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems marks ebook items as supported and audiobook items as unsupported`() = runTest {
         val (_, client) = mockAbsClient(
-            ("""{"results":[""" +
-                """{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"My Ebook","authorName":"Author A"},"ebookFormat":"epub"},"userMediaProgress":{"progress":0.5,"ebookProgress":0.42}},""" +
-                """{"id":"item-2","libraryId":"lib-1","media":{"metadata":{"title":"My Audiobook","authorName":"Author B"}}}""" +
-                """]}""") to HttpStatusCode.OK,
+            (
+                """{"results":[""" +
+                    """{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"My Ebook","authorName":"Author A"},"ebookFormat":"epub"},""" +
+                    """"userMediaProgress":{"progress":0.5,"ebookProgress":0.42}},""" +
+                    """{"id":"item-2","libraryId":"lib-1","media":{"metadata":{"title":"My Audiobook","authorName":"Author B"}}}""" +
+                    """]}"""
+                ) to HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token-abc", false)
         assertTrue(result is NetworkResult.Success)
@@ -83,12 +89,14 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems sets hasAudio from numAudioFiles and numTracks false when absent`() = runTest {
         val (_, client) = mockAbsClient(
-            ("""{"results":[""" +
-                """{"id":"ebook","libraryId":"lib-1","media":{"metadata":{"title":"Ebook","authorName":"A"},"ebookFormat":"epub"}},""" +
-                """{"id":"audio","libraryId":"lib-1","media":{"metadata":{"title":"Audiobook","authorName":"B"},"numAudioFiles":6,"duration":39214.5}},""" +
-                """{"id":"audio-tracks","libraryId":"lib-1","media":{"metadata":{"title":"Audiobook2","authorName":"C"},"numTracks":3}},""" +
-                """{"id":"combined","libraryId":"lib-1","media":{"metadata":{"title":"Both","authorName":"D"},"ebookFormat":"epub","numAudioFiles":2}}""" +
-                """]}""") to HttpStatusCode.OK,
+            (
+                """{"results":[""" +
+                    """{"id":"ebook","libraryId":"lib-1","media":{"metadata":{"title":"Ebook","authorName":"A"},"ebookFormat":"epub"}},""" +
+                    """{"id":"audio","libraryId":"lib-1","media":{"metadata":{"title":"Audiobook","authorName":"B"},"numAudioFiles":6,"duration":39214.5}},""" +
+                    """{"id":"audio-tracks","libraryId":"lib-1","media":{"metadata":{"title":"Audiobook2","authorName":"C"},"numTracks":3}},""" +
+                    """{"id":"combined","libraryId":"lib-1","media":{"metadata":{"title":"Both","authorName":"D"},"ebookFormat":"epub","numAudioFiles":2}}""" +
+                    """]}"""
+                ) to HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token-abc", false)
         val items = (result as NetworkResult.Success).value.associateBy { it.id }
@@ -103,7 +111,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems uses 0 progress when userMediaProgress is null`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Unread Book","authorName":"Author B"},"ebookFormat":"pdf"}}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Unread Book","authorName":"Author B"},"ebookFormat":"pdf"}}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token-abc", false)
         val success = result as NetworkResult.Success
@@ -138,7 +147,9 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems parses addedAt timestamp`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","addedAt":1708369906982,"media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"item-1","libraryId":"lib-1","addedAt":1708369906982,"media":{""" +
+                """"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token", false)
         val success = result as NetworkResult.Success
@@ -183,7 +194,9 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems parses updatedAt timestamp`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","updatedAt":1719000000000,"media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"item-1","libraryId":"lib-1","updatedAt":1719000000000,"media":{""" +
+                """"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token", false)
         val success = result as NetworkResult.Success
@@ -193,7 +206,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems sets updatedAt to null when field is absent`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token", false)
         val success = result as NetworkResult.Success
@@ -203,7 +217,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems sets addedAt to null when field is absent`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token", false)
         val success = result as NetworkResult.Success
@@ -224,7 +239,8 @@ class AbsApiClientLibraryTest {
                     {"id":"p2","userId":"u","libraryItemId":"item-2","mediaItemType":"book",
                      "progress":0.0,"ebookProgress":0.5,"isFinished":false,
                      "lastUpdate":1779642817411}
-                ]}""".trimIndent() to HttpStatusCode.OK,
+                ]}
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.getUserProgress(BASE_URL, "tok", false)
@@ -247,7 +263,8 @@ class AbsApiClientLibraryTest {
                 "mediaProgress":[
                     {"libraryItemId":"audio-1","mediaItemType":"book",
                      "progress":0.42,"ebookProgress":0.0,"isFinished":false,"lastUpdate":1780170049396}
-                ]}""".trimIndent() to HttpStatusCode.OK,
+                ]}
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.getUserProgress(BASE_URL, "tok", false)
@@ -270,7 +287,8 @@ class AbsApiClientLibraryTest {
                     {"libraryItemId":"audio-1","mediaItemType":"book",
                      "progress":0.05,"ebookProgress":0.0,"currentTime":148.3,"duration":251.4,
                      "isFinished":false,"lastUpdate":1780170049396}
-                ]}""".trimIndent() to HttpStatusCode.OK,
+                ]}
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.getUserProgress(BASE_URL, "tok", false)
@@ -288,7 +306,8 @@ class AbsApiClientLibraryTest {
             """{
                 "mediaProgress":[
                     {"libraryItemId":"item-1","progress":1.0,"isFinished":true,"lastUpdate":100}
-                ]}""".trimIndent() to HttpStatusCode.OK,
+                ]}
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.getUserProgress(BASE_URL, "tok", false)

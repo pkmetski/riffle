@@ -11,10 +11,10 @@ import kotlin.test.assertEquals
 
 /** Fake [PreferenceStore] that stores a single in-memory value — platform-independent. */
 private class FakePreferenceStore<T>(initial: T) : PreferenceStore<T> {
-    private val _state = MutableStateFlow(initial)
-    override val flow: Flow<T> = _state
+    private val _flow = MutableStateFlow(initial)
+    override val flow: Flow<T> = _flow
     override suspend fun update(value: T) {
-        _state.value = value
+        _flow.value = value
     }
 }
 

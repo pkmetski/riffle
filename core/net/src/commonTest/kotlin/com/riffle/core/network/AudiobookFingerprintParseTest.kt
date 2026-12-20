@@ -3,9 +3,9 @@ package com.riffle.core.network
 import com.riffle.core.network.model.AbsItemResponse
 import com.riffle.core.network.model.StorytellerV2BookResponse
 import kotlinx.serialization.json.Json
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.Test
 
 /**
  * Both sides of the identity check (ADR 0040) parse to the same [com.riffle.core.models.AudiobookFingerprint]
@@ -13,7 +13,10 @@ import kotlin.test.Test
  */
 class AudiobookFingerprintParseTest {
 
-    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     @Test
     fun `storyteller v2 maps the ingested-source audiobook to a fingerprint`() {

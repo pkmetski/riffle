@@ -1,11 +1,10 @@
 package com.riffle.core.network
 
-data class NetworkPlaylist(
+data class NetworkCollection(
     val id: String,
     val libraryId: String,
     val name: String,
     val items: List<NetworkLibraryItem>,
-    val bookIds: Set<String>,
 ) {
-    val bookCount: Int get() = bookIds.size
+    val bookCount: Int get() = items.size
 }

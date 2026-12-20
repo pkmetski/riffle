@@ -14,8 +14,12 @@ class AndroidLogger constructor(
     private val buffer: InMemoryLogBuffer,
 ) : Logger {
 
-    fun interface LogcatSink { fun write(level: InMemoryLogBuffer.Entry.Level, tag: String, msg: String, t: Throwable?) }
-    fun interface Clock { fun nowMs(): Long }
+    fun interface LogcatSink {
+        fun write(level: InMemoryLogBuffer.Entry.Level, tag: String, msg: String, t: Throwable?)
+    }
+    fun interface Clock {
+        fun nowMs(): Long
+    }
 
     private var logcatSink: LogcatSink = DefaultSink
     private var clock: Clock = SystemClock
@@ -67,5 +71,7 @@ class AndroidLogger constructor(
         }
     }
 
-    private object SystemClock : Clock { override fun nowMs(): Long = System.currentTimeMillis() }
+    private object SystemClock : Clock {
+        override fun nowMs(): Long = System.currentTimeMillis()
+    }
 }

@@ -24,8 +24,14 @@ class AbsBookmarkApiCacheTest {
 
     private lateinit var server: MockWebServer
 
-    @Before fun setUp() { server = MockWebServer(); server.start() }
-    @After fun tearDown() { server.shutdown() }
+    @Before fun setUp() {
+        server = MockWebServer()
+        server.start()
+    }
+
+    @After fun tearDown() {
+        server.shutdown()
+    }
 
     private fun baseUrl() = server.url("/").toString().trimEnd('/')
 

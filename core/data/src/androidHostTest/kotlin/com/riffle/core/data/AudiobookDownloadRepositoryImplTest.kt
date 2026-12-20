@@ -148,7 +148,8 @@ class AudiobookDownloadRepositoryImplTest {
         val cacheRoot = tmp.newFolder("cache")
         writeDownload(cacheRoot)
         val source = object : AudiobookRepository {
-            override suspend fun openSession(sourceId: String, itemId: String): AudiobookSession? = throw AssertionError("cached audiobook promotion must not open a network session")
+            override suspend fun openSession(sourceId: String, itemId: String): AudiobookSession? =
+                throw AssertionError("cached audiobook promotion must not open a network session")
             override suspend fun saveProgress(
                 sourceId: String,
                 itemId: String,

@@ -210,13 +210,32 @@ class LibraryRepositoryTest {
         collectionDao: FakeCollectionDao = FakeCollectionDao(),
         dirtyProgressLedger: DirtyProgressLedger = FakeDirtyProgressLedger(),
         api: AbsLibraryApi = object : AbsLibraryApi {
-            override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkLibrary>> =
+            override suspend fun getLibraries(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<com.riffle.core.network.NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<com.riffle.core.network.NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkSeries>> =
+            override suspend fun getSeries(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<com.riffle.core.network.NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<com.riffle.core.network.NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         },
         sessionApi: com.riffle.core.network.AbsSessionApi = NoopAbsSessionApi,
@@ -258,11 +277,21 @@ class LibraryRepositoryTest {
                         NetworkLibrary("lib-3", "Podcasts", "podcast", audiobooksOnly = false),
                     )
                 )
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryDao = dao, api = api).refreshLibraries()
@@ -278,11 +307,21 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(listOf(NetworkLibrary("lib-1", "Books", "book", audiobooksOnly = false)))
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryDao = dao, api = api).refreshLibraries()
@@ -296,11 +335,21 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Offline(IOException("timeout"))
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         val result = makeRepo(api = api).refreshLibraries()
@@ -343,7 +392,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0.42f, ebookFormat = EbookFormat.Epub)
@@ -351,7 +405,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -369,7 +428,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0.5f, ebookFormat = EbookFormat.Epub),
@@ -379,7 +443,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -397,13 +466,22 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.4f, lastUpdate = 5_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0.4f, ebookFormat = EbookFormat.Epub)
@@ -411,7 +489,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -429,13 +512,22 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.4f, lastUpdate = 1_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0.4f, ebookFormat = EbookFormat.Epub)
@@ -443,7 +535,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -468,13 +565,22 @@ class LibraryRepositoryTest {
         )
         val ledger = FakeDirtyProgressLedger(ebookDirty = mutableMapOf("s1" to mutableListOf("item-1")))
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.42f, lastUpdate = 1_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0.42f, ebookFormat = EbookFormat.Epub)
@@ -482,7 +588,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api, dirtyProgressLedger = ledger).refreshLibraryItems("lib-1")
@@ -506,13 +617,22 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.18f, lastUpdate = 5_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0f, ebookFormat = EbookFormat.Epub)
@@ -520,7 +640,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -548,13 +673,22 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.42f, lastUpdate = 5_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0f, ebookFormat = EbookFormat.Epub)
@@ -562,7 +696,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -587,13 +726,22 @@ class LibraryRepositoryTest {
         )
         val ledger = FakeDirtyProgressLedger(ebookDirty = mutableMapOf("s1" to mutableListOf("item-1")))
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.42f, lastUpdate = 5_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0.42f, ebookFormat = EbookFormat.Epub)
@@ -601,7 +749,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api, dirtyProgressLedger = ledger).refreshLibraryItems("lib-1")
@@ -623,13 +776,22 @@ class LibraryRepositoryTest {
         )
         val ledger = FakeDirtyProgressLedger(audioDirty = mutableMapOf("s1" to mutableListOf("item-1")))
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.42f, lastUpdate = 5_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0.42f, ebookFormat = EbookFormat.Epub)
@@ -637,7 +799,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api, dirtyProgressLedger = ledger).refreshLibraryItems("lib-1")
@@ -664,7 +831,11 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf(
                         "item-1" to com.riffle.core.network.NetworkUserMediaProgress(
@@ -675,7 +846,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0f, ebookFormat = EbookFormat.Epub)
@@ -683,7 +859,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -707,13 +888,22 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = null, lastUpdate = 5_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0f, ebookFormat = EbookFormat.Epub)
@@ -721,7 +911,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -737,7 +932,11 @@ class LibraryRepositoryTest {
         fakeTokenStorage.tokens["s1"] = "tok"
         val dao = FakeLibraryItemDao() // no pre-existing items
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf(
                         "item-1" to com.riffle.core.network.NetworkUserMediaProgress(
@@ -748,7 +947,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0f, ebookFormat = EbookFormat.Epub)
@@ -756,7 +960,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -769,13 +978,22 @@ class LibraryRepositoryTest {
         fakeTokenStorage.tokens["s1"] = "tok"
         val dao = FakeLibraryItemDao() // no pre-existing items
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 0.80f, lastUpdate = 1_000L))
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0f, ebookFormat = EbookFormat.Epub)
@@ -783,7 +1001,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -806,7 +1029,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "My Book", "Author A", 0.4f, ebookFormat = EbookFormat.Epub)
@@ -814,7 +1042,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -829,19 +1062,39 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Dune", "Herbert", 1f, ebookFormat = EbookFormat.Epub)
                     )
                 )
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
-                    mapOf("item-1" to com.riffle.core.network.NetworkUserMediaProgress(ebookProgress = 1f, lastUpdate = 1_000L, finishedAt = 1_700_000_000_000L))
+                    mapOf(
+                        "item-1" to com.riffle.core.network.NetworkUserMediaProgress(
+                            ebookProgress = 1f,
+                            lastUpdate = 1_000L,
+                            finishedAt = 1_700_000_000_000L,
+                        ),
+                    )
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -856,7 +1109,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Dune", "Herbert", null, ebookFormat = EbookFormat.Epub, addedAt = 1_708_369_906_982L)
@@ -864,7 +1122,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -879,7 +1142,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Dune", "Herbert", null, ebookFormat = EbookFormat.Epub, updatedAt = 1_762_902_014_957L)
@@ -887,7 +1155,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -905,7 +1178,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Dune", "Herbert", null, ebookFormat = EbookFormat.Epub, updatedAt = null)
@@ -913,7 +1191,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -946,11 +1229,21 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Offline(IOException("timeout"))
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         val result = makeRepo(api = api).refreshLibraryItems("lib-1")
@@ -965,7 +1258,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Foundation's Edge", "Asimov", null, ebookFormat = EbookFormat.Unsupported, hasAudio = true)
@@ -973,7 +1271,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -1141,7 +1444,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Dune", "Herbert", 0f, EbookFormat.Epub),
@@ -1149,7 +1457,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         val repo = makeRepo(libraryItemDao = dao, api = api)
@@ -1167,7 +1480,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Audiobook", "Author", 0f, EbookFormat.Unsupported),
@@ -1175,7 +1493,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         val repo = makeRepo(libraryItemDao = dao, api = api)
@@ -1195,7 +1518,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(
@@ -1209,7 +1537,12 @@ class LibraryRepositoryTest {
                         ),
                     )
                 )
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(seriesDao = dao, api = api).refreshSeries("lib-1")
@@ -1228,11 +1561,21 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Offline(IOException("timeout"))
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         val result = makeRepo(api = api).refreshSeries("lib-1")
@@ -1252,7 +1595,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(
@@ -1267,7 +1615,12 @@ class LibraryRepositoryTest {
                         ),
                     )
                 )
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(seriesDao = dao, api = api).refreshSeries("lib-1")
@@ -1290,7 +1643,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(
@@ -1304,7 +1662,12 @@ class LibraryRepositoryTest {
                         ),
                     )
                 )
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(seriesDao = dao, api = api).refreshSeries("lib-1")
@@ -1322,7 +1685,12 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(
@@ -1335,7 +1703,12 @@ class LibraryRepositoryTest {
                         ),
                     )
                 )
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(seriesDao = dao, api = api).refreshSeries("lib-1")
@@ -1367,11 +1740,21 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkCollection(
@@ -1398,11 +1781,21 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Offline(IOException("timeout"))
         }
         val result = makeRepo(api = api).refreshCollections("lib-1")
@@ -1629,7 +2022,11 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             // ABS returns ebookProgress=0.6 (user resumed on another device) but isFinished/finishedAt
             // are still sticky from the previous completion — they were never cleared by ABS.
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf(
                         "item-1" to com.riffle.core.network.NetworkUserMediaProgress(
@@ -1642,7 +2039,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Book", "A", 0.6f, ebookFormat = EbookFormat.Epub)
@@ -1650,7 +2052,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")
@@ -1674,7 +2081,11 @@ class LibraryRepositoryTest {
             )
         )
         val api = object : AbsLibraryApi {
-            override suspend fun getUserProgress(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<Map<String, NetworkUserMediaProgress>> =
+            override suspend fun getUserProgress(
+                baseUrl: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<Map<String, NetworkUserMediaProgress>> =
                 com.riffle.core.network.NetworkResult.Success(
                     mapOf(
                         "item-1" to com.riffle.core.network.NetworkUserMediaProgress(
@@ -1689,7 +2100,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> =
                 NetworkResult.Success(
                     listOf(
                         NetworkLibraryItem("item-1", "lib-1", "Audio Book", "A", 0f, ebookFormat = EbookFormat.Epub)
@@ -1697,7 +2113,12 @@ class LibraryRepositoryTest {
                 )
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> =
                 NetworkResult.Success(emptyList())
         }
         makeRepo(libraryItemDao = dao, api = api).refreshLibraryItems("lib-1")

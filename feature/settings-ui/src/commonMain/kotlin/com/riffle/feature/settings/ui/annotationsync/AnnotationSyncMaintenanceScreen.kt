@@ -89,8 +89,14 @@ fun AnnotationSyncMaintenanceScreen(
             )
 
             when (val s = state.devices) {
-                MaintenanceScreenUiState.NotConfigured -> StatusText(stringResource(Res.string.ui_annotation_sync_isn_t_set_up_yet_configure_a_webdav_server_first_to_manage_devic))
-                MaintenanceScreenUiState.NoNamespace -> StatusText(stringResource(Res.string.ui_sign_in_to_an_audiobookshelf_server_to_see_device_files_the_sync_namespace_is_yo))
+                MaintenanceScreenUiState.NotConfigured ->
+                    StatusText(
+                        stringResource(Res.string.ui_annotation_sync_isn_t_set_up_yet_configure_a_webdav_server_first_to_manage_devic),
+                    )
+                MaintenanceScreenUiState.NoNamespace ->
+                    StatusText(
+                        stringResource(Res.string.ui_sign_in_to_an_audiobookshelf_server_to_see_device_files_the_sync_namespace_is_yo),
+                    )
                 MaintenanceScreenUiState.Loading -> StatusText(stringResource(Res.string.ui_loading_devices))
                 is MaintenanceScreenUiState.Error -> Text(
                     s.message,

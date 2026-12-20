@@ -32,6 +32,8 @@ import com.riffle.core.models.SourceType
 import com.riffle.feature.designsystem.BookCoverTile
 import com.riffle.feature.designsystem.NoOp
 import com.riffle.feature.designsystem.coverGridMinCell
+import com.riffle.feature.designsystem.generated.resources.ui_book_not_found
+import com.riffle.feature.designsystem.generated.resources.ui_retry
 import com.riffle.feature.designsystem.isExpandedWidth
 import com.riffle.feature.downloads.DownloadsViewModel
 import com.riffle.feature.library.AnnotationSearchViewModel
@@ -103,8 +105,6 @@ import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
-import com.riffle.feature.designsystem.generated.resources.ui_book_not_found
-import com.riffle.feature.designsystem.generated.resources.ui_retry
 
 /**
  * The shared application shell rendered by both the Android app and the iOS app.

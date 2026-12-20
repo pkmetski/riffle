@@ -125,7 +125,8 @@ class SyncPositionStoreTest {
     @Test
     fun `confirmPushed adopts the source stamp into both timestamps when unchanged`() = runTest {
         val dao = FakeReadingDao().apply { rows["s" to "i"] = ReadingPositionEntity("s", "i", "cfi", 300L, 100L) }
-        val applied = ReadingPositionStoreImpl(dao, com.riffle.core.domain.TestClock(NOW_MS)).confirmPushed("s", "i", serverStamp = 305L, ifLocalUpdatedAt = 300L)
+        val applied = ReadingPositionStoreImpl(dao, com.riffle.core.domain.TestClock(NOW_MS))
+            .confirmPushed("s", "i", serverStamp = 305L, ifLocalUpdatedAt = 300L)
         assertTrue(applied)
         val row = dao.rows["s" to "i"]!!
         assertEquals(305L, row.localUpdatedAt)
@@ -136,7 +137,8 @@ class SyncPositionStoreTest {
     @Test
     fun `confirmPushed is refused when localUpdatedAt advanced mid-flight`() = runTest {
         val dao = FakeReadingDao().apply { rows["s" to "i"] = ReadingPositionEntity("s", "i", "cfi", 350L, 100L) }
-        val applied = ReadingPositionStoreImpl(dao, com.riffle.core.domain.TestClock(NOW_MS)).confirmPushed("s", "i", serverStamp = 305L, ifLocalUpdatedAt = 300L)
+        val applied = ReadingPositionStoreImpl(dao, com.riffle.core.domain.TestClock(NOW_MS))
+            .confirmPushed("s", "i", serverStamp = 305L, ifLocalUpdatedAt = 300L)
         assertFalse(applied)
         assertEquals(350L, dao.rows["s" to "i"]!!.localUpdatedAt)
         assertEquals(100L, dao.rows["s" to "i"]!!.lastSyncedAt) // still dirty

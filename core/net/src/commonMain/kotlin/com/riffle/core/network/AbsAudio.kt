@@ -21,4 +21,3 @@ object AbsCoverUrl {
     fun of(baseUrl: String, itemId: String, updatedAt: Long?): String =
         "${baseUrl.trimEnd('/')}/api/items/$itemId/cover" + (updatedAt?.let { "?t=$it" } ?: "")
 }
-

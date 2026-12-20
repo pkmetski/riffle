@@ -53,6 +53,10 @@ ktlint_function_naming_ignore_when_annotated_with = Composable
 
 [feature/settings-ui/**/*.kt]
 ktlint_function_naming_ignore_when_annotated_with = Composable
+# Compose Multiplatform generates the `Res` accessor object and per-resource symbols into this
+# package; a wildcard import is the idiomatic way to pull them in, the same exception the iosMain
+# block makes for the platform.* cinterop namespaces above.
+ij_kotlin_packages_to_use_import_on_demand = com.riffle.feature.settings.ui.generated.resources
 
 [feature/shell-ui/**/*.kt]
 ktlint_function_naming_ignore_when_annotated_with = Composable

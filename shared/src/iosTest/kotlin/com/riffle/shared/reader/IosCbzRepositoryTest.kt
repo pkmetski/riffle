@@ -72,8 +72,12 @@ class IosCbzRepositoryTest {
 
     private class RecordingAccessStore : ContentCacheAccessStore {
         val marked = mutableListOf<ContentCacheKey>()
-        override suspend fun markAccessed(key: ContentCacheKey) { marked += key }
-        override suspend fun markAccessedAt(key: ContentCacheKey, timestampMs: Long) { marked += key }
+        override suspend fun markAccessed(key: ContentCacheKey) {
+            marked += key
+        }
+        override suspend fun markAccessedAt(key: ContentCacheKey, timestampMs: Long) {
+            marked += key
+        }
         override suspend fun lastAccessedAt(key: ContentCacheKey): Long? = null
         override suspend fun lastAccessedAtBulk(keys: Set<ContentCacheKey>): Map<ContentCacheKey, Long?> = emptyMap()
         override suspend fun forget(key: ContentCacheKey) {}
@@ -82,13 +86,21 @@ class IosCbzRepositoryTest {
     private class RecordingAvailabilityEvents : LocalAvailabilityEvents {
         val notified = mutableListOf<Pair<String, String>>()
         override val changes: Flow<StoredItemRef> = emptyFlow()
-        override fun notifyChanged(sourceId: String, itemId: String) { notified += sourceId to itemId }
+        override fun notifyChanged(sourceId: String, itemId: String) {
+            notified += sourceId to itemId
+        }
     }
 
     private abstract class StubCatalog : Catalog {
         override val sourceType: SourceType get() = SourceType.KOMGA
         override suspend fun listRoots(): List<CatalogRoot> = emptyList()
-        override suspend fun browse(rootId: String, sort: com.riffle.core.catalog.SortKey, page: Int, pageSize: Int, facet: com.riffle.core.catalog.FacetSelection?): List<CatalogItem> = emptyList()
+        override suspend fun browse(
+            rootId: String,
+            sort: com.riffle.core.catalog.SortKey,
+            page: Int,
+            pageSize: Int,
+            facet: com.riffle.core.catalog.FacetSelection?,
+        ): List<CatalogItem> = emptyList()
         override suspend fun search(rootId: String, query: String, page: Int, pageSize: Int): List<CatalogItem> = emptyList()
         override suspend fun getItem(itemId: String): CatalogItem? = null
         override suspend fun fetchFile(itemId: String, format: BookFormat): CatalogFileHandle = error("not implemented")

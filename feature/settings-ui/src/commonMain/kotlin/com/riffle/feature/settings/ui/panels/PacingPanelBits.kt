@@ -76,8 +76,20 @@ private fun SlowIcon() {
         val yMid = size.height / 2f
         val yTop = size.height * 0.22f
         val yBot = size.height * 0.78f
-        drawLine(color = c, start = Offset(cx + size.width * 0.30f, yTop), end = Offset(cx, yMid), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(color = c, start = Offset(cx, yMid), end = Offset(cx + size.width * 0.30f, yBot), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(
+            color = c,
+            start = Offset(cx + size.width * 0.30f, yTop),
+            end = Offset(cx, yMid),
+            strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawLine(
+            color = c,
+            start = Offset(cx, yMid),
+            end = Offset(cx + size.width * 0.30f, yBot),
+            strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
     }
 }
 
@@ -91,8 +103,20 @@ private fun FastIcon() {
         val yMid = size.height / 2f
         val yBot = size.height * 0.78f
         listOf(size.width * 0.18f, size.width * 0.50f).forEach { cx ->
-            drawLine(color = c, start = Offset(cx, yTop), end = Offset(cx + size.width * 0.30f, yMid), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(color = c, start = Offset(cx + size.width * 0.30f, yMid), end = Offset(cx, yBot), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(
+                color = c,
+                start = Offset(cx, yTop),
+                end = Offset(cx + size.width * 0.30f, yMid),
+                strokeWidth = stroke,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+            drawLine(
+                color = c,
+                start = Offset(cx + size.width * 0.30f, yMid),
+                end = Offset(cx, yBot),
+                strokeWidth = stroke,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
         }
     }
 }

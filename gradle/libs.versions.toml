@@ -39,7 +39,7 @@ ksoup = "0.2.6"
 media3 = "1.11.1"
 webkit = "1.18.0"
 documentfile = "1.1.0"
-ktlint-gradle = "14.2.0"
+ktlint-gradle = "15.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

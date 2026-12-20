@@ -239,7 +239,8 @@ class MigrationTest {
     fun migration9To10() {
         helper.createDatabase(TEST_DB, 9).use { db ->
             db.execSQL(
-                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, isDownloaded, isSupported, ebookFileIno, ebookFormat, description, seriesName, publishedYear, genres, publisher, lastOpenedAt) " +
+                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, isDownloaded, isSupported, ebookFileIno, ebookFormat, " +
+                    "description, seriesName, publishedYear, genres, publisher, lastOpenedAt) " +
                     "VALUES ('item1', 'lib1', 'Dune', 'Herbert', NULL, 0.5, 1, 1, NULL, 'epub', 'A desc', NULL, '1965', '', NULL, NULL)"
             )
         }
@@ -269,7 +270,8 @@ class MigrationTest {
     fun migration10To11() {
         helper.createDatabase(TEST_DB, 10).use { db ->
             db.execSQL(
-                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, isSupported, ebookFileIno, ebookFormat, description, seriesName, publishedYear, genres, publisher, lastOpenedAt) " +
+                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, isSupported, ebookFileIno, ebookFormat, description, " +
+                    "seriesName, publishedYear, genres, publisher, lastOpenedAt) " +
                     "VALUES ('item1', 'lib1', 'Dune', 'Herbert', NULL, 0.5, 1, NULL, 'epub', 'A desc', NULL, '1965', '', NULL, NULL)"
             )
         }
@@ -295,7 +297,8 @@ class MigrationTest {
     fun migration11To12() {
         helper.createDatabase(TEST_DB, 11).use { db ->
             db.execSQL(
-                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, description, seriesName, publishedYear, genres, publisher, lastOpenedAt) " +
+                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, description, seriesName, " +
+                    "publishedYear, genres, publisher, lastOpenedAt) " +
                     "VALUES ('item1', 'lib1', 'Dune', 'Herbert', NULL, 0.5, NULL, 'epub', NULL, NULL, NULL, '', NULL, NULL)"
             )
         }
@@ -354,7 +357,8 @@ class MigrationTest {
     fun migration14To15() {
         helper.createDatabase(TEST_DB, 14).use { db ->
             db.execSQL(
-                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, doublePageSpread) " +
+                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                    "doublePageSpread) " +
                     "VALUES ('item1', 1.0, 'Light', 'Serif', 1.2, 1.0, 'Horizontal', 1, 0)"
             )
         }
@@ -373,7 +377,8 @@ class MigrationTest {
     fun migration15To16() {
         helper.createDatabase(TEST_DB, 15).use { db ->
             db.execSQL(
-                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, doublePageSpread, justifyText) " +
+                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                    "doublePageSpread, justifyText) " +
                     "VALUES ('item1', 1.3, 'Dark', 'Serif', 1.5, 1.2, 'Vertical', 1, 0, 1)"
             )
         }
@@ -401,7 +406,8 @@ class MigrationTest {
 
         // New writes can store NULL on any non-PK column ("follow global").
         db.execSQL(
-            "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, doublePageSpread, justifyText) " +
+            "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                "doublePageSpread, justifyText) " +
                 "VALUES ('item2', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1)"
         )
         db.query(
@@ -420,7 +426,8 @@ class MigrationTest {
         helper.createDatabase(TEST_DB, 16).use { db ->
             // Existing row with sparse overrides — only showChapterMap is set.
             db.execSQL(
-                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, doublePageSpread, justifyText) " +
+                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                    "doublePageSpread, justifyText) " +
                     "VALUES ('item1', NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL)"
             )
         }
@@ -440,7 +447,8 @@ class MigrationTest {
 
         // New writes can populate the new column.
         db.execSQL(
-            "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, showReadingProgressLabels, doublePageSpread, justifyText) " +
+            "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                "showReadingProgressLabels, doublePageSpread, justifyText) " +
                 "VALUES ('item2', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL)"
         )
         db.query(
@@ -574,7 +582,8 @@ class MigrationTest {
         helper.createDatabase(TEST_DB, 19).use { db ->
             // Existing row with sparse overrides — only showReadingProgressLabels set.
             db.execSQL(
-                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, showReadingProgressLabels, doublePageSpread, justifyText) " +
+                "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                    "showReadingProgressLabels, doublePageSpread, justifyText) " +
                     "VALUES ('item1', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, NULL, NULL)"
             )
         }
@@ -594,7 +603,8 @@ class MigrationTest {
 
         // New writes can populate the new column.
         db.execSQL(
-            "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, showReadingProgressLabels, showCurrentChapterLabel, doublePageSpread, justifyText) " +
+            "INSERT INTO book_formatting_preferences (itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                "showReadingProgressLabels, showCurrentChapterLabel, doublePageSpread, justifyText) " +
                 "VALUES ('item2', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, NULL, NULL)"
         )
         db.query(
@@ -646,7 +656,8 @@ class MigrationTest {
         helper.createDatabase(TEST_DB, 21).use { db ->
             // Pre-existing library_item row that must survive the isbn/asin column add.
             db.execSQL(
-                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, description, seriesName, publishedYear, genres, publisher, lastOpenedAt, addedAt) " +
+                "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, description, seriesName, " +
+                    "publishedYear, genres, publisher, lastOpenedAt, addedAt) " +
                     "VALUES ('item1', 'lib1', 'Dune', 'Herbert', NULL, 0.5, NULL, 'epub', NULL, NULL, NULL, '', NULL, NULL, NULL)"
             )
             // Two servers — one Storyteller, one ABS — that the link will reference.
@@ -672,7 +683,8 @@ class MigrationTest {
         }
         // New writes can populate them.
         db.execSQL(
-            "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, description, seriesName, publishedYear, genres, publisher, lastOpenedAt, addedAt, isbn, asin) " +
+            "INSERT INTO library_items (id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, description, seriesName, " +
+                "publishedYear, genres, publisher, lastOpenedAt, addedAt, isbn, asin) " +
                 "VALUES ('item2', 'lib1', 'Atomic Habits', 'James Clear', NULL, 0.0, NULL, 'epub', NULL, NULL, NULL, '', NULL, NULL, NULL, '9780735211292', 'B07D23CFGR')"
         )
         db.query("SELECT isbn, asin FROM library_items WHERE id = 'item2'").use { cursor ->
@@ -709,7 +721,10 @@ class MigrationTest {
                 "(absServerId, absLibraryItemId, storytellerServerId, storytellerBookId, state, userConfirmed, createdAt, updatedAt) " +
                 "VALUES ('abs1', 'item-ebook', 'st1', 'book-42', 'CONFIRMED', 1, 1000, 2000)"
         )
-        db.query("SELECT storytellerBookId, userConfirmed, updatedAt FROM readaloud_links WHERE absServerId = 'abs1' AND absLibraryItemId = 'item-ebook'").use { cursor ->
+        db.query(
+            "SELECT storytellerBookId, userConfirmed, updatedAt FROM readaloud_links " +
+                "WHERE absServerId = 'abs1' AND absLibraryItemId = 'item-ebook'",
+        ).use { cursor ->
             assertEquals(1, cursor.count)
             cursor.moveToFirst()
             assertEquals("book-42", cursor.getString(0))
@@ -870,7 +885,10 @@ class MigrationTest {
             "INSERT INTO cross_epub_index (absEpubChecksum, storytellerEpubChecksum, perChapterMapsBlob, builtAt) " +
                 "VALUES ('absChk', 'stChk', '[{\"absChars\":12,\"storytellerChars\":12}]', 5000)"
         )
-        db.query("SELECT perChapterMapsBlob, builtAt FROM cross_epub_index WHERE absEpubChecksum = 'absChk' AND storytellerEpubChecksum = 'stChk'").use { cursor ->
+        db.query(
+            "SELECT perChapterMapsBlob, builtAt FROM cross_epub_index " +
+                "WHERE absEpubChecksum = 'absChk' AND storytellerEpubChecksum = 'stChk'",
+        ).use { cursor ->
             assertEquals(1, cursor.count)
             cursor.moveToFirst()
             assertEquals("[{\"absChars\":12,\"storytellerChars\":12}]", cursor.getString(0))
@@ -921,7 +939,8 @@ class MigrationTest {
         // tombstone flag — writes and reads back intact.
         db.execSQL(
             "INSERT INTO annotations " +
-                "(id, serverId, itemId, type, cfi, color, note, textSnippet, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
+                "(id, serverId, itemId, type, cfi, color, note, textSnippet, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, " +
+                "deleted) " +
                 "VALUES ('uuid-1', 'abs1', 'item-1', 'HIGHLIGHT', 'epubcfi(/6/4!/4/2,/1:0,/1:10)', 'yellow', NULL, 'hello world', 'chap01.xhtml', 1000, 1000, 'device-A', 'device-A', 0)"
         )
         db.query(
@@ -946,7 +965,8 @@ class MigrationTest {
         // A note (nullable column populated) coexists with the highlight.
         db.execSQL(
             "INSERT INTO annotations " +
-                "(id, serverId, itemId, type, cfi, color, note, textSnippet, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
+                "(id, serverId, itemId, type, cfi, color, note, textSnippet, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, " +
+                "deleted) " +
                 "VALUES ('uuid-2', 'abs1', 'item-1', 'HIGHLIGHT', 'epubcfi(/6/4!/6/2,/1:0,/1:4)', 'yellow', 'my thought', 'word', 'chap01.xhtml', 1100, 1100, 'device-A', 'device-A', 0)"
         )
         db.query("SELECT note FROM annotations WHERE id = 'uuid-2'").use { cursor ->
@@ -1495,7 +1515,8 @@ class MigrationTest {
             )
             // A pre-existing formatting-pref row with all v35 columns.
             db.execSQL(
-                "INSERT INTO book_formatting_preferences (serverId, itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, showReadingProgressLabels, showCurrentChapterLabel, doublePageSpread, justifyText) " +
+                "INSERT INTO book_formatting_preferences (serverId, itemId, fontSize, theme, fontFamily, lineSpacing, margins, orientation, showChapterMap, " +
+                    "showReadingProgressLabels, showCurrentChapterLabel, doublePageSpread, justifyText) " +
                     "VALUES ('s1', 'item1', 1.3, 'Dark', 'Serif', 1.5, 1.2, 'Vertical', 1, 1, 0, 0, 1)"
             )
         }
@@ -1539,7 +1560,8 @@ class MigrationTest {
             )
             // A pre-existing annotation row with all v36 columns (no textBefore/textAfter yet).
             db.execSQL(
-                "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
+                "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, chapterHref, createdAt, updatedAt, originDeviceId, " +
+                    "lastModifiedByDeviceId, deleted) " +
                     "VALUES ('a1', 's1', 'book1', 'HIGHLIGHT', 'epubcfi(/6/4!/4/2,/1:0,/1:7)', 'yellow', 'meaning', 'chapter1.xhtml', 1000, 1000, 'dev', 'dev', 0)"
             )
         }
@@ -1560,7 +1582,8 @@ class MigrationTest {
 
         // New annotations with context round-trip correctly.
         db.execSQL(
-            "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, textBefore, textAfter, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
+            "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, textBefore, textAfter, chapterHref, createdAt, updatedAt, " +
+                "originDeviceId, lastModifiedByDeviceId, deleted) " +
                 "VALUES ('a2', 's1', 'book1', 'HIGHLIGHT', 'epubcfi(/6/4!/4/2,/1:8,/1:15)', 'green', 'example', 'before context', 'after context', 'chapter1.xhtml', 2000, 2000, 'dev', 'dev', 0)"
         )
         db.query("SELECT textBefore, textAfter FROM annotations WHERE id = 'a2'").use { cursor ->
@@ -1580,7 +1603,8 @@ class MigrationTest {
             )
             // Pre-existing highlight row with all v37 columns (no spineIndex/progression/bookmarkTitle yet).
             db.execSQL(
-                "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, textBefore, textAfter, chapterHref, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
+                "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, textBefore, textAfter, chapterHref, createdAt, updatedAt, " +
+                    "originDeviceId, lastModifiedByDeviceId, deleted) " +
                     "VALUES ('a1', 's1', 'book1', 'HIGHLIGHT', 'epubcfi(/6/4!/4/2,/1:0,/1:7)', 'yellow', 'meaning', '', '', 'ch1.xhtml', 1000, 1000, 'dev', 'dev', 0)"
             )
         }
@@ -1601,7 +1625,8 @@ class MigrationTest {
 
         // New bookmark row with populated fields round-trips correctly.
         db.execSQL(
-            "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, textBefore, textAfter, chapterHref, spineIndex, progression, bookmarkTitle, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
+            "INSERT INTO annotations (id, serverId, itemId, type, cfi, color, textSnippet, textBefore, textAfter, chapterHref, spineIndex, progression, " +
+                "bookmarkTitle, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted) " +
                 "VALUES ('b1', 's1', 'book1', 'BOOKMARK', 'epubcfi(/6/6!/4/1:0)', '', '', '', '', 'ch2.xhtml', 2, 0.42, 'Where it gets weird', 2000, 2000, 'dev', 'dev', 0)"
         )
         db.query("SELECT spineIndex, progression, bookmarkTitle FROM annotations WHERE id = 'b1'").use { cursor ->
@@ -1657,9 +1682,15 @@ class MigrationTest {
     @Test
     fun migration40To41_addsTocCacheAndAudiobookChapterCache() {
         helper.createDatabase(TEST_DB, 40).use { db ->
-            db.execSQL("INSERT INTO servers (id, url, isActive, insecureConnectionAllowed, username, serverType) VALUES ('srv', 'http://localhost', 1, 0, '', 'AUDIOBOOKSHELF')")
+            db.execSQL(
+                "INSERT INTO servers (id, url, isActive, insecureConnectionAllowed, username, serverType) VALUES ('srv', 'http://localhost', 1, 0, '', " +
+                    "'AUDIOBOOKSHELF')",
+            )
             db.execSQL("INSERT INTO libraries (id, name, mediaType, serverId, isUnsupported) VALUES ('lib1', 'Books', 'book', 'srv', 0)")
-            db.execSQL("INSERT INTO library_items (serverId, id, libraryId, title, author, coverUrl, readingProgress, ebookFormat, hasAudio, audioDurationSec, genres) VALUES ('srv', 'item1', 'lib1', 'Book', 'Author', NULL, 0.0, 'EPUB', 0, 0.0, '')")
+            db.execSQL(
+                "INSERT INTO library_items (serverId, id, libraryId, title, author, coverUrl, readingProgress, ebookFormat, hasAudio, audioDurationSec, " +
+                    "genres) VALUES ('srv', 'item1', 'lib1', 'Book', 'Author', NULL, 0.0, 'EPUB', 0, 0.0, '')",
+            )
         }
         helper.runMigrationsAndValidate(TEST_DB, 41, true, RiffleDatabase.MIGRATION_40_41).use { db ->
             db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='toc_cache'").use { c ->
@@ -2109,15 +2140,18 @@ class MigrationTest {
                 "INSERT INTO libraries(id, name, mediaType, serverId, isUnsupported) VALUES ('lib-1', 'My Lib', 'book', 'abs-1', 0)"
             )
             db.execSQL(
-                "INSERT INTO library_items(serverId, id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, hasAudio, audioDurationSec, description, seriesName, publishedYear, genres, publisher, language, lastOpenedAt, addedAt, isbn, asin, finishedAt) " +
+                "INSERT INTO library_items(serverId, id, libraryId, title, author, coverUrl, readingProgress, ebookFileIno, ebookFormat, hasAudio, " +
+                    "audioDurationSec, description, seriesName, publishedYear, genres, publisher, language, lastOpenedAt, addedAt, isbn, asin, finishedAt) " +
                     "VALUES ('abs-1', 'item-1', 'lib-1', 'Moby Dick', 'Melville', NULL, 0.0, NULL, 'epub', 0, 0.0, NULL, NULL, NULL, '[]', NULL, NULL, NULL, NULL, NULL, NULL, NULL)"
             )
             db.execSQL(
-                "INSERT INTO annotations(id, serverId, itemId, type, cfi, color, note, textSnippet, textBefore, textAfter, chapterHref, spineIndex, progression, bookmarkTitle, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted, lastSyncedAt) " +
+                "INSERT INTO annotations(id, serverId, itemId, type, cfi, color, note, textSnippet, textBefore, textAfter, chapterHref, spineIndex, " +
+                    "progression, bookmarkTitle, createdAt, updatedAt, originDeviceId, lastModifiedByDeviceId, deleted, lastSyncedAt) " +
                     "VALUES ('ann-1', 'abs-1', 'item-1', 'HIGHLIGHT', 'epubcfi(/6/4)', 'yellow', NULL, 'snip', '', '', 'ch1.xhtml', 0, 0.0, '', 1000, 1500, 'dev-A', 'dev-A', 0, 0)"
             )
             db.execSQL(
-                "INSERT INTO readaloud_links(absServerId, absLibraryItemId, storytellerServerId, storytellerBookId, state, userConfirmed, createdAt, updatedAt, identityResult) " +
+                "INSERT INTO readaloud_links(absServerId, absLibraryItemId, storytellerServerId, storytellerBookId, state, userConfirmed, createdAt, " +
+                    "updatedAt, identityResult) " +
                     "VALUES ('abs-1', 'item-1', 'st-1', 'st-item-1', 'LINKED', 1, 100, 200, '{}')"
             )
 
@@ -2851,7 +2885,8 @@ class MigrationTest {
                     "VALUES ('lf1', 'content://com.android.externalstorage.documents/tree/primary', 1, 0, '', 'LOCAL_FILES', NULL, 'LOCAL_FILES')"
             )
             execSQL(
-                "INSERT INTO local_files_files (sourceId, sourceItemId, originalUri, copiedPath, coverPath, format, sizeBytes, mtimeEpochMs, lastSeenAtEpochMs) " +
+                "INSERT INTO local_files_files (sourceId, sourceItemId, originalUri, copiedPath, coverPath, format, sizeBytes, mtimeEpochMs, " +
+                    "lastSeenAtEpochMs) " +
                     "VALUES ('lf1', 'item1', 'content://authority/document/primary:Books/test.epub', '', NULL, 'EPUB', 12345, 1000, 2000)"
             )
             close()
@@ -3413,7 +3448,8 @@ class MigrationTest {
                     "VALUES ('src1', 'http://test', 1, 0, '', 'AUDIOBOOKSHELF', NULL, 'ABS')"
             )
             db.execSQL(
-                "INSERT INTO book_comic_formatting_preferences (source_id, item_id, panel_view_on, panel_overflow, panel_animation_speed_ms, background_theme) " +
+                "INSERT INTO book_comic_formatting_preferences (source_id, item_id, panel_view_on, panel_overflow, panel_animation_speed_ms, " +
+                    "background_theme) " +
                     "VALUES ('src1', 'item1', 1, 'SPLIT', 250, 'Dark')"
             )
         }

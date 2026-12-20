@@ -34,29 +34,29 @@ import kotlin.test.assertEquals
 class AppearanceCoordinatorImplTest {
 
     private class FakeAppThemeStore(initial: AppTheme = AppTheme.System) : AppThemeStore {
-        private val _flow = MutableStateFlow(initial)
-        override val appTheme: Flow<AppTheme> = _flow
+        private val _appTheme = MutableStateFlow(initial)
+        override val appTheme: Flow<AppTheme> = _appTheme
         override suspend fun setAppTheme(value: AppTheme) {
-            _flow.value = value
+            _appTheme.value = value
         }
         fun set(value: AppTheme) {
-            _flow.value = value
+            _appTheme.value = value
         }
     }
 
     private class FakeFormattingPreferencesStore(
         initial: FormattingPreferences = FormattingPreferences(),
     ) : FormattingPreferencesStore {
-        private val _flow = MutableStateFlow(initial)
-        override val preferences: Flow<FormattingPreferences> = _flow
+        private val _preferences = MutableStateFlow(initial)
+        override val preferences: Flow<FormattingPreferences> = _preferences
         override suspend fun update(preferences: FormattingPreferences) {
-            _flow.value = preferences
+            _preferences.value = preferences
         }
         override suspend fun setCadencePlatformSupported(supported: Boolean) {
-            _flow.value = _flow.value.copy(cadencePlatformSupported = supported)
+            _preferences.value = _preferences.value.copy(cadencePlatformSupported = supported)
         }
         fun set(value: FormattingPreferences) {
-            _flow.value = value
+            _preferences.value = value
         }
     }
 
