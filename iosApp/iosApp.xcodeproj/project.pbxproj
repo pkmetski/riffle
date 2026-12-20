@@ -79,6 +79,8 @@
 		B100F010 /* OnboardingNavIconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100F020 /* OnboardingNavIconTests.swift */; };
 		B101001A /* OReillyLazyContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1010030 /* OReillyLazyContainer.swift */; };
 		B1010020 /* OReillyLazyContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1010030 /* OReillyLazyContainer.swift */; };
+		B1013C1A /* ColumnCountCssInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1013C30 /* ColumnCountCssInjection.swift */; };
+		B1013C20 /* ColumnCountCssInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1013C30 /* ColumnCountCssInjection.swift */; };
 		B101101A /* OReillyPublicationBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1011030 /* OReillyPublicationBuilder.swift */; };
 		B1011020 /* OReillyPublicationBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1011030 /* OReillyPublicationBuilder.swift */; };
 		B1012010 /* OReillyLazyPublicationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1012020 /* OReillyLazyPublicationTests.swift */; };
@@ -199,6 +201,7 @@
 		B100C020 /* DownloadsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsTests.swift; sourceTree = "<group>"; };
 		B100F020 /* OnboardingNavIconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingNavIconTests.swift; sourceTree = "<group>"; };
 		B1010030 /* OReillyLazyContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OReillyLazyContainer.swift; sourceTree = "<group>"; };
+		B1013C30 /* ColumnCountCssInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColumnCountCssInjection.swift; sourceTree = "<group>"; };
 		B1011030 /* OReillyPublicationBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OReillyPublicationBuilder.swift; sourceTree = "<group>"; };
 		B1012020 /* OReillyLazyPublicationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OReillyLazyPublicationTests.swift; sourceTree = "<group>"; };
 		B1013020 /* AddKomgaSourceFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddKomgaSourceFlowTests.swift; sourceTree = "<group>"; };
@@ -303,6 +306,7 @@
 				B1061030 /* IosReadaloudBridgeImpl.swift */,
 				B1005030 /* PdfKitNavigatorBridge.swift */,
 				B1010030 /* OReillyLazyContainer.swift */,
+				B1013C30 /* ColumnCountCssInjection.swift */,
 				B1011030 /* OReillyPublicationBuilder.swift */,
 				FF3D035DD326163A8BF6BA0A /* ReadiumPublicationInspector.swift */,
 				E7D66DF625A34D8FA863FA59 /* ElidedPdfBridge.swift */,
@@ -659,6 +663,7 @@
 				B1061020 /* IosReadaloudBridgeImpl.swift in Sources */,
 				B1005020 /* PdfKitNavigatorBridge.swift in Sources */,
 				B1010020 /* OReillyLazyContainer.swift in Sources */,
+				B1013C20 /* ColumnCountCssInjection.swift in Sources */,
 				B1011020 /* OReillyPublicationBuilder.swift in Sources */,
 				7DE0FEA86D35E9E71F3B3D09 /* ReadiumPublicationInspector.swift in Sources */,
 				0165E1A54573412CB658DD80 /* ElidedPdfBridge.swift in Sources */,
@@ -713,6 +718,7 @@
 				B100801A /* ReadiumEpubNavigatorBridge.swift in Sources */,
 				B1002022 /* ReadiumEpubNavigatorBridge+Delegate.swift in Sources */,
 				B101001A /* OReillyLazyContainer.swift in Sources */,
+				B1013C1A /* ColumnCountCssInjection.swift in Sources */,
 				B101101A /* OReillyPublicationBuilder.swift in Sources */,
 				B1012010 /* OReillyLazyPublicationTests.swift in Sources */,
 				B1017010 /* DownloadsTests.swift in Sources */,
