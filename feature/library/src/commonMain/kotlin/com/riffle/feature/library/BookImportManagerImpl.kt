@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 class BookImportManagerImpl constructor(
     private val scope: CoroutineScope,
     private val logger: Logger = NoopLogger,
+    private val foregroundGuard: ImportForegroundGuard = NoopImportForegroundGuard,
 ) : BookImportManager {
     private val _states = MutableStateFlow<Map<String, BookImportState>>(emptyMap())
     override val states: StateFlow<Map<String, BookImportState>> = _states
@@ -33,6 +34,10 @@ class BookImportManagerImpl constructor(
         if (!activeKeys.add(key)) return
         logger.d(LogChannel.BookImport) { "start key=$key" }
         set(key, BookImportState.InProgress(CatalogImportPhase.Preparing))
+        // Hold the process in the foreground for the whole job — upload AND the post-upload
+        // reconcile/enrich — so the cached-app freezer cannot suspend the metadata patch when the
+        // user navigates away from the detail screen. Released in finally once the work resolves.
+        foregroundGuard.acquire()
         scope.launch {
             var uploadAccepted = false
             var claimedItemId: String? = null
@@ -65,6 +70,9 @@ class BookImportManagerImpl constructor(
                         logger.d(LogChannel.BookImport) {
                             "completed key=$key destination=${result.destinationItemId} warnings=${result.warnings.size}"
                         }
+                        result.warnings.forEach { warning ->
+                            logger.d(LogChannel.BookImport) { "warning key=$key $warning" }
+                        }
                         set(key, BookImportState.Completed)
                     }
                     is CatalogImportResult.Failed -> {
@@ -86,6 +94,7 @@ class BookImportManagerImpl constructor(
             } finally {
                 activeKeys.remove(key)
                 claimedItemId?.let { claimedItemIds.remove(it) }
+                foregroundGuard.release()
             }
         }
     }

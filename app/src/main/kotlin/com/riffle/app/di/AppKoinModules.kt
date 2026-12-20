@@ -358,7 +358,16 @@ val appKoinModule: Module = module {
     // ---- Download/Import managers -----------------------------------------------------------
 
     single { DownloadManager(scope = get(named("downloadScope"))) } bind com.riffle.feature.library.DownloadManager::class
-    single { BookImportManagerImpl(scope = get(named("downloadScope"))) } bind com.riffle.feature.library.BookImportManager::class
+    single<com.riffle.feature.library.ImportForegroundGuard> {
+        com.riffle.app.importing.AndroidImportForegroundGuard(androidContext())
+    }
+    single {
+        BookImportManagerImpl(
+            scope = get(named("downloadScope")),
+            logger = get(),
+            foregroundGuard = get(),
+        )
+    } bind com.riffle.feature.library.BookImportManager::class
 
     // ---- AssistedFactory replacements -------------------------------------------------------
 
