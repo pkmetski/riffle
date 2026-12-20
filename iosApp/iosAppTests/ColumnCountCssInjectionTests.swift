@@ -61,6 +61,20 @@ final class ColumnCountCssInjectionTests: XCTestCase {
                        "A resource already carrying the column-count style must not be double-injected")
     }
 
+    func testTypographyOverrideInstallScriptContainsUngatedColumnCountRule() {
+        // Secondary guard on the post-load WKUserScript fallback: it must carry the *ungated*
+        // column-count rule (ReadiumCSS's own rule is gated behind @media(min-width:60em) and is
+        // inert on sub-60em paginated viewports). The *primary* chapter-start fix is the baked
+        // container transform — see testColumnCountCssIsBakedIntoHtmlResourceBeforeHeadClose.
+        let script = TypographyOverrideKt.TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT
+        XCTAssertTrue(
+            script.range(of: "column-count:\\s*var\\(--USER__colCount\\)\\s*!important", options: .regularExpression) != nil,
+            "Pre-paint install script must re-assert column-count from var(--USER__colCount) !important"
+        )
+        XCTAssertFalse(script.contains("@media"),
+                       "Column-count rule must stay ungated in the pre-paint script, or it regresses below 60em")
+    }
+
     private func readAll(_ resource: Resource) async -> Data? {
         var acc = Data()
         switch await resource.stream(range: nil, consume: { acc.append($0) }) {
