@@ -108,9 +108,10 @@ class OReillyCatalogLazyTest {
         val localEngine = MockEngine { request ->
             val pathAndQuery = request.url.encodedPathAndQuery
             when {
-                // Chapter download endpoint — serves content
+                // Chapter download endpoint — serves content (wrapped in the reader container, as
+                // the live content API does; the fragment must look like real content to be accepted)
                 pathAndQuery.contains("?download=false") ->
-                    respond("<p>Hello</p>", HttpStatusCode.OK)
+                    respond("<div id=\"sbo-rt-content\"><p>Hello</p></div>", HttpStatusCode.OK)
                 // Files-listing endpoint — fail hard so the test catches any regression
                 pathAndQuery.startsWith("/api/v2/epubs/$urn/files/") ->
                     respond("should not be called", HttpStatusCode.InternalServerError)

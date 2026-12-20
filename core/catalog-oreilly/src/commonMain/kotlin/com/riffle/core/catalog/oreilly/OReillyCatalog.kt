@@ -245,7 +245,7 @@ class OReillyCatalog internal constructor(
      * Returns null after exhausting retries so the caller can surface a per-chapter error.
      */
     override suspend fun fetchChapterForLazy(itemId: String, fullPath: String, expectedByteSize: Long): String? =
-        runCatching { fetchChapterContent(itemId, fullPath, expectedByteSize, lazyPacer) }.getOrNull()
+        runCatching { fetchChapterContent(itemId, fullPath, lazyPacer) }.getOrNull()
 
     /**
      * Fetch one binary asset for the lazy-reading path (non-fatal — returns null on failure).
@@ -351,7 +351,7 @@ class OReillyCatalog internal constructor(
                     }
                     val chapterJobs = distinctSpine.mapIndexed { index, (fullPath, title) ->
                         async {
-                            val raw = fetchChapterContent(itemId, fullPath, sizeByPath[fullPath] ?: 0L, pacer)
+                            val raw = fetchChapterContent(itemId, fullPath, pacer)
                             tick()
                             val t = title.ifBlank { "Chapter ${index + 1}" }
                             val relPrefix = OReillyEpub.relPrefixFor(fullPath)
@@ -475,7 +475,7 @@ class OReillyCatalog internal constructor(
                     async {
                         // Fatal on failure (throws) → coroutineScope cancels siblings and aborts, so a
                         // partial/sample book is never assembled or cached.
-                        val raw = fetchChapterContent(itemId, fullPath, sizeByPath[fullPath] ?: 0L, pacer)
+                        val raw = fetchChapterContent(itemId, fullPath, pacer)
                         tick()
                         val t = title.ifBlank { "Chapter ${index + 1}" }
                         val relPrefix = OReillyEpub.relPrefixFor(fullPath)
@@ -555,27 +555,39 @@ class OReillyCatalog internal constructor(
 
     /**
      * Fetch one chapter's HTML, pacing the request and retrying with exponential backoff on a `403`
-     * or a truncated (throttled-sample) response. Throws [OReillyException] if a full copy can't be
-     * obtained within [maxContentRetries] — the caller aborts synthesis so a partial book is never
-     * cached.
+     * or a non-content response (an anonymous/entitlement DRM "sample" or error page). Throws
+     * [OReillyException] if a usable copy can't be obtained within [maxContentRetries] — the caller
+     * aborts synthesis so a partial book is never cached.
+     *
+     * The packaged `file_size` is deliberately NOT used to detect truncation: the content endpoint
+     * returns the reader-view fragment (`<div id="sbo-rt-content">…`), whose byte size is unrelated
+     * to the packaged EPUB entry size. Comparing the two falsely flagged complete content — e.g. a
+     * short TOC (3.6KB fragment vs a 46KB packaged entry) — as a sample and aborted synthesis.
      */
     private suspend fun fetchChapterContent(
         itemId: String,
         fullPath: String,
-        expectedSize: Long,
         pacer: RequestPacer,
     ): String {
         var attempt = 0
+        var lastReason = "unknown"
         while (true) {
             val result = runCatching { pacer.execute { api.getContent(api.fileContentUrl(itemId, fullPath)) } }
             val body = result.getOrNull()
-            val throttled = (result.exceptionOrNull() as? OReillyHttpException)?.code == 403 ||
-                (body != null && isTruncatedBody(body, expectedSize))
-            if (body != null && !throttled) return body
+            val httpCode = (result.exceptionOrNull() as? OReillyHttpException)?.code
+            val isSample = body != null && !isReaderContent(body)
+            val rejected = httpCode == 403 || isSample
+            if (body != null && !rejected) return body
+            lastReason = when {
+                httpCode != null -> "http $httpCode"
+                isSample -> "non-content response (${utf8ByteLength(body!!)}B, missing reader content)"
+                body == null -> "error ${result.exceptionOrNull()?.message}"
+                else -> "unknown"
+            }
             if (attempt >= maxContentRetries) {
                 throw OReillyException(
                     "O'Reilly chapter '$fullPath' unavailable after ${maxContentRetries + 1} attempts " +
-                        "(rate-limited or truncated). Aborting synthesis so no partial book is cached.",
+                        "($lastReason). Aborting synthesis so no partial book is cached.",
                 )
             }
             delay(backoffBaseMs shl attempt) // 1s, 2s, 4s, … (no pool permit held during backoff)
@@ -874,30 +886,12 @@ class OReillyCatalog internal constructor(
         const val ROOT_BOOKS = OReillyRoots.BOOKS
         const val ROOT_AUDIOBOOKS = OReillyRoots.AUDIOBOOKS
 
-        /**
-         * Files whose declared size is at least this are subject to the truncation check. The DRM
-         * sample is ~2KB; real chapters are 10KB+. Below this we can't reliably tell a sample from a
-         * genuinely short section (front matter), so we accept it as-is.
-         */
-        internal const val TRUNCATION_MIN_BYTES = 8000L
+        // Every real chapter/nav fragment from the content endpoint carries this reader container; a DRM sample or error page lacks it.
+        internal const val READER_CONTENT_MARKER = "sbo-rt-content"
 
-        /**
-         * A chapter is a throttled DRM sample when its fetched size is far below the file's declared
-         * `file_size`. Only applied to files large enough to distinguish (front matter is
-         * legitimately small and matches its declared size, so it never false-positives).
-         */
-        internal fun isTruncatedSample(fetchedLen: Long, expectedSize: Long): Boolean =
-            expectedSize >= TRUNCATION_MIN_BYTES && fetchedLen < expectedSize / 2
+        internal fun isReaderContent(body: String): Boolean = body.contains(READER_CONTENT_MARKER)
 
-        /**
-         * Truncation check for a fetched chapter [body] against its byte-denominated [expectedSize].
-         * MUST measure UTF-8 bytes — `String.length` counts UTF-16 code units, which undercounts
-         * multibyte (e.g. CJK) chapters and would falsely flag a full chapter as a DRM sample.
-         */
-        internal fun isTruncatedBody(body: String, expectedSize: Long): Boolean {
-            // Count UTF-8 bytes without materialising a full byte-array copy: each BMP code point
-            // outside ASCII contributes 2 (U+0080..U+07FF) or 3 (U+0800..U+FFFF) bytes; a
-            // surrogate pair (two Char values) encodes a supplementary code point as 4 bytes.
+        internal fun utf8ByteLength(body: String): Long {
             var byteLen = 0L
             var i = 0
             while (i < body.length) {
@@ -910,7 +904,7 @@ class OReillyCatalog internal constructor(
                 }
                 i++
             }
-            return isTruncatedSample(byteLen, expectedSize)
+            return byteLen
         }
     }
 }
