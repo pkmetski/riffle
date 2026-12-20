@@ -74,6 +74,8 @@
     <string name="ui_uploaded_waiting_for_abs">Uploaded — waiting for ABS…</string>
     <string name="ui_uploaded_applying_metadata">Uploaded — applying metadata…</string>
     <string name="ui_uploaded_finishing">Uploaded — finishing…</string>
+    <string name="notif_import_channel_name">Library uploads</string>
+    <string name="notif_import_text">Uploading to your library…</string>
     <string name="ui_no_source">No source</string>
     <string name="ui_duration_minutes_short">%1$dmin</string>
     <string name="ui_duration_hours_short">%1$dh</string>

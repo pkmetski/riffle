@@ -250,10 +250,13 @@ fun LibraryItemDetailScreen(
     val uploadCompletedMessage = stringResource(Res.string.ui_upload_completed)
     var previousImportState by remember { mutableStateOf<BookImportState>(BookImportState.Idle) }
     LaunchedEffect(bookImportState) {
-        if (previousImportState is BookImportState.InProgress && bookImportState is BookImportState.Completed) {
+        val state = bookImportState
+        if (previousImportState is BookImportState.InProgress && state is BookImportState.Completed) {
             messages.show(uploadCompletedMessage)
+        } else if (previousImportState is BookImportState.InProgress && state is BookImportState.Failed) {
+            messages.show(state.message)
         }
-        previousImportState = bookImportState
+        previousImportState = state
     }
 
     // Snackbar events from the VM (metadata save success, etc.)

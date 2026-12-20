@@ -84,4 +84,71 @@ class BookImportManagerImplTest {
         testScheduler.advanceUntilIdle()
         assertEquals(BookImportState.Completed, manager.states.value["import:item"])
     }
+
+    @Test
+    fun `foreground guard is held through reconciliation and released only when work resolves`() = runTest {
+        // The cached-app freezer suspends a backgrounded process ~90s after it leaves the foreground.
+        // The import must keep the process in the foreground for the WHOLE job — including the
+        // post-upload reconcile/enrich that runs after the UI already shows Completed — so the guard
+        // must stay acquired until work() resolves, not released early at the Uploaded phase.
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val guard = CountingForegroundGuard()
+        val manager = BookImportManagerImpl(CoroutineScope(dispatcher), foregroundGuard = guard)
+        val gate = CompletableDeferred<Unit>()
+
+        manager.start("import:item") { onProgress, _ ->
+            onProgress(CatalogImportProgress(CatalogImportPhase.Uploaded))
+            onProgress(CatalogImportProgress(CatalogImportPhase.Reconciling))
+            gate.await()
+            CatalogImportResult.Uploaded(destinationItemId = "abs-item")
+        }
+        testScheduler.runCurrent()
+
+        // Upload accepted, UI shows Completed — but reconcile/enrich is still running, so the
+        // process must stay foregrounded.
+        assertTrue(manager.states.value["import:item"] === BookImportState.Completed)
+        assertEquals(1, guard.acquireCount)
+        assertEquals(0, guard.releaseCount)
+        assertEquals(1, guard.active)
+
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        // Work resolved → guard released exactly once; no leak, no early release.
+        assertEquals(1, guard.acquireCount)
+        assertEquals(1, guard.releaseCount)
+        assertEquals(0, guard.active)
+    }
+
+    @Test
+    fun `foreground guard is released even when the import fails`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val guard = CountingForegroundGuard()
+        val manager = BookImportManagerImpl(CoroutineScope(dispatcher), foregroundGuard = guard)
+
+        manager.start("import:item") { _, _ ->
+            CatalogImportResult.Failed(IllegalStateException("boom"))
+        }
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, guard.acquireCount)
+        assertEquals(1, guard.releaseCount)
+        assertEquals(0, guard.active)
+    }
+
+    private class CountingForegroundGuard : ImportForegroundGuard {
+        var acquireCount = 0
+            private set
+        var releaseCount = 0
+            private set
+        val active: Int get() = acquireCount - releaseCount
+
+        override fun acquire() {
+            acquireCount++
+        }
+
+        override fun release() {
+            releaseCount++
+        }
+    }
 }
