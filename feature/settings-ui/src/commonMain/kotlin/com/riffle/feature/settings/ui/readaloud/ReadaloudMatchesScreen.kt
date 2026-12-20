@@ -360,9 +360,17 @@ private fun ConfirmedReadaloudRow(
             ConfirmedReadaloud.StreamingStatus.STREAMING ->
                 Text(stringResource(Res.string.ui_streaming), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             ConfirmedReadaloud.StreamingStatus.DOWNLOAD_ONLY_NO_AUDIOBOOK ->
-                Text(stringResource(Res.string.ui_download_only_no_audiobook_linked), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(Res.string.ui_download_only_no_audiobook_linked),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             ConfirmedReadaloud.StreamingStatus.DOWNLOAD_ONLY_MISMATCH ->
-                Text(stringResource(Res.string.ui_download_only_audio_doesn_t_match), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                Text(
+                    stringResource(Res.string.ui_download_only_audio_doesn_t_match),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
             ConfirmedReadaloud.StreamingStatus.UNKNOWN -> Unit
         }
     }

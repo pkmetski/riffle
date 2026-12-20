@@ -225,7 +225,30 @@ class SourceRepositoryTest {
             }
         }
         override suspend fun insertOrIgnore(items: List<com.riffle.core.database.LibraryItemEntity>) = Unit
-        override suspend fun updateMetadata(sourceId: String, id: String, libraryId: String, title: String, author: String, coverUrl: String?, ebookFileIno: String?, ebookFormat: String, hasAudio: Boolean, audioDurationSec: Double, description: String?, seriesName: String?, publishedYear: String?, genres: String, publisher: String?, language: String?, lastOpenedAt: Long?, addedAt: Long, isbn: String?, asin: String?, finishedAt: Long?, pageCount: Int?) = Unit
+        override suspend fun updateMetadata(
+            sourceId: String,
+            id: String,
+            libraryId: String,
+            title: String,
+            author: String,
+            coverUrl: String?,
+            ebookFileIno: String?,
+            ebookFormat: String,
+            hasAudio: Boolean,
+            audioDurationSec: Double,
+            description: String?,
+            seriesName: String?,
+            publishedYear: String?,
+            genres: String,
+            publisher: String?,
+            language: String?,
+            lastOpenedAt: Long?,
+            addedAt: Long,
+            isbn: String?,
+            asin: String?,
+            finishedAt: Long?,
+            pageCount: Int?,
+        ) = Unit
         override suspend fun deleteByLibraryId(sourceId: String, libraryId: String) {
             deletedLibraryIds += libraryId
             rows[libraryId]?.removeAll { it.sourceId == sourceId }
@@ -327,22 +350,56 @@ class SourceRepositoryTest {
 
     private fun libsApiReturning(result: NetworkResult<List<com.riffle.core.network.NetworkLibrary>>) = object : AbsLibraryApi {
         override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean) = result
-        override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkLibraryItem>> =
+        override suspend fun getLibraryItems(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkLibraryItem>> =
             throw NotImplementedError()
-        override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkSeries>> =
+        override suspend fun getSeries(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkSeries>> =
             throw NotImplementedError()
-        override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkCollection>> =
+        override suspend fun getCollections(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkCollection>> =
             throw NotImplementedError()
     }
 
     private val libsApiNotCalled = object : AbsLibraryApi {
-        override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkLibrary>> =
+        override suspend fun getLibraries(
+            baseUrl: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkLibrary>> =
             error("should not be called")
-        override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkLibraryItem>> =
+        override suspend fun getLibraryItems(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkLibraryItem>> =
             error("should not be called")
-        override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkSeries>> =
+        override suspend fun getSeries(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkSeries>> =
             error("should not be called")
-        override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<com.riffle.core.network.NetworkCollection>> =
+        override suspend fun getCollections(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<com.riffle.core.network.NetworkCollection>> =
             error("should not be called")
     }
 
@@ -442,7 +499,13 @@ class SourceRepositoryTest {
         val absApi = AbsApi { _, _, _, _ -> NetworkResult.InsecureConnection(InsecureConnectionType.SELF_SIGNED) }
         val auth = buildAbsAuth(absApi, libsApiNotCalled, storytellerApiNotCalled)
 
-        val result = auth.authenticate(SourceUrl.parse("https://abs.example.com")!!, "admin", "pass", insecureAllowed = false, serverType = ServerType.AUDIOBOOKSHELF)
+        val result = auth.authenticate(
+            SourceUrl.parse("https://abs.example.com")!!,
+            "admin",
+            "pass",
+            insecureAllowed = false,
+            serverType = ServerType.AUDIOBOOKSHELF,
+        )
 
         assertTrue(result is AuthenticateResult.InsecureConnection)
     }
@@ -455,7 +518,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val url = SourceUrl.parse("https://abs.example.com")!!
         val pending = PendingSource(
@@ -575,7 +649,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val pending = PendingSource(
             url = SourceUrl.parse("http://media-source:8001")!!,
@@ -603,7 +688,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val pending = PendingSource(
             url = SourceUrl.parse("http://media-source:8001")!!,
@@ -630,7 +726,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val pending = PendingSource(
             url = SourceUrl.parse("http://media-source:8001")!!,
@@ -659,7 +766,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         // Stand-in for a hypothetical Komga PendingSource — SourceType.CHITANKA is a convenient
         // non-ABS enum value that already exists in the domain. The point is that the persisted
@@ -690,7 +808,16 @@ class SourceRepositoryTest {
         tokens.tokens["srv-1"] = "tok"
         val absApi = AbsApi { _, _, _, _ -> NetworkResult.Auth }
         val repo = buildRepo(
-            dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), fakeFilesCleaner()
+            dao,
+            tokens,
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            fakeFilesCleaner(),
         )
         repo.remove("srv-1")
         assertEquals(listOf("srv-1"), dao.graphDeletedSourceIds)
@@ -706,7 +833,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val pending = PendingSource(
             url = SourceUrl.parse("https://abs.example.com")!!,
@@ -730,7 +868,16 @@ class SourceRepositoryTest {
         tokens.passwords["srv-1"] = "hunter2"
         val absApi = AbsApi { _, _, _, _ -> NetworkResult.Auth }
         val repo = buildRepo(
-            dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), fakeFilesCleaner()
+            dao,
+            tokens,
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            fakeFilesCleaner(),
         )
         repo.remove("srv-1")
         assertTrue("password not deleted", tokens.passwords.isEmpty())
@@ -745,7 +892,16 @@ class SourceRepositoryTest {
         val cleaner = fakeFilesCleaner()
         val absApi = AbsApi { _, _, _, _ -> NetworkResult.Auth }
         val repo = buildRepo(
-            dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), cleaner
+            dao,
+            tokens,
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            cleaner,
         )
 
         repo.remove("srv-1")
@@ -761,7 +917,16 @@ class SourceRepositoryTest {
         tokens.tokens["st-1"] = "tok-st"
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo = buildRepo(
-            dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), fakeFilesCleaner()
+            dao,
+            tokens,
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            fakeFilesCleaner(),
         )
 
         repo.remove("st-1")
@@ -779,7 +944,16 @@ class SourceRepositoryTest {
         tokens.tokens["abs-1"] = "tok"
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo = buildRepo(
-            dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), fakeFilesCleaner()
+            dao,
+            tokens,
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            fakeFilesCleaner(),
         )
 
         repo.remove("abs-1")
@@ -795,7 +969,16 @@ class SourceRepositoryTest {
         val dao = fakeDao(e1, e2)
         val absApi = AbsApi { _, _, _, _ -> NetworkResult.Auth }
         val repo = buildRepo(
-            dao, fakeTokenStorage(), absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), fakeFilesCleaner()
+            dao,
+            fakeTokenStorage(),
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            fakeFilesCleaner(),
         )
         repo.setActive("s2")
         assertEquals("s2", dao.getActive()?.id)
@@ -808,7 +991,16 @@ class SourceRepositoryTest {
         val dao = fakeDao(abs, st)
         val absApi = AbsApi { _, _, _, _ -> NetworkResult.Auth }
         val repo = buildRepo(
-            dao, fakeTokenStorage(), absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, fakeLibraryDao(), fakeLibraryItemDao(), fakeVisibilityStore(), fakeFilesCleaner()
+            dao,
+            fakeTokenStorage(),
+            absApi,
+            storytellerApiNotCalled,
+            fakeServerInfoApi,
+            libsApiNotCalled,
+            fakeLibraryDao(),
+            fakeLibraryItemDao(),
+            fakeVisibilityStore(),
+            fakeFilesCleaner(),
         )
 
         repo.setActive("st")
@@ -832,7 +1024,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val result = repo.commit(
             PendingSource(
@@ -861,7 +1064,18 @@ class SourceRepositoryTest {
         val visibility = fakeVisibilityStore()
         val absApi = AbsApi { _, _, _, _ -> error("not called") }
         val repo =
-            buildRepo(dao, tokens, absApi, storytellerApiNotCalled, fakeServerInfoApi, libsApiNotCalled, libDao, fakeLibraryItemDao(), visibility, fakeFilesCleaner())
+            buildRepo(
+                dao,
+                tokens,
+                absApi,
+                storytellerApiNotCalled,
+                fakeServerInfoApi,
+                libsApiNotCalled,
+                libDao,
+                fakeLibraryItemDao(),
+                visibility,
+                fakeFilesCleaner(),
+            )
 
         val result = repo.commit(
             PendingSource(

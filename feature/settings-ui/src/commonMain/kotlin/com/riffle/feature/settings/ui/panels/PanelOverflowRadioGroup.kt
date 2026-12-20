@@ -26,7 +26,11 @@ internal fun PanelOverflowRadioGroup(
     onSelect: (PanelOverflowBehavior) -> Unit,
 ) {
     val options = listOf(
-        Triple(PanelOverflowBehavior.OFF, stringResource(DsRes.string.ui_no_split), stringResource(DsRes.string.ui_show_oversized_panels_as_is_without_splitting)),
+        Triple(
+            PanelOverflowBehavior.OFF,
+            stringResource(DsRes.string.ui_no_split),
+            stringResource(DsRes.string.ui_show_oversized_panels_as_is_without_splitting),
+        ),
         Triple(PanelOverflowBehavior.SPLIT, stringResource(DsRes.string.ui_split), stringResource(DsRes.string.ui_cuts_oversized_panels_in_half)),
         Triple(PanelOverflowBehavior.SMART_SPLIT, stringResource(DsRes.string.ui_smart_split), stringResource(DsRes.string.ui_smart_split_description)),
     )

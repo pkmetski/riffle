@@ -113,7 +113,10 @@ class GitHubPanelReportRepository(
             }
             appendLine()
         }
-        appendLine("*To reproduce: fetch this page privately from the source by Source ID + page, then build a geometry-faithful synthetic fixture (ADR 0062).*")
+        appendLine(
+            "*To reproduce: fetch this page privately from the source by Source ID + page, " +
+                "then build a geometry-faithful synthetic fixture (ADR 0062).*",
+        )
         appendLine()
         appendLine("---")
         appendLine("*panel-detection-issue · Filed automatically by Riffle panel detection reporter (ADR 0062)*")

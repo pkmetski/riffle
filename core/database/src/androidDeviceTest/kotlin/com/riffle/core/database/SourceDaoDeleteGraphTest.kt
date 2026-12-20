@@ -53,9 +53,18 @@ class SourceDaoDeleteGraphTest {
         db.sourceDao().upsert(SourceEntity(OTHER_SOURCE_ID, "https://other.example.invalid", false, false, "u"))
 
         sql("INSERT INTO libraries (id, name, mediaType, sourceId, isUnsupported) VALUES ('lib-1', 'Books', 'book', '$ABS_SOURCE_ID', 0)")
-        sql("INSERT INTO library_items (sourceId, id, libraryId, title, author, coverUrl, readingProgress, ebookFormat, hasAudio, audioDurationSec, genres, addedAt) VALUES ('$ABS_SOURCE_ID', 'item-1', 'lib-1', 'Title', 'Author', NULL, 0.25, 'epub', 1, 123.0, '', 10)")
-        sql("INSERT INTO reading_positions (sourceId, itemId, cfi, localUpdatedAt, lastSyncedAt) VALUES ('$ABS_SOURCE_ID', 'item-1', 'epubcfi(/6/4!/4/1:0)', 20, 10)")
-        sql("INSERT INTO book_formatting_preferences (sourceId, itemId, screenDimensionBucket, fontSize) VALUES ('$ABS_SOURCE_ID', 'item-1', 'Compact_Medium', 1.0)")
+        sql(
+            "INSERT INTO library_items (sourceId, id, libraryId, title, author, coverUrl, readingProgress, ebookFormat, hasAudio, audioDurationSec, genres, " +
+                "addedAt) VALUES ('$ABS_SOURCE_ID', 'item-1', 'lib-1', 'Title', 'Author', NULL, 0.25, 'epub', 1, 123.0, '', 10)",
+        )
+        sql(
+            "INSERT INTO reading_positions (sourceId, itemId, cfi, localUpdatedAt, lastSyncedAt) VALUES ('$ABS_SOURCE_ID', 'item-1', 'epubcfi(/6/4!/4/1:0)', " +
+                "20, 10)",
+        )
+        sql(
+            "INSERT INTO book_formatting_preferences (sourceId, itemId, screenDimensionBucket, fontSize) VALUES ('$ABS_SOURCE_ID', 'item-1', " +
+                "'Compact_Medium', 1.0)",
+        )
         db.annotationDao().upsertAll(
             listOf(
                 AnnotationEntity(
@@ -75,11 +84,27 @@ class SourceDaoDeleteGraphTest {
         )
         sql("INSERT INTO playlists (id, sourceId, rootId, name, bookCount) VALUES ('playlist-1', '$ABS_SOURCE_ID', 'lib-1', 'Queue', 1)")
         sql("INSERT INTO playlist_items (playlistId, sourceId, itemId, orderIndex) VALUES ('playlist-1', '$ABS_SOURCE_ID', 'item-1', 0)")
-        sql("INSERT INTO publication_metrics_cache (sourceId, itemId, ebookFileIno, totalPositions, pageCount, cachedAt, epubVersion) VALUES ('$ABS_SOURCE_ID', 'item-1', 'ino-1', 100, NULL, 30, '3')")
-        sql("INSERT INTO publication_metrics_cache (sourceId, itemId, ebookFileIno, totalPositions, pageCount, cachedAt, epubVersion) VALUES ('$OTHER_SOURCE_ID', 'other-item', 'ino-2', 50, NULL, 30, '3')")
-        sql("INSERT INTO readaloud_links (absSourceId, absLibraryItemId, storytellerSourceId, storytellerBookId, state, userConfirmed, createdAt, updatedAt, identityResult) VALUES ('$ABS_SOURCE_ID', 'item-1', '$STORYTELLER_SOURCE_ID', 'st-book-1', '${ReadaloudLinkEntity.STATE_CONFIRMED}', 1, 1, 1, '${ReadaloudLinkEntity.IDENTITY_UNKNOWN}')")
-        sql("INSERT INTO readaloud_candidates (storytellerSourceId, storytellerBookId, absSourceId, absLibraryItemId, score) VALUES ('$STORYTELLER_SOURCE_ID', 'st-book-1', '$ABS_SOURCE_ID', 'item-1', 0.9)")
-        sql("INSERT INTO readaloud_dismissals (storytellerSourceId, storytellerBookId, scope, absSourceId, absLibraryItemId) VALUES ('$STORYTELLER_SOURCE_ID', 'st-book-1', '${ReadaloudDismissalEntity.SCOPE_CANDIDATE}', '$ABS_SOURCE_ID', 'item-1')")
+        sql(
+            "INSERT INTO publication_metrics_cache (sourceId, itemId, ebookFileIno, totalPositions, pageCount, cachedAt, epubVersion) VALUES " +
+                "('$ABS_SOURCE_ID', 'item-1', 'ino-1', 100, NULL, 30, '3')",
+        )
+        sql(
+            "INSERT INTO publication_metrics_cache (sourceId, itemId, ebookFileIno, totalPositions, pageCount, cachedAt, epubVersion) VALUES " +
+                "('$OTHER_SOURCE_ID', 'other-item', 'ino-2', 50, NULL, 30, '3')",
+        )
+        sql(
+            "INSERT INTO readaloud_links (absSourceId, absLibraryItemId, storytellerSourceId, storytellerBookId, state, userConfirmed, createdAt, updatedAt, " +
+                "identityResult) VALUES ('$ABS_SOURCE_ID', 'item-1', '$STORYTELLER_SOURCE_ID', 'st-book-1', '${ReadaloudLinkEntity.STATE_CONFIRMED}', 1, 1, " +
+                "1, '${ReadaloudLinkEntity.IDENTITY_UNKNOWN}')",
+        )
+        sql(
+            "INSERT INTO readaloud_candidates (storytellerSourceId, storytellerBookId, absSourceId, absLibraryItemId, score) VALUES " +
+                "('$STORYTELLER_SOURCE_ID', 'st-book-1', '$ABS_SOURCE_ID', 'item-1', 0.9)",
+        )
+        sql(
+            "INSERT INTO readaloud_dismissals (storytellerSourceId, storytellerBookId, scope, absSourceId, absLibraryItemId) VALUES " +
+                "('$STORYTELLER_SOURCE_ID', 'st-book-1', '${ReadaloudDismissalEntity.SCOPE_CANDIDATE}', '$ABS_SOURCE_ID', 'item-1')",
+        )
     }
 
     private fun sql(statement: String) {

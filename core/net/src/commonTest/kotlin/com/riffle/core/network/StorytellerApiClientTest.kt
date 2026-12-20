@@ -36,10 +36,16 @@ class StorytellerApiClientTest {
         val req = engine.requestHistory[0]
         assertEquals(req.method.value, "POST")
         assertEquals(req.url.encodedPath, "/api/token")
-        assertTrue(capturedBody.contains("name=username") || capturedBody.contains("name=\"username\""), "body should carry multipart username field, was: $capturedBody")
+        assertTrue(
+            capturedBody.contains("name=username") || capturedBody.contains("name=\"username\""),
+            "body should carry multipart username field, was: $capturedBody",
+        )
         assertTrue(capturedBody.contains("plamen"), "body should carry the username value, was: $capturedBody")
         assertTrue(capturedBody.contains("secret"), "body should carry the password value, was: $capturedBody")
-        assertTrue(capturedBody.contains("Content-Disposition: form-data") || capturedContentType.startsWith("multipart/form-data"), "body should be multipart, was: $capturedBody")
+        assertTrue(
+            capturedBody.contains("Content-Disposition: form-data") || capturedContentType.startsWith("multipart/form-data"),
+            "body should be multipart, was: $capturedBody",
+        )
     }
 
     @Test

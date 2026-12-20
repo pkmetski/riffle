@@ -42,7 +42,14 @@ class StorytellerPositionSyncControllerTest {
     ) : StorytellerPositionApi {
         var putCount = 0
         override suspend fun getPosition(baseUrl: String, bookId: String, token: String, insecureAllowed: Boolean) = get
-        override suspend fun putPosition(baseUrl: String, bookId: String, locatorJson: String, timestampMillis: Long, token: String, insecureAllowed: Boolean): NetworkResult<Unit> {
+        override suspend fun putPosition(
+            baseUrl: String,
+            bookId: String,
+            locatorJson: String,
+            timestampMillis: Long,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<Unit> {
             putCount++
             return NetworkResult.Success(Unit)
         }

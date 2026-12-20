@@ -108,7 +108,10 @@ class CatalogSyncSourceResolverTest {
         override fun observeAll(): Flow<List<Source>> = flowOf(listOf(fakeSource))
         override suspend fun getById(sourceId: String): Source? = fakeSource.takeIf { sourceId == fakeSource.id }
         override suspend fun getActive(): Source? = fakeSource
-        override suspend fun commit(pending: com.riffle.core.domain.PendingSource, hiddenLibraryIds: Set<String>): com.riffle.core.domain.CommitSourceResult = error("not used")
+        override suspend fun commit(
+            pending: com.riffle.core.domain.PendingSource,
+            hiddenLibraryIds: Set<String>,
+        ): com.riffle.core.domain.CommitSourceResult = error("not used")
         override suspend fun setActive(sourceId: String) = Unit
         override suspend fun remove(sourceId: String) = Unit
         override suspend fun getSourceVersion(sourceId: String): String? = null
@@ -122,7 +125,12 @@ class CatalogSyncSourceResolverTest {
         override suspend fun search(rootId: String, query: String, page: Int, pageSize: Int) = emptyList<CatalogItem>()
         override suspend fun getItem(itemId: String): CatalogItem? = null
         override suspend fun fetchFile(itemId: String, format: BookFormat): CatalogFileHandle = error("not used")
-        override suspend fun <T> withFileStream(itemId: String, format: BookFormat, handleHint: String?, block: suspend (CatalogFileStream) -> T): T = error("not used")
+        override suspend fun <T> withFileStream(
+            itemId: String,
+            format: BookFormat,
+            handleHint: String?,
+            block: suspend (CatalogFileStream) -> T,
+        ): T = error("not used")
         override suspend fun connectivityCheck() = CatalogHealth(isReachable = true)
     }
 

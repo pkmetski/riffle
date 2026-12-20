@@ -978,7 +978,9 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`sourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
                     )
                     db.execSQL(
-                        "INSERT INTO `library_items_new` (`sourceId`, `id`, `libraryId`, `title`, `author`, `coverUrl`, `readingProgress`, `ebookFileIno`, `ebookFormat`, `hasAudio`, `audioDurationSec`, `description`, `seriesName`, `publishedYear`, `genres`, `publisher`, `language`, `lastOpenedAt`, `addedAt`, `isbn`, `asin`, `finishedAt`) " +
+                        "INSERT INTO `library_items_new` (`sourceId`, `id`, `libraryId`, `title`, `author`, `coverUrl`, `readingProgress`, `ebookFileIno`, " +
+                            "`ebookFormat`, `hasAudio`, `audioDurationSec`, `description`, `seriesName`, `publishedYear`, `genres`, `publisher`, `language`, " +
+                            "`lastOpenedAt`, `addedAt`, `isbn`, `asin`, `finishedAt`) " +
                             "SELECT `serverId`, `id`, `libraryId`, `title`, `author`, `coverUrl`, `readingProgress`, `ebookFileIno`, `ebookFormat`, `hasAudio`, `audioDurationSec`, `description`, `seriesName`, `publishedYear`, `genres`, `publisher`, `language`, `lastOpenedAt`, COALESCE(`addedAt`, 0), `isbn`, `asin`, `finishedAt` FROM `library_items`"
                     )
                     db.execSQL("DROP TABLE `library_items`")
@@ -1056,7 +1058,9 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`sourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
                     )
                     db.execSQL(
-                        "INSERT INTO `book_formatting_preferences_new` (`sourceId`, `itemId`, `fontSize`, `theme`, `fontFamily`, `lineSpacing`, `margins`, `orientation`, `showChapterMap`, `showReadingProgressLabels`, `showCurrentChapterLabel`, `doublePageSpread`, `justifyText`, `showReadingTimeEstimate`) " +
+                        "INSERT INTO `book_formatting_preferences_new` (`sourceId`, `itemId`, `fontSize`, `theme`, `fontFamily`, `lineSpacing`, `margins`, " +
+                            "`orientation`, `showChapterMap`, `showReadingProgressLabels`, `showCurrentChapterLabel`, `doublePageSpread`, `justifyText`, " +
+                            "`showReadingTimeEstimate`) " +
                             "SELECT `serverId`, `itemId`, `fontSize`, `theme`, `fontFamily`, `lineSpacing`, `margins`, `orientation`, `showChapterMap`, `showReadingProgressLabels`, `showCurrentChapterLabel`, `doublePageSpread`, `justifyText`, `showReadingTimeEstimate` FROM `book_formatting_preferences`"
                     )
                     db.execSQL("DROP TABLE `book_formatting_preferences`")
@@ -1090,7 +1094,9 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`sourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
                     )
                     db.execSQL(
-                        "INSERT INTO `annotations_new` (`id`, `sourceId`, `itemId`, `type`, `cfi`, `color`, `note`, `textSnippet`, `textBefore`, `textAfter`, `chapterHref`, `spineIndex`, `progression`, `bookmarkTitle`, `createdAt`, `updatedAt`, `originDeviceId`, `lastModifiedByDeviceId`, `deleted`, `lastSyncedAt`) " +
+                        "INSERT INTO `annotations_new` (`id`, `sourceId`, `itemId`, `type`, `cfi`, `color`, `note`, `textSnippet`, `textBefore`, " +
+                            "`textAfter`, `chapterHref`, `spineIndex`, `progression`, `bookmarkTitle`, `createdAt`, `updatedAt`, `originDeviceId`, " +
+                            "`lastModifiedByDeviceId`, `deleted`, `lastSyncedAt`) " +
                             "SELECT `id`, `serverId`, `itemId`, `type`, `cfi`, `color`, `note`, `textSnippet`, `textBefore`, `textAfter`, `chapterHref`, `spineIndex`, `progression`, `bookmarkTitle`, `createdAt`, `updatedAt`, `originDeviceId`, `lastModifiedByDeviceId`, `deleted`, `lastSyncedAt` FROM `annotations`"
                     )
                     db.execSQL("DROP TABLE `annotations`")
@@ -1169,7 +1175,8 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`sourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
                     )
                     db.execSQL(
-                        "INSERT INTO `audiobook_bookmarks_new` (`id`, `sourceId`, `itemId`, `positionSec`, `title`, `createdAt`, `localUpdatedAt`, `lastSyncedAt`, `deleted`) " +
+                        "INSERT INTO `audiobook_bookmarks_new` (`id`, `sourceId`, `itemId`, `positionSec`, `title`, `createdAt`, `localUpdatedAt`, " +
+                            "`lastSyncedAt`, `deleted`) " +
                             "SELECT `id`, `serverId`, `itemId`, `positionSec`, `title`, `createdAt`, `localUpdatedAt`, `lastSyncedAt`, `deleted` FROM `audiobook_bookmarks`"
                     )
                     db.execSQL("DROP TABLE `audiobook_bookmarks`")
@@ -1225,12 +1232,16 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`absSourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
                     )
                     db.execSQL(
-                        "INSERT INTO `readaloud_links_new` (`absSourceId`, `absLibraryItemId`, `storytellerSourceId`, `storytellerBookId`, `state`, `userConfirmed`, `createdAt`, `updatedAt`, `identityResult`) " +
+                        "INSERT INTO `readaloud_links_new` (`absSourceId`, `absLibraryItemId`, `storytellerSourceId`, `storytellerBookId`, `state`, " +
+                            "`userConfirmed`, `createdAt`, `updatedAt`, `identityResult`) " +
                             "SELECT `absServerId`, `absLibraryItemId`, `storytellerServerId`, `storytellerBookId`, `state`, `userConfirmed`, `createdAt`, `updatedAt`, `identityResult` FROM `readaloud_links`"
                     )
                     db.execSQL("DROP TABLE `readaloud_links`")
                     db.execSQL("ALTER TABLE `readaloud_links_new` RENAME TO `readaloud_links`")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_readaloud_links_storytellerSourceId_storytellerBookId` ON `readaloud_links` (`storytellerSourceId`, `storytellerBookId`)")
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_readaloud_links_storytellerSourceId_storytellerBookId` ON `readaloud_links` " +
+                            "(`storytellerSourceId`, `storytellerBookId`)",
+                    )
                     db.execSQL("CREATE INDEX IF NOT EXISTS `index_readaloud_links_storytellerSourceId` ON `readaloud_links` (`storytellerSourceId`)")
 
                     // --- readaloud_candidates ---
@@ -1475,7 +1486,8 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`sourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
                     )
                     db.execSQL(
-                        "INSERT INTO `local_files_files_new` (sourceId, sourceItemId, originalUri, copiedPath, coverPath, format, sizeBytes, mtimeEpochMs, lastSeenAtEpochMs) " +
+                        "INSERT INTO `local_files_files_new` (sourceId, sourceItemId, originalUri, copiedPath, coverPath, format, sizeBytes, mtimeEpochMs, " +
+                            "lastSeenAtEpochMs) " +
                             "SELECT sourceId, sourceItemId, originalUri, copiedPath, coverPath, format, sizeBytes, mtimeEpochMs, lastSeenAtEpochMs FROM `local_files_files`"
                     )
                     db.execSQL("DROP TABLE `local_files_files`")
@@ -1556,7 +1568,9 @@ abstract class RiffleDatabase : RoomDatabase() {
                             "FOREIGN KEY(`sourceId`) REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
                     )
                     db.execSQL(
-                        "INSERT INTO `library_items_new` (`sourceId`, `id`, `libraryId`, `title`, `author`, `coverUrl`, `readingProgress`, `ebookFileIno`, `ebookFormat`, `hasAudio`, `audioDurationSec`, `description`, `seriesName`, `seriesSequence`, `publishedYear`, `genres`, `publisher`, `language`, `lastOpenedAt`, `addedAt`, `isbn`, `asin`, `finishedAt`, `pageCount`) " +
+                        "INSERT INTO `library_items_new` (`sourceId`, `id`, `libraryId`, `title`, `author`, `coverUrl`, `readingProgress`, `ebookFileIno`, " +
+                            "`ebookFormat`, `hasAudio`, `audioDurationSec`, `description`, `seriesName`, `seriesSequence`, `publishedYear`, `genres`, " +
+                            "`publisher`, `language`, `lastOpenedAt`, `addedAt`, `isbn`, `asin`, `finishedAt`, `pageCount`) " +
                             "SELECT `sourceId`, `id`, `libraryId`, `title`, `author`, `coverUrl`, `readingProgress`, `ebookFileIno`, `ebookFormat`, `hasAudio`, `audioDurationSec`, `description`, `seriesName`, `seriesSequence`, `publishedYear`, `genres`, `publisher`, `language`, `lastOpenedAt`, COALESCE(`addedAt`, 0), `isbn`, `asin`, `finishedAt`, `pageCount` FROM `library_items`"
                     )
                     db.execSQL("DROP TABLE `library_items`")

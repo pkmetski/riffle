@@ -20,7 +20,30 @@ internal object ThrowingLibraryItemDao : LibraryItemDao {
     override fun observeAllBooks(sourceId: String, libraryId: String): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
     override suspend fun upsertAll(items: List<LibraryItemEntity>) = Unit
     override suspend fun insertOrIgnore(items: List<LibraryItemEntity>) = Unit
-    override suspend fun updateMetadata(sourceId: String, id: String, libraryId: String, title: String, author: String, coverUrl: String?, ebookFileIno: String?, ebookFormat: String, hasAudio: Boolean, audioDurationSec: Double, description: String?, seriesName: String?, publishedYear: String?, genres: String, publisher: String?, language: String?, lastOpenedAt: Long?, addedAt: Long, isbn: String?, asin: String?, finishedAt: Long?, pageCount: Int?) = Unit
+    override suspend fun updateMetadata(
+        sourceId: String,
+        id: String,
+        libraryId: String,
+        title: String,
+        author: String,
+        coverUrl: String?,
+        ebookFileIno: String?,
+        ebookFormat: String,
+        hasAudio: Boolean,
+        audioDurationSec: Double,
+        description: String?,
+        seriesName: String?,
+        publishedYear: String?,
+        genres: String,
+        publisher: String?,
+        language: String?,
+        lastOpenedAt: Long?,
+        addedAt: Long,
+        isbn: String?,
+        asin: String?,
+        finishedAt: Long?,
+        pageCount: Int?,
+    ) = Unit
     override suspend fun getById(sourceId: String, itemId: String): LibraryItemEntity? = null
     override suspend fun listByLibraryId(sourceId: String, libraryId: String): List<LibraryItemEntity> = emptyList()
     override suspend fun listByIds(sourceId: String, itemIds: List<String>): List<LibraryItemEntity> = emptyList()

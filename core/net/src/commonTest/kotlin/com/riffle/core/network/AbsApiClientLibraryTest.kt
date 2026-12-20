@@ -29,7 +29,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraries parses audiobooksOnly from settings`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"libraries":[{"id":"lib-1","name":"Books","mediaType":"book","settings":{"audiobooksOnly":false}},{"id":"lib-2","name":"Audiobooks","mediaType":"book","settings":{"audiobooksOnly":true}}]}""" to
+            """{"libraries":[{"id":"lib-1","name":"Books","mediaType":"book","settings":{"audiobooksOnly":false}},""" +
+                """{"id":"lib-2","name":"Audiobooks","mediaType":"book","settings":{"audiobooksOnly":true}}]}""" to
                 HttpStatusCode.OK,
         )
         val result = client.getLibraries(BASE_URL, "token", false)
@@ -70,7 +71,8 @@ class AbsApiClientLibraryTest {
         val (_, client) = mockAbsClient(
             (
                 """{"results":[""" +
-                    """{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"My Ebook","authorName":"Author A"},"ebookFormat":"epub"},"userMediaProgress":{"progress":0.5,"ebookProgress":0.42}},""" +
+                    """{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"My Ebook","authorName":"Author A"},"ebookFormat":"epub"},""" +
+                    """"userMediaProgress":{"progress":0.5,"ebookProgress":0.42}},""" +
                     """{"id":"item-2","libraryId":"lib-1","media":{"metadata":{"title":"My Audiobook","authorName":"Author B"}}}""" +
                     """]}"""
                 ) to HttpStatusCode.OK,
@@ -145,7 +147,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems parses addedAt timestamp`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","addedAt":1708369906982,"media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
+            """{"results":[{"id":"item-1","libraryId":"lib-1","addedAt":1708369906982,"media":{""" +
+                """"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
                 HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token", false)
@@ -191,7 +194,8 @@ class AbsApiClientLibraryTest {
     @Test
     fun `getLibraryItems parses updatedAt timestamp`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"item-1","libraryId":"lib-1","updatedAt":1719000000000,"media":{"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
+            """{"results":[{"id":"item-1","libraryId":"lib-1","updatedAt":1719000000000,"media":{""" +
+                """"metadata":{"title":"Dune","authorName":"Frank Herbert"},"ebookFormat":"epub"}}]}""" to
                 HttpStatusCode.OK,
         )
         val result = client.getLibraryItems(BASE_URL, "lib-1", "token", false)
