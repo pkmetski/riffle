@@ -2105,7 +2105,20 @@ class PanelDetector(
             "h" -> (height * config.internalGutterMaxFraction).toInt()
             else -> (width * config.internalGutterMaxFraction).toInt()
         }
-        if (bestGutter.third > maxGutterThickness) return listOf(bbox)
+        if (bestGutter.third > maxGutterThickness) {
+            if (bestGutter.first == "v") {
+                val rescued = tryOneSidedSolidBlockSplit(
+                    bbox, cropped, gutter,
+                    runStart = bestGutter.second,
+                    runEnd = bestGutter.second + bestGutter.third - 1,
+                    depth = depth,
+                    downscaledWidth = downscaledWidth,
+                    downscaledHeight = downscaledHeight,
+                )
+                if (rescued != null) return rescued
+            }
+            return listOf(bbox)
+        }
 
         val (axis, start, thickness) = bestGutter
         val end = start + thickness - 1
@@ -2234,6 +2247,82 @@ class PanelDetector(
             splitSinglePanelRecursively(leftBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight) +
                 splitSinglePanelRecursively(rightBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
         }
+    }
+
+    /**
+     * Rescue split for a solid-silhouette panel abutting an OPEN (sparse) panel (issue #1453).
+     *
+     * When a dense silhouette panel sits next to a panel whose border-reachable background is sparse,
+     * the vertical flood-fill gutter run starts at the true boundary but extends across the open
+     * panel's background, exceeding [Config.internalGutterMaxFraction] and being rejected as a false
+     * gutter — merging the two panels. The run's edge adjacent to the solid block is nonetheless the
+     * real boundary, so split there when the abutting side is a solid block (mean content
+     * ≥ [Config.oneSidedGutterSolidBlockFraction]). Returns null when neither side qualifies.
+     *
+     * Skips full-width short bands (the splash/banner-ambiguous geometry the stricter genuine-gutter
+     * guard protects): a title banner with a solid logo block and an open caption area must not be
+     * split here. Also only splits off the LEFT-abutting block; a rare solid|open|solid band keeps
+     * the right block merged (the recursion's edge guard declines it) — an accepted limitation.
+     */
+    private fun tryOneSidedSolidBlockSplit(
+        bbox: Bbox,
+        cropped: CroppedMask,
+        gutter: BooleanArray,
+        runStart: Int,
+        runEnd: Int,
+        depth: Int,
+        downscaledWidth: Int,
+        downscaledHeight: Int,
+    ): List<Bbox>? {
+        val height = bbox.maxY - bbox.minY + 1
+        val width = bbox.maxX - bbox.minX + 1
+        val minDimPxW = (downscaledWidth * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
+        if (runStart <= bbox.minX || runEnd >= bbox.maxX) return null
+        // Banner guard: a full-width short band is splash/banner territory, where a vertical split is
+        // only safe with a genuine full-height gutter (handled in the main path). Do not rescue here.
+        if (width.toDouble() / downscaledWidth >= 0.95 &&
+            height.toDouble() / downscaledHeight <= 0.25
+        ) {
+            return null
+        }
+
+        fun meanContentFraction(xa: Int, xb: Int): Double {
+            if (xb < xa) return 0.0
+            var total = 0L
+            for (x in xa..xb) total += cropped.colContentCount(x, bbox.minY, bbox.maxY)
+            return total.toDouble() / ((xb - xa + 1).toDouble() * height.toDouble())
+        }
+
+        fun splitAt(boundaryX: Int): List<Bbox> {
+            val leftBbox = Bbox(bbox.minX, bbox.minY, boundaryX - 1, bbox.maxY)
+            val rightBbox = Bbox(boundaryX, bbox.minY, bbox.maxX, bbox.maxY)
+            return splitSinglePanelRecursively(leftBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight) +
+                splitSinglePanelRecursively(rightBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
+        }
+
+        // Solid block on the LEFT → the run's start edge is the boundary.
+        run {
+            val leftW = runStart - bbox.minX
+            val rightW = bbox.maxX - runStart + 1
+            if (leftW >= minDimPxW && rightW >= minDimPxW &&
+                meanContentFraction(bbox.minX, runStart - 1) >= config.oneSidedGutterSolidBlockFraction
+            ) {
+                return splitAt(runStart)
+            }
+        }
+
+        // Solid block on the RIGHT → the run's end edge is the boundary.
+        run {
+            val leftW = runEnd - bbox.minX + 1
+            val rightW = bbox.maxX - runEnd
+            if (leftW >= minDimPxW && rightW >= minDimPxW &&
+                meanContentFraction(runEnd + 1, bbox.maxX) >= config.oneSidedGutterSolidBlockFraction
+            ) {
+                return splitAt(runEnd + 1)
+            }
+        }
+
+        return null
     }
 
     /**
