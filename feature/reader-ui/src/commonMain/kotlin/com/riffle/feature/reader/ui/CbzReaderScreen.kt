@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +44,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.feature.designsystem.RiffleIcons
@@ -248,6 +246,7 @@ fun CbzReaderScreen(
                     },
                     onHeightChanged = { chapterMapContentPx = it },
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    readerTheme = comicBackgroundTheme,
                 )
             }
         }
@@ -272,14 +271,15 @@ internal fun CbzProgressStatusBar(
     onSegmentClick: (RailSegment) -> Unit,
     onHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    readerTheme: ReaderTheme = ReaderTheme.Dark,
 ) {
-    val labelColor = readerThemeLabelColor(ReaderTheme.Dark)
+    val labelColor = readerThemeLabelColor(readerTheme)
     val labelStyle = MaterialTheme.typography.labelSmall
     Row(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { onHeightChanged(it.height) }
-            .background(ReaderTheme.Dark.readerPalette.background)
+            .background(readerTheme.readerPalette.background)
             .padding(horizontal = 14.dp, vertical = 2.dp)
             .testTag(TestTags.CBZ_PROGRESS_STATUS_BAR),
         verticalAlignment = Alignment.CenterVertically,
@@ -289,19 +289,16 @@ internal fun CbzProgressStatusBar(
                 text = "${currentPage + 1}",
                 style = labelStyle,
                 color = labelColor,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .widthIn(min = PAGE_NUMBER_MIN_WIDTH)
-                    .testTag(TestTags.CBZ_PAGE_PROGRESS_CURRENT),
+                modifier = Modifier.testTag(TestTags.CBZ_PAGE_PROGRESS_CURRENT),
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(PAGE_NUMBER_RAIL_GAP))
         }
         ChapterMapOverlay(
             segments = railSegments,
             activeIndex = activeRailSegmentIndex,
             cursorPosition = railCursorPosition,
             totalProgress = railCursorPosition,
-            readerTheme = ReaderTheme.Dark,
+            readerTheme = readerTheme,
             showRail = true,
             coloredChapterMap = true,
             showCurrentChapterLabel = false,
@@ -312,21 +309,18 @@ internal fun CbzProgressStatusBar(
             modifier = Modifier.weight(1f),
         )
         if (showPageNumbers) {
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(PAGE_NUMBER_RAIL_GAP))
             Text(
                 text = "-${pageCount - currentPage - 1}",
                 style = labelStyle,
                 color = labelColor,
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .widthIn(min = PAGE_NUMBER_MIN_WIDTH)
-                    .testTag(TestTags.CBZ_PAGE_PROGRESS_REMAINING),
+                modifier = Modifier.testTag(TestTags.CBZ_PAGE_PROGRESS_REMAINING),
             )
         }
     }
 }
 
-private val PAGE_NUMBER_MIN_WIDTH = 36.dp
+private val PAGE_NUMBER_RAIL_GAP = 8.dp
 
 // ── Shared pager (Panel View OFF) ────────────────────────────────────────────
 
