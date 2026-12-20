@@ -51,6 +51,17 @@ class ColumnCountCssInjectionTest {
     }
 
     @Test
+    fun leaves_non_utf8_bytes_unchanged() {
+        val head = "<html><head></head><body>".encodeToByteArray()
+        val tail = "</body></html>".encodeToByteArray()
+        val nonUtf8 = head + byteArrayOf(0xE9.toByte()) + tail
+        val out = runBlocking {
+            ColumnCountCssResource(stubResource).transform(Try.success(nonUtf8))
+        }.getOrNull()!!
+        assertTrue("Non-UTF-8 HTML must be returned byte-for-byte unchanged", out.contentEquals(nonUtf8))
+    }
+
+    @Test
     fun propagates_read_failure_without_transforming() {
         val failure: Try<ByteArray, ReadError> =
             Try.failure(ReadError.Decoding("boom"))
