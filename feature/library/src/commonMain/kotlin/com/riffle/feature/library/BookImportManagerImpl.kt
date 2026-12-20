@@ -34,14 +34,15 @@ class BookImportManagerImpl constructor(
         if (!activeKeys.add(key)) return
         logger.d(LogChannel.BookImport) { "start key=$key" }
         set(key, BookImportState.InProgress(CatalogImportPhase.Preparing))
-        // Hold the process in the foreground for the whole job — upload AND the post-upload
-        // reconcile/enrich — so the cached-app freezer cannot suspend the metadata patch when the
-        // user navigates away from the detail screen. Released in finally once the work resolves.
-        foregroundGuard.acquire()
         scope.launch {
             var uploadAccepted = false
             var claimedItemId: String? = null
+            var foregroundHeld = false
             try {
+                // Hold the process foregrounded for the whole job (upload + reconcile/enrich) so the
+                // cached-app freezer cannot suspend the metadata patch after the user navigates away.
+                foregroundGuard.acquire()
+                foregroundHeld = true
                 when (val result = work(
                     { progress ->
                         logger.d(LogChannel.BookImport) {
@@ -94,7 +95,7 @@ class BookImportManagerImpl constructor(
             } finally {
                 activeKeys.remove(key)
                 claimedItemId?.let { claimedItemIds.remove(it) }
-                foregroundGuard.release()
+                if (foregroundHeld) foregroundGuard.release()
             }
         }
     }

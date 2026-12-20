@@ -12,12 +12,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.riffle.app.R
 
-/**
- * A short-lived dataSync foreground service kept alive for the duration of a library upload. Its only
- * job is to raise the process to foreground importance so the cached-app freezer cannot suspend the
- * post-upload reconcile/enrich coroutine when the user leaves the detail screen. Lifecycle is owned
- * by [AndroidImportForegroundGuard], which ref-counts concurrent imports.
- */
+// Raises the process to foreground importance for the duration of a library upload so the cached-app
+// freezer cannot suspend the reconcile/enrich coroutine; lifecycle owned by AndroidImportForegroundGuard.
 class ImportForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 

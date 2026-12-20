@@ -245,7 +245,7 @@ fun LibraryItemDetailScreen(
         val state = bookImportState
         if (previousImportState is BookImportState.InProgress && state is BookImportState.Completed) {
             messages.show(uploadCompletedMessage)
-        } else if (state is BookImportState.Failed) {
+        } else if (previousImportState is BookImportState.InProgress && state is BookImportState.Failed) {
             messages.show(state.message)
         }
         previousImportState = state

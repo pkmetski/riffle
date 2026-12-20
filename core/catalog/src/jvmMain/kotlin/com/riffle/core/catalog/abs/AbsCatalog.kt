@@ -174,10 +174,8 @@ class AbsCatalog(
                         totalFiles = uploadBatches.size,
                     ),
                 )
-                // Retry on a transient connection failure (e.g. a VPN/tunnel resetting the TCP
-                // flow mid-send while the route stays up — surfaces as CatalogException.Offline).
-                // ABS keys the item by its author/title folder, so re-sending the same book lands
-                // in the same directory and reconciliation still resolves a single item.
+                // Re-sending is safe: ABS writes to the same author/title path (overwrite, no dup file)
+                // and reconciliation still resolves a single item.
                 retryOnTransient("upload") {
                     libraryApi.uploadBook(
                         baseUrl = config.baseUrl,
@@ -235,12 +233,8 @@ class AbsCatalog(
         }
     }
 
-    /**
-     * Run [block], retrying only on a transient connection failure ([CatalogException.Offline], which
-     * wraps an IOException such as a tunnel resetting the TCP flow). Non-transient failures (auth,
-     * server errors, parse) are not retryable and propagate immediately. Backs off between tries and
-     * rethrows the last transient failure once [UPLOAD_RETRY_ATTEMPTS] are exhausted.
-     */
+    // Retries [block] only on transient CatalogException.Offline (auth/server/parse propagate), backing
+    // off between tries and rethrowing the last Offline once UPLOAD_RETRY_ATTEMPTS are exhausted.
     private suspend fun <T> retryOnTransient(label: String, block: suspend () -> T): T {
         var lastOffline: CatalogException.Offline? = null
         repeat(UPLOAD_RETRY_ATTEMPTS) { attempt ->

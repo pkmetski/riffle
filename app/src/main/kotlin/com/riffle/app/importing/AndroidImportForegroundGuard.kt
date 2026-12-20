@@ -4,21 +4,17 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.riffle.feature.library.ImportForegroundGuard
-import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Runs [ImportForegroundService] while at least one import is active. Ref-counted because several
- * uploads can run concurrently; the service starts on the first [acquire] and stops on the last
- * [release]. acquire() is called from the UI dispatcher and release() from the import's IO job, so
- * the counter is atomic.
- */
+// Ref-counted so concurrent imports share one service; acquire() runs on the UI dispatcher and
+// release() on the import's IO job, so the counter is guarded by the monitor.
 class AndroidImportForegroundGuard(
     private val context: Context,
 ) : ImportForegroundGuard {
-    private val activeCount = AtomicInteger(0)
+    private var activeCount = 0
 
+    @Synchronized
     override fun acquire() {
-        if (activeCount.getAndIncrement() == 0) {
+        if (activeCount++ == 0) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, ImportForegroundService::class.java),
@@ -26,9 +22,10 @@ class AndroidImportForegroundGuard(
         }
     }
 
+    @Synchronized
     override fun release() {
-        if (activeCount.decrementAndGet() <= 0) {
-            activeCount.set(0)
+        if (--activeCount <= 0) {
+            activeCount = 0
             context.stopService(Intent(context, ImportForegroundService::class.java))
         }
     }
