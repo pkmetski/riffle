@@ -127,6 +127,14 @@ class LibraryItemDetailHelpersTest {
     }
 
     @Test
+    fun coverDimensionsCapsTallCoverToPortraitHeightSoCtaStaysVisible() {
+        assertEquals(
+            CoverDimensions(270f, 540f),
+            coverDimensions(availableWidthDp = 360f, isAudiobook = false, coverHeightToWidthRatio = 2f),
+        )
+    }
+
+    @Test
     fun coverDimensionsKeepsAudiobookSquareEvenWithCoverRatio() {
         assertEquals(
             CoverDimensions(360f, 360f),
