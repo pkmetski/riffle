@@ -2,12 +2,15 @@ package com.riffle.core.network
 
 import com.riffle.core.network.model.AbsItemResponse
 import kotlinx.serialization.json.Json
-import kotlin.test.assertEquals
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class AbsAudioTest {
 
-    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     @Test
     fun `builds the range-capable file stream url`() {

@@ -72,8 +72,12 @@ class IosCbzRepositoryTest {
 
     private class RecordingAccessStore : ContentCacheAccessStore {
         val marked = mutableListOf<ContentCacheKey>()
-        override suspend fun markAccessed(key: ContentCacheKey) { marked += key }
-        override suspend fun markAccessedAt(key: ContentCacheKey, timestampMs: Long) { marked += key }
+        override suspend fun markAccessed(key: ContentCacheKey) {
+            marked += key
+        }
+        override suspend fun markAccessedAt(key: ContentCacheKey, timestampMs: Long) {
+            marked += key
+        }
         override suspend fun lastAccessedAt(key: ContentCacheKey): Long? = null
         override suspend fun lastAccessedAtBulk(keys: Set<ContentCacheKey>): Map<ContentCacheKey, Long?> = emptyMap()
         override suspend fun forget(key: ContentCacheKey) {}
@@ -82,7 +86,9 @@ class IosCbzRepositoryTest {
     private class RecordingAvailabilityEvents : LocalAvailabilityEvents {
         val notified = mutableListOf<Pair<String, String>>()
         override val changes: Flow<StoredItemRef> = emptyFlow()
-        override fun notifyChanged(sourceId: String, itemId: String) { notified += sourceId to itemId }
+        override fun notifyChanged(sourceId: String, itemId: String) {
+            notified += sourceId to itemId
+        }
     }
 
     private abstract class StubCatalog : Catalog {

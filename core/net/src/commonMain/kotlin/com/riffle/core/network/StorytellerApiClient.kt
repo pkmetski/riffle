@@ -38,10 +38,14 @@ class StorytellerApiClient(
         insecureAllowed: Boolean,
     ): NetworkResult<String> = KtorClassifier.classify {
         val response = client(insecureAllowed).post("$baseUrl/api/token") {
-            setBody(MultiPartFormDataContent(formData {
-                append("username", username)
-                append("password", password)
-            }))
+            setBody(
+                MultiPartFormDataContent(
+                    formData {
+                        append("username", username)
+                        append("password", password)
+                    }
+                )
+            )
         }
         when (response.status.value) {
             200 -> response.body<StorytellerLoginResponse>().accessToken

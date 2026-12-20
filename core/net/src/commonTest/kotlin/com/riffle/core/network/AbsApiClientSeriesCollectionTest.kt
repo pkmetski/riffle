@@ -5,7 +5,6 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -16,9 +15,11 @@ class AbsApiClientSeriesCollectionTest {
     @Test
     fun `getSeries parses series list from API response`() = runTest {
         val (_, client) = mockAbsClient(
-            ("""{"results":[{"id":"ser-1","name":"My Series","libraryId":"lib-1","books":[""" +
-                """{"id":"item-1","libraryId":"lib-1","seriesSequence":"1","media":{"metadata":{"title":"Book One","authorName":"Author A"},"ebookFormat":"epub"}}""" +
-                """]}]}""") to HttpStatusCode.OK,
+            (
+                """{"results":[{"id":"ser-1","name":"My Series","libraryId":"lib-1","books":[""" +
+                    """{"id":"item-1","libraryId":"lib-1","seriesSequence":"1","media":{"metadata":{"title":"Book One","authorName":"Author A"},"ebookFormat":"epub"}}""" +
+                    """]}]}"""
+                ) to HttpStatusCode.OK,
         )
         val result = client.getSeries(BASE_URL, "lib-1", "token", false)
         assertTrue(result is NetworkResult.Success)
@@ -33,10 +34,12 @@ class AbsApiClientSeriesCollectionTest {
     @Test
     fun `getSeries parses items with sequence and progress`() = runTest {
         val (_, client) = mockAbsClient(
-            ("""{"results":[{"id":"ser-1","name":"S","libraryId":"lib-1","books":[""" +
-                """{"id":"item-1","libraryId":"lib-1","seriesSequence":"2","media":{"metadata":{"title":"B","authorName":"A"},"ebookFormat":"epub"},"userMediaProgress":{"progress":0.3,"ebookProgress":0.75}},""" +
-                """{"id":"item-2","libraryId":"lib-1","seriesSequence":null,"media":{"metadata":{"title":"C","authorName":"A"}}}""" +
-                """]}]}""") to HttpStatusCode.OK,
+            (
+                """{"results":[{"id":"ser-1","name":"S","libraryId":"lib-1","books":[""" +
+                    """{"id":"item-1","libraryId":"lib-1","seriesSequence":"2","media":{"metadata":{"title":"B","authorName":"A"},"ebookFormat":"epub"},"userMediaProgress":{"progress":0.3,"ebookProgress":0.75}},""" +
+                    """{"id":"item-2","libraryId":"lib-1","seriesSequence":null,"media":{"metadata":{"title":"C","authorName":"A"}}}""" +
+                    """]}]}"""
+                ) to HttpStatusCode.OK,
         )
         val result = client.getSeries(BASE_URL, "lib-1", "token", false)
         val items = (result as NetworkResult.Success).value[0].items
@@ -89,7 +92,8 @@ class AbsApiClientSeriesCollectionTest {
     @Test
     fun `getSeries parses updatedAt from book items`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"ser-1","name":"Discworld","libraryId":"lib-1","books":[{"id":"item-1","libraryId":"lib-1","updatedAt":1762902014957,"media":{"metadata":{"title":"Colour of Magic","authorName":"Pratchett"},"ebookFormat":"epub"}}]}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"ser-1","name":"Discworld","libraryId":"lib-1","books":[{"id":"item-1","libraryId":"lib-1","updatedAt":1762902014957,"media":{"metadata":{"title":"Colour of Magic","authorName":"Pratchett"},"ebookFormat":"epub"}}]}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getSeries(BASE_URL, "lib-1", "token", false)
         val item = (result as NetworkResult.Success).value[0].items[0]
@@ -99,7 +103,8 @@ class AbsApiClientSeriesCollectionTest {
     @Test
     fun `getSeries sets book updatedAt to null when absent`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"results":[{"id":"ser-1","name":"Discworld","libraryId":"lib-1","books":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Colour of Magic","authorName":"Pratchett"},"ebookFormat":"epub"}}]}]}""" to HttpStatusCode.OK,
+            """{"results":[{"id":"ser-1","name":"Discworld","libraryId":"lib-1","books":[{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Colour of Magic","authorName":"Pratchett"},"ebookFormat":"epub"}}]}]}""" to
+                HttpStatusCode.OK,
         )
         val result = client.getSeries(BASE_URL, "lib-1", "token", false)
         val item = (result as NetworkResult.Success).value[0].items[0]
@@ -118,10 +123,12 @@ class AbsApiClientSeriesCollectionTest {
     @Test
     fun `getCollections parses collection list from API response`() = runTest {
         val (_, client) = mockAbsClient(
-            ("""{"results":[{"id":"col-1","name":"My Collection","libraryId":"lib-1","books":[""" +
-                """{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Book One","authorName":"Author A"},"ebookFormat":"epub"}},""" +
-                """{"id":"item-2","libraryId":"lib-1","media":{"metadata":{"title":"Book Two","authorName":"Author B"}}}""" +
-                """]}]}""") to HttpStatusCode.OK,
+            (
+                """{"results":[{"id":"col-1","name":"My Collection","libraryId":"lib-1","books":[""" +
+                    """{"id":"item-1","libraryId":"lib-1","media":{"metadata":{"title":"Book One","authorName":"Author A"},"ebookFormat":"epub"}},""" +
+                    """{"id":"item-2","libraryId":"lib-1","media":{"metadata":{"title":"Book Two","authorName":"Author B"}}}""" +
+                    """]}]}"""
+                ) to HttpStatusCode.OK,
         )
         val result = client.getCollections(BASE_URL, "lib-1", "token", false)
         assertTrue(result is NetworkResult.Success)

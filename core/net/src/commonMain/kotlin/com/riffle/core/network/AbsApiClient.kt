@@ -2,13 +2,13 @@ package com.riffle.core.network
 
 import com.riffle.core.models.AudiobookFingerprint
 import com.riffle.core.models.EbookFormat
+import com.riffle.core.network.model.AbsAudiobookProgressRequest
 import com.riffle.core.network.model.AbsCollectionBookRequest
 import com.riffle.core.network.model.AbsCollectionsResponse
-import com.riffle.core.network.model.AbsItemDetailResponse
 import com.riffle.core.network.model.AbsCreateCollectionRequest
 import com.riffle.core.network.model.AbsCreatePlaylistRequest
-import com.riffle.core.network.model.AbsAudiobookProgressRequest
 import com.riffle.core.network.model.AbsEbookProgressRequest
+import com.riffle.core.network.model.AbsItemDetailResponse
 import com.riffle.core.network.model.AbsItemResponse
 import com.riffle.core.network.model.AbsLibrariesResponse
 import com.riffle.core.network.model.AbsLibraryItemsResponse
@@ -30,13 +30,13 @@ import com.riffle.core.network.model.toNetworkPlaylist
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.ChannelProvider
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
-import io.ktor.client.request.forms.MultiPartFormDataContent
-import io.ktor.client.request.forms.ChannelProvider
-import io.ktor.client.request.forms.formData
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
@@ -63,30 +63,34 @@ class AbsApiClient(
     ): NetworkResult<Unit> = KtorClassifier.classify {
         val response = client(insecureAllowed).post("$baseUrl/api/upload") {
             header(HttpHeaders.Authorization, "Bearer $token")
-            setBody(MultiPartFormDataContent(formData {
-                append("title", metadata.title)
-                append("author", metadata.author)
-                append("library", libraryId)
-                metadata.folderId?.let { append("folder", it) }
-                metadata.series?.let { append("series", it) }
-                metadata.description?.let { append("description", it) }
-                metadata.publisher?.let { append("publisher", it) }
-                metadata.language?.let { append("language", it) }
-                metadata.publishedYear?.let { append("publishedYear", it) }
-                metadata.isbn?.let { append("isbn", it) }
-                metadata.asin?.let { append("asin", it) }
-                if (metadata.genres.isNotEmpty()) append("genres", metadata.genres.joinToString(","))
-                files.forEach { file ->
-                    append(
-                        "files",
-                        ChannelProvider(file.sizeBytes) { file.provider() },
-                        Headers.build {
-                            append(HttpHeaders.ContentType, file.mimeType)
-                            append(HttpHeaders.ContentDisposition, "filename=\"${file.fileName}\"")
-                        },
-                    )
-                }
-            }))
+            setBody(
+                MultiPartFormDataContent(
+                    formData {
+                        append("title", metadata.title)
+                        append("author", metadata.author)
+                        append("library", libraryId)
+                        metadata.folderId?.let { append("folder", it) }
+                        metadata.series?.let { append("series", it) }
+                        metadata.description?.let { append("description", it) }
+                        metadata.publisher?.let { append("publisher", it) }
+                        metadata.language?.let { append("language", it) }
+                        metadata.publishedYear?.let { append("publishedYear", it) }
+                        metadata.isbn?.let { append("isbn", it) }
+                        metadata.asin?.let { append("asin", it) }
+                        if (metadata.genres.isNotEmpty()) append("genres", metadata.genres.joinToString(","))
+                        files.forEach { file ->
+                            append(
+                                "files",
+                                ChannelProvider(file.sizeBytes) { file.provider() },
+                                Headers.build {
+                                    append(HttpHeaders.ContentType, file.mimeType)
+                                    append(HttpHeaders.ContentDisposition, "filename=\"${file.fileName}\"")
+                                },
+                            )
+                        }
+                    }
+                )
+            )
         }
         if (!response.status.isSuccess()) {
             throw HttpException(response.status.value, response.status.description)
@@ -426,8 +430,11 @@ class AbsApiClient(
         val response = client(insecureAllowed).makeRequest()
         if (!response.status.isSuccess()) throw HttpException(response.status.value, response.status.description)
         val raw = response.body<String>()
-        if (raw.isBlank()) null
-        else RIFFLE_JSON.decodeFromString(AbsCollectionsResponse.AbsCollectionDto.serializer(), raw).toNetworkCollection()
+        if (raw.isBlank()) {
+            null
+        } else {
+            RIFFLE_JSON.decodeFromString(AbsCollectionsResponse.AbsCollectionDto.serializer(), raw).toNetworkCollection()
+        }
     }
 
     override suspend fun getPlaylists(
@@ -498,8 +505,11 @@ class AbsApiClient(
         val response = client(insecureAllowed).makeRequest()
         if (!response.status.isSuccess()) throw HttpException(response.status.value, response.status.description)
         val raw = response.body<String>()
-        if (raw.isBlank()) null
-        else RIFFLE_JSON.decodeFromString(AbsPlaylistsResponse.AbsPlaylistDto.serializer(), raw).toNetworkPlaylist()
+        if (raw.isBlank()) {
+            null
+        } else {
+            RIFFLE_JSON.decodeFromString(AbsPlaylistsResponse.AbsPlaylistDto.serializer(), raw).toNetworkPlaylist()
+        }
     }
 
     override suspend fun getItemEbookFileIno(
@@ -558,8 +568,11 @@ class AbsApiClient(
         val response = client(insecureAllowed).get("$baseUrl/api/items/$itemId?expanded=1") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
-        if (response.status == HttpStatusCode.NotFound) null
-        else response.body<AbsLibraryItemsResponse.AbsLibraryItemDto>().toNetworkLibraryItem()
+        if (response.status == HttpStatusCode.NotFound) {
+            null
+        } else {
+            response.body<AbsLibraryItemsResponse.AbsLibraryItemDto>().toNetworkLibraryItem()
+        }
     }
 
     override suspend fun syncEbookProgress(
@@ -714,13 +727,11 @@ class AbsApiClient(
         baseUrl: String,
         token: String,
         insecureAllowed: Boolean,
-    ): String? {
-        return KtorClassifier.classify {
-            client(insecureAllowed).get("$baseUrl/api/me") {
-                header(HttpHeaders.Authorization, "Bearer $token")
-            }.body<AbsMeResponse>().id.takeIf { it.isNotBlank() }
-        }.getOrNull()
-    }
+    ): String? = KtorClassifier.classify {
+        client(insecureAllowed).get("$baseUrl/api/me") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }.body<AbsMeResponse>().id.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     override suspend fun getListeningStats(
         baseUrl: String,

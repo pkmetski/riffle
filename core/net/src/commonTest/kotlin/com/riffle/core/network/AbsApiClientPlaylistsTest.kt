@@ -25,7 +25,8 @@ class AbsApiClientPlaylistsTest {
                     "media":{"metadata":{"title":"Book","authorName":"A"},"ebookFormat":"epub"}
                   }}
                 ]
-            }]}""".trimIndent() to HttpStatusCode.OK,
+            }]}
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.getPlaylists(BASE_URL, "lib-1", "tok", false)
@@ -56,7 +57,8 @@ class AbsApiClientPlaylistsTest {
                   }},
                   {"libraryItemId":"item-2","libraryItem":null}
                 ]
-            }]}""".trimIndent() to HttpStatusCode.OK,
+            }]}
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.getPlaylists(BASE_URL, "lib-1", "tok", false)
@@ -79,7 +81,8 @@ class AbsApiClientPlaylistsTest {
                       "id":"item-1","libraryId":"lib-1",
                       "media":{"metadata":{"title":"T","authorName":"A"},"ebookFormat":"epub"}
                     }}
-                ]}""".trimIndent(),
+                ]}
+                """.trimIndent(),
                 HttpStatusCode.OK,
                 jsonHeaders(),
             )
@@ -143,7 +146,8 @@ class AbsApiClientPlaylistsTest {
                       "id":"item-1","libraryId":"lib-1",
                       "media":{"metadata":{"title":"T","authorName":"A"},"ebookFormat":"epub"}
                     }}
-                ]}""".trimIndent(),
+                ]}
+                """.trimIndent(),
                 HttpStatusCode.OK,
                 jsonHeaders(),
             )

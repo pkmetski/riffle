@@ -39,12 +39,18 @@ object KtorClassifier {
     } catch (e: CancellationException) {
         throw e
     } catch (e: HttpException) {
-        if (e.code == 401) NetworkResult.Auth
-        else NetworkResult.ServerError(e.code, e.message)
+        if (e.code == 401) {
+            NetworkResult.Auth
+        } else {
+            NetworkResult.ServerError(e.code, e.message)
+        }
     } catch (e: ResponseException) {
         val code = e.response.status.value
-        if (code == 401) NetworkResult.Auth
-        else NetworkResult.ServerError(code, e.message)
+        if (code == 401) {
+            NetworkResult.Auth
+        } else {
+            NetworkResult.ServerError(code, e.message)
+        }
     } catch (e: SerializationException) {
         NetworkResult.Parse(e)
     } catch (e: Throwable) {

@@ -82,7 +82,8 @@ class StorytellerApiClientTest {
             """[
                 {"id":1385738337074647,"title":"The Martian: A Novel","authors":[{"name":"Andy Weir","file_as":"Andy Weir","role":"aut"}],"processing_status":null},
                 {"id":2941916867078952,"title":"The Early Asimov - 2","authors":[{"name":"Isaac Asimov","file_as":"Isaac Asimov","role":"aut"}],"processing_status":null}
-            ]""".trimIndent() to HttpStatusCode.OK,
+            ]
+            """.trimIndent() to HttpStatusCode.OK,
         )
 
         val result = client.listReadalouds(BASE_URL, "tok", false)

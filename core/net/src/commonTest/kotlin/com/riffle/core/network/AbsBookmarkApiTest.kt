@@ -98,8 +98,10 @@ class AbsBookmarkApiTest {
     @Test
     fun `listBookmarks parses bookmarks array from api me`() = runTest {
         val (engine, client) = mockAbsClient(
-            ("""{"bookmarks":[{"libraryItemId":"ITEM","time":5,"title":"a","createdAt":1},""" +
-                """{"libraryItemId":"ITEM","time":9,"title":"b","createdAt":2}],"id":"u","username":"x"}""") to HttpStatusCode.OK,
+            (
+                """{"bookmarks":[{"libraryItemId":"ITEM","time":5,"title":"a","createdAt":1},""" +
+                    """{"libraryItemId":"ITEM","time":9,"title":"b","createdAt":2}],"id":"u","username":"x"}"""
+                ) to HttpStatusCode.OK,
         )
         val result = client.listBookmarks(BASE_URL, "tok", false)
 
