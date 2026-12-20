@@ -2258,6 +2258,11 @@ class PanelDetector(
      * gutter — merging the two panels. The run's edge adjacent to the solid block is nonetheless the
      * real boundary, so split there when the abutting side is a solid block (mean content
      * ≥ [Config.oneSidedGutterSolidBlockFraction]). Returns null when neither side qualifies.
+     *
+     * Skips full-width short bands (the splash/banner-ambiguous geometry the stricter genuine-gutter
+     * guard protects): a title banner with a solid logo block and an open caption area must not be
+     * split here. Also only splits off the LEFT-abutting block; a rare solid|open|solid band keeps
+     * the right block merged (the recursion's edge guard declines it) — an accepted limitation.
      */
     private fun tryOneSidedSolidBlockSplit(
         bbox: Bbox,
@@ -2270,8 +2275,16 @@ class PanelDetector(
         downscaledHeight: Int,
     ): List<Bbox>? {
         val height = bbox.maxY - bbox.minY + 1
+        val width = bbox.maxX - bbox.minX + 1
         val minDimPxW = (downscaledWidth * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
         if (runStart <= bbox.minX || runEnd >= bbox.maxX) return null
+        // Banner guard: a full-width short band is splash/banner territory, where a vertical split is
+        // only safe with a genuine full-height gutter (handled in the main path). Do not rescue here.
+        if (width.toDouble() / downscaledWidth >= 0.95 &&
+            height.toDouble() / downscaledHeight <= 0.25
+        ) {
+            return null
+        }
 
         fun meanContentFraction(xa: Int, xb: Int): Double {
             if (xb < xa) return 0.0

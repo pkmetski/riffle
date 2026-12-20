@@ -96,6 +96,29 @@ class Issue1453RegressionTest {
         return result.panels.filter { it.y + it.height / 2 in 413..737 }.sortedBy { it.x }
     }
 
+    /**
+     * Same solid-block + open-panel middle row, but stretched to span ≥ 95% of the page width (a
+     * short full-width band). Used to pin the banner guard: this splash/banner-ambiguous geometry
+     * must NOT be rescued-split.
+     */
+    private fun fullWidthBandPage(): PixelGrid {
+        val luma = ByteArray(pageW * pageH)
+        luma.fill(light)
+        rect(luma, 54, 81, 450, 322, dark)
+        rect(luma, 516, 81, 453, 322, dark)
+        // Full-width middle band: left solid block at the far-left margin, open panel to the far-right.
+        rect(luma, 15, 413, 172, 324, dark)
+        rect(luma, 195, 573, 790, 139, dark) // open foreground mass over white sky, reaching x≈985
+        rect(luma, 188, 470, 60, 22, dark)
+        rect(luma, 188, 520, 70, 24, dark)
+        rect(luma, 188, 573, 70, 40, dark)
+        rect(luma, 50, 749, 442, 324, dark)
+        rect(luma, 503, 749, 462, 324, dark)
+        rect(luma, 48, 1085, 462, 322, dark)
+        rect(luma, 522, 1085, 442, 322, dark)
+        return PixelGrid(pageW, pageH, luma)
+    }
+
     @Test
     fun solidLeftPanelDoesNotMergeWithOpenRightPanel() {
         val row2 = row2Panels(page())
@@ -132,5 +155,16 @@ class Issue1453RegressionTest {
         // join the flood-fill gutter run and the split point is unchanged.
         val row2 = row2Panels(page(leftBlockHolePitch = 24, leftBlockHoleSize = 16))
         assertEquals(1, row2.size, "a perforated (non-silhouette) left block must NOT be split off; got $row2")
+    }
+
+    @Test
+    fun fullWidthShortBandIsNotRescueSplit() {
+        // Banner guard: the same solid-block + open-panel geometry, but as a short band spanning
+        // ≥ 95% of the page width, is splash/banner-ambiguous (a title banner with a solid logo and
+        // an open caption area). The rescue must decline so the banner is not force-split; such a
+        // band is only ever split by the stricter genuine-full-height-gutter path. Pins the 0.95
+        // width / 0.25 height banner guard in tryOneSidedSolidBlockSplit.
+        val row2 = row2Panels(fullWidthBandPage())
+        assertEquals(1, row2.size, "a full-width short band must NOT be rescue-split (banner guard); got $row2")
     }
 }
