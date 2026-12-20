@@ -1,16 +1,11 @@
 package com.riffle.core.domain.comic.panel
 
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Hue-agnostic speech-balloon detector. A balloon is a region of uniform fill (any colour)
- * sealed by a dark ink outline and holding glyph-row lettering. Detection is keyed on the
- * outline, not on fill brightness, so it finds white and coloured balloons alike, and a
- * balloon that overflows into a white gutter stays sealed by its own outline.
- *
- * Pipeline: ink mask (luma < darkThreshold) → dilate to bridge outline gaps → flood the
- * non-ink space from the border → the sealed (non-ink, non-border-reachable) regions are
- * balloon-interior candidates → keep those with a flat fill and enough glyph-sized ink blobs.
+ * Hue-agnostic speech-balloon detector: it keys on the dark outline, not fill brightness, so it
+ * finds white and coloured balloons alike and keeps a balloon that overflows into a white gutter.
  */
 internal class BalloonDetector(private val config: PanelDetectionConfig = PanelDetectionConfig()) {
 
@@ -19,8 +14,12 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         val h = grid.height
         if (w == 0 || h == 0) return emptyList()
         val n = w * h
+        val scale = (maxOf(w, h).toDouble() / config.balloonReferenceLongEdge).coerceAtLeast(1.0)
+        val dilation = (config.balloonDarkDilation * scale).roundToInt().coerceAtLeast(config.balloonDarkDilation)
+        val glyphMinArea = (config.balloonGlyphMinArea * scale * scale).roundToInt()
+        val glyphMaxArea = (config.balloonGlyphMaxArea * scale * scale).roundToInt()
         val ink = BooleanArray(n) { grid.get(it % w, it / w) < config.balloonDarkThreshold }
-        val wall = dilate(ink, w, h, config.balloonDarkDilation)
+        val wall = dilate(ink, w, h, dilation)
         val sealed = sealedRegions(wall, w, h)
 
         val pageArea = w.toLong() * h
@@ -35,7 +34,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
             val component = collectComponent(start, sealed, visited, stack, members, w, h)
             if (component.size > maxArea) continue
             if (component.bbox.area() < minArea) continue
-            if (isBalloon(component, grid, ink, w)) result.add(component.bbox)
+            if (isBalloon(component, grid, ink, w, glyphMinArea, glyphMaxArea)) result.add(component.bbox)
         }
         return result
     }
@@ -149,7 +148,14 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         return Component(members, count, PanelDetector.Bbox(minX, minY, maxX, maxY))
     }
 
-    private fun isBalloon(component: Component, grid: PixelGrid, ink: BooleanArray, w: Int): Boolean {
+    private fun isBalloon(
+        component: Component,
+        grid: PixelGrid,
+        ink: BooleanArray,
+        w: Int,
+        glyphMinArea: Int,
+        glyphMaxArea: Int,
+    ): Boolean {
         var sum = 0.0
         var sumSq = 0.0
         for (k in 0 until component.size) {
@@ -161,10 +167,10 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         val mean = sum / count
         val variance = (sumSq / count - mean * mean).coerceAtLeast(0.0)
         if (sqrt(variance) > config.balloonFillUniformityMaxStd) return false
-        return glyphCount(component.bbox, ink, w) >= config.balloonMinGlyphs
+        return glyphCount(component.bbox, ink, w, glyphMinArea, glyphMaxArea) >= config.balloonMinGlyphs
     }
 
-    private fun glyphCount(box: PanelDetector.Bbox, ink: BooleanArray, w: Int): Int {
+    private fun glyphCount(box: PanelDetector.Bbox, ink: BooleanArray, w: Int, glyphMinArea: Int, glyphMaxArea: Int): Int {
         val bw = box.maxX - box.minX + 1
         val bh = box.maxY - box.minY + 1
         val visited = BooleanArray(bw * bh)
@@ -195,7 +201,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
                     if (y > 0) push(l - bw)
                     if (y < bh - 1) push(l + bw)
                 }
-                if (size in config.balloonGlyphMinArea..config.balloonGlyphMaxArea) glyphs++
+                if (size in glyphMinArea..glyphMaxArea) glyphs++
             }
         }
         return glyphs

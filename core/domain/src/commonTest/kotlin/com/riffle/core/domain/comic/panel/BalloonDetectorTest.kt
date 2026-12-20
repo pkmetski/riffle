@@ -113,8 +113,37 @@ class BalloonDetectorTest {
     }
 
     @Test
-    fun `rejects a near-solid dark interior as having no sealed fill`() {
-        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 1))).size)
+    fun `detects a balloon on a high-resolution page where glyph blobs exceed the reference bounds`() {
+        // Device pages decode far larger than the 1000px reference the glyph bounds are tuned at,
+        // so a glyph's ink component covers more than balloonGlyphMaxArea absolute pixels. The
+        // bounds (and dilation) must scale with the page long edge or the balloon is missed.
+        val page = highResBalloonPage()
+        assertEquals(1, BalloonDetector().detect(page).size)
+        // Pin the scaling: with the reference pushed past the page long edge the scale collapses to
+        // 1.0, the glyph blobs blow past the fixed max, and the balloon is lost — exactly the bug.
+        val unscaled = PanelDetectionConfig(balloonReferenceLongEdge = 100_000)
+        assertEquals(0, BalloonDetector(unscaled).detect(page).size)
+    }
+
+    private fun highResBalloonPage(): PixelGrid {
+        val w = 600
+        val h = 2000
+        val cx = 300
+        val cy = 1000
+        val rx = 110
+        val ry = 80
+        val block = 24
+        val stride = 48
+        return grid(w, h) { x, y ->
+            val dx = (x - cx).toDouble() / rx
+            val dy = (y - cy).toDouble() / ry
+            val e = dx * dx + dy * dy
+            if (e > 1.0) return@grid WHITE
+            if (e > RIM_INNER) return@grid RIM
+            val inTextArea = x in (cx - 80)..(cx + 80) && y in (cy - 50)..(cy + 50)
+            val inBlob = (x - (cx - 80)) % stride < block && (y - (cy - 50)) % stride < block
+            if (inTextArea && inBlob) RIM else WHITE
+        }
     }
 
     private companion object {

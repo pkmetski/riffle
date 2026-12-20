@@ -247,4 +247,9 @@ data class PanelDetectionConfig(
     /** Ink component pixel-area bounds that count as a glyph (excludes the outline and specks). */
     val balloonGlyphMinArea: Int = 4,
     val balloonGlyphMaxArea: Int = 400,
+
+    // The glyph-area bounds and dilation above are tuned in pixels at this page long edge.
+    // The device decodes at a larger long edge, so both scale up with the page to stay
+    // resolution-independent; they never scale below the reference (small pages are left as-is).
+    val balloonReferenceLongEdge: Int = 1000,
 )
