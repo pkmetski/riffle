@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -166,12 +167,19 @@ internal fun coverDimensions(
     availableWidthDp: Float,
     isAudiobook: Boolean,
     maxHeightDp: Float? = null,
+    coverHeightToWidthRatio: Float? = null,
 ): CoverDimensions {
-    val ratio = if (isAudiobook) 1f else 1.5f
+    val ratio = when {
+        isAudiobook -> 1f
+        coverHeightToWidthRatio != null && coverHeightToWidthRatio > 0f -> coverHeightToWidthRatio
+        else -> 1.5f
+    }
+    // A cover taller than 2:3 must not grow past the portrait height, or it pushes the CTA off-screen; cap it so wider covers get shorter but taller ones only get narrower.
+    val effectiveMaxHeight = maxHeightDp ?: if (isAudiobook) null else availableWidthDp * 1.5f
     var width = availableWidthDp
     var height = width * ratio
-    if (maxHeightDp != null && height > maxHeightDp) {
-        height = maxHeightDp
+    if (effectiveMaxHeight != null && height > effectiveMaxHeight) {
+        height = effectiveMaxHeight
         width = height / ratio
     }
     return CoverDimensions(widthDp = width, heightDp = height)
@@ -947,6 +955,8 @@ private fun DetailContentTablet(
 
 @Composable
 internal fun CoverBox(item: LibraryItem, token: String, modifier: Modifier = Modifier, maxHeight: Dp? = null) {
+    // Covers are not all 2:3, so for books we size the box to the artwork's real ratio to avoid cropping the sides. Audiobook art is square and stays cropped-to-fill.
+    var coverHeightToWidthRatio by remember(item.id) { mutableStateOf<Float?>(null) }
     // BoxWithConstraints gives us the real available width before we commit to a size; requiredHeight bypasses the scroll's infinite-height constraint. maxHeight caps the cover so CTAs stay on-screen in short panes.
     BoxWithConstraints(
         modifier = modifier
@@ -958,6 +968,7 @@ internal fun CoverBox(item: LibraryItem, token: String, modifier: Modifier = Mod
             availableWidthDp = maxWidth.value,
             isAudiobook = item.isAudiobookOnly,
             maxHeightDp = maxHeight?.value,
+            coverHeightToWidthRatio = coverHeightToWidthRatio,
         )
         val w = dims.widthDp.dp
         val h = dims.heightDp.dp
@@ -974,6 +985,10 @@ internal fun CoverBox(item: LibraryItem, token: String, modifier: Modifier = Mod
                 isAudiobook = item.isAudiobookOnly,
                 instrumentationKind = "detail",
                 instrumentationKey = item.id,
+                contentScale = if (item.isAudiobookOnly) ContentScale.Crop else ContentScale.Fit,
+                onImageSizeResolved = { widthPx, heightPx ->
+                    coverHeightToWidthRatio = heightPx.toFloat() / widthPx.toFloat()
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
