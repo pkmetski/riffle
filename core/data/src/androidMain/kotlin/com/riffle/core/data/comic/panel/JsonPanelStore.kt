@@ -380,6 +380,10 @@ class JsonPanelStore constructor(
          * v46: balloon detection is hue-agnostic (keyed on the dark outline, not fill brightness),
          *      so it now finds coloured balloons and balloons that overflow into white gutters. v45
          *      caches miss those crops (or carry brightness-era crops); re-detect.
+         * v47: a solid-silhouette panel next to an OPEN (sparse) panel no longer merges — a too-thick
+         *      vertical gutter run (the open panel's reachable background read as gutter) is now split
+         *      at the edge adjacent to the solid block (issue #1453). v46 caches hold the merged
+         *      full-width panel; re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 

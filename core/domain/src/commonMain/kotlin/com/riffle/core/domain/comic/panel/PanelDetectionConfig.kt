@@ -133,6 +133,17 @@ data class PanelDetectionConfig(
      */
     val internalGutterInnerSampleInset: Double = 0.1,
 
+    /**
+     * One-sided gutter rescue: a solid-silhouette panel abutting an OPEN (sparse) panel produces a
+     * vertical flood-fill gutter run that swallows the open panel's border-reachable background and
+     * so exceeds [internalGutterMaxFraction]. The run's edge next to the solid block is still the
+     * true boundary. The split fires only when the solid side's mean content is at least this
+     * fraction (a genuine silhouette block, far denser than an ordinary dark panel). The open side
+     * needs no separate content floor: it is only reached for a band the projection already kept as
+     * content (≥ [projectionGutterFraction] of the peak column), so it always carries real content.
+     */
+    val oneSidedGutterSolidBlockFraction: Double = 0.75,
+
     // ── Intra-figure false-split merge ────────────────────────────────────────
 
     /**
