@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -285,32 +286,31 @@ private fun SliderTrack(
             inactiveTickColor = Color.Transparent,
         )
         val interactionSource = remember { MutableInteractionSource() }
+        val sliderState = remember(steps, valueRange) {
+            SliderState(value = value, steps = steps, valueRange = valueRange)
+        }
+        sliderState.onValueChangeFinished = { interacting = false }
+        sliderState.onValueChange = { new ->
+            interacting = true
+            onValueChange(new)
+        }
+        sliderState.value = value
         Slider(
-            value = value,
-            onValueChange = { new ->
-                interacting = true
-                onValueChange(new)
-            },
-            onValueChangeFinished = { interacting = false },
-            valueRange = valueRange,
-            steps = steps,
+            state = sliderState,
             enabled = enabled,
             colors = sliderColors,
             interactionSource = interactionSource,
+            // M3's own Thumb sized down keeps layout math consistent with SliderImpl.
             thumb = {
-                // Use M3's own Thumb sized down — keeps the layout math consistent with
-                // SliderImpl so the thumb sits at the correct fraction of the track.
                 SliderDefaults.Thumb(
                     interactionSource = interactionSource,
                     colors = sliderColors,
                     thumbSize = androidx.compose.ui.unit.DpSize(20.dp, 20.dp),
                 )
             },
-            // Do NOT override `track` with an empty slot — that collapses the M3 Slider's
-            // internal width to the thumb, killing drag. The default track fills width and
-            // draws transparent because both activeTrackColor and inactiveTrackColor are
-            // Color.Transparent in the SliderColors above, so nothing is painted on top of
-            // our custom Canvas.
+            // Leave `track` as the default: overriding it with an empty slot collapses the
+            // Slider's width to the thumb and kills drag; the default track paints nothing
+            // because both track colors are Color.Transparent above.
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { this.contentDescription = contentDescription },
