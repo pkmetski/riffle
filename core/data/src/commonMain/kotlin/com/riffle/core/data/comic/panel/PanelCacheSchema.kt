@@ -6,4 +6,4 @@ package com.riffle.core.data.comic.panel
  * platforms treat older caches as a miss and re-detect. The version history lives on Android's
  * `JsonPanelStore.CURRENT_SCHEMA_VERSION`.
  */
-internal const val PANEL_CACHE_SCHEMA_VERSION: Int = 43
+internal const val PANEL_CACHE_SCHEMA_VERSION: Int = 46

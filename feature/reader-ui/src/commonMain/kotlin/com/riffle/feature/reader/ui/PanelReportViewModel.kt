@@ -135,7 +135,7 @@ class PanelReportViewModel(
         _state.update { it.copy(drawnBoundaries = it.drawnBoundaries.dropLast(1)) }
     }
 
-    fun submit(maskPng: ByteArray) {
+    fun submit() {
         val ft = _state.value.failureType
         if (ft == null) {
             _state.update { it.copy(error = selectFailureTypeMessage) }
@@ -167,7 +167,7 @@ class PanelReportViewModel(
                 expectedPanelOrder = s.orderedPanelIndices.takeIf { it.isNotEmpty() },
                 falsePanelIndices = s.falsePanelIndices.sorted().takeIf { it.isNotEmpty() },
             )
-            repository.submit(report, maskPng).fold(
+            repository.submit(report).fold(
                 onSuccess = { url ->
                     _state.update { it.copy(submitting = false, submittedIssueUrl = url, submittedForFailureType = ft) }
                 },

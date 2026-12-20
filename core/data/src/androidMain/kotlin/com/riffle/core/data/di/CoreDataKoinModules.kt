@@ -1224,10 +1224,10 @@ private val coreDataPanelModule = module {
         val developerOptionsRepository = get<DeveloperOptionsRepository>()
         val httpClient = get<HttpClient>()
         object : PanelReportRepository {
-            override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> {
+            override suspend fun submit(report: PanelDetectionReport): Result<String> {
                 val pat = developerOptionsRepository.getGithubPat()
                     ?: return Result.failure(IllegalStateException("No GitHub PAT configured"))
-                return GitHubPanelReportRepository(pat = pat, client = httpClient).submit(report, maskPng)
+                return GitHubPanelReportRepository(pat = pat, client = httpClient).submit(report)
             }
         }
     }

@@ -62,14 +62,14 @@ class PanelReportViewModelTest {
     fun `submit calls repository and sets result`() = runTest {
         var submitted = false
         val repo = object : PanelReportRepository {
-            override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> {
+            override suspend fun submit(report: PanelDetectionReport): Result<String> {
                 submitted = true
                 return Result.success("https://github.com/pkmetski/riffle/issues/1")
             }
         }
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
-        vm.submit(maskPng = ByteArray(0))
+        vm.submit()
         testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(submitted)
         assertEquals("https://github.com/pkmetski/riffle/issues/1", vm.state.value.submittedIssueUrl)
@@ -150,7 +150,7 @@ class PanelReportViewModelTest {
     fun `submit passes orderedPanelIndices as expectedPanelOrder`() = runTest {
         var capturedReport: PanelDetectionReport? = null
         val repo = object : PanelReportRepository {
-            override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> {
+            override suspend fun submit(report: PanelDetectionReport): Result<String> {
                 capturedReport = report
                 return Result.success("https://github.com/pkmetski/riffle/issues/1")
             }
@@ -160,7 +160,7 @@ class PanelReportViewModelTest {
         vm.setFailureType(PanelDetectionFailureType.WrongPanelOrder)
         vm.tapForOrder(ix = 100, iy = 50)
         vm.tapForOrder(ix = 50, iy = 50)
-        vm.submit(maskPng = ByteArray(0))
+        vm.submit()
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(1, 0), capturedReport?.expectedPanelOrder)
     }
@@ -202,12 +202,12 @@ class PanelReportViewModelTest {
     @Test
     fun `setFailureType after submit keeps issue URL visible but marks it as for a different type`() = runTest {
         val repo = object : PanelReportRepository {
-            override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> =
+            override suspend fun submit(report: PanelDetectionReport): Result<String> =
                 Result.success("https://github.com/pkmetski/riffle/issues/1")
         }
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
-        vm.submit(maskPng = ByteArray(0))
+        vm.submit()
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("https://github.com/pkmetski/riffle/issues/1", vm.state.value.submittedIssueUrl)
         assertEquals(PanelDetectionFailureType.MissedPanel, vm.state.value.submittedForFailureType)
@@ -266,7 +266,7 @@ class PanelReportViewModelTest {
     fun `submit passes falsePanelIndices to report`() = runTest {
         var capturedReport: PanelDetectionReport? = null
         val repo = object : PanelReportRepository {
-            override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> {
+            override suspend fun submit(report: PanelDetectionReport): Result<String> {
                 capturedReport = report
                 return Result.success("https://github.com/pkmetski/riffle/issues/1")
             }
@@ -279,7 +279,7 @@ class PanelReportViewModelTest {
         vm.setFailureType(PanelDetectionFailureType.FalsePanel)
         vm.toggleFalsePanel(ix = 50, iy = 50)   // panel 0
         vm.toggleFalsePanel(ix = 150, iy = 50)  // panel 1
-        vm.submit(maskPng = ByteArray(0))
+        vm.submit()
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(0, 1), capturedReport?.falsePanelIndices)
     }
@@ -301,14 +301,14 @@ class PanelReportViewModelTest {
     fun `submit FalsePanel with no panels marked shows error`() = runTest {
         var submitted = false
         val repo = object : PanelReportRepository {
-            override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> {
+            override suspend fun submit(report: PanelDetectionReport): Result<String> {
                 submitted = true
                 return Result.success("https://github.com/pkmetski/riffle/issues/1")
             }
         }
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.FalsePanel)
-        vm.submit(maskPng = ByteArray(0))
+        vm.submit()
         testDispatcher.scheduler.advanceUntilIdle()
         assertFalse(submitted)
         assertEquals("Mark at least one panel as false before submitting", vm.state.value.error)
@@ -317,7 +317,7 @@ class PanelReportViewModelTest {
     @Test
     fun `submit requires failure type`() = runTest {
         val vm = makeVm()
-        vm.submit(maskPng = ByteArray(0))
+        vm.submit()
         testDispatcher.scheduler.advanceUntilIdle()
         assertFalse(vm.state.value.submitting)
         assertEquals("Select a failure type before submitting", vm.state.value.error)
@@ -326,7 +326,7 @@ class PanelReportViewModelTest {
     private fun makeVm(
         panels: List<PanelRegion> = emptyList(),
         repository: PanelReportRepository = object : PanelReportRepository {
-            override suspend fun submit(r: PanelDetectionReport, m: ByteArray) =
+            override suspend fun submit(r: PanelDetectionReport) =
                 Result.success("https://github.com/pkmetski/riffle/issues/0")
         },
     ) = PanelReportViewModel(

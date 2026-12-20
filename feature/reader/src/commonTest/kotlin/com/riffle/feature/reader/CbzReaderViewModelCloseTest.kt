@@ -540,6 +540,5 @@ private class FakeDispatcherProvider(private val dispatcher: CoroutineDispatcher
 private class FakePanelReportRepository : PanelReportRepository {
     override suspend fun submit(
         report: com.riffle.core.domain.comic.panel.PanelDetectionReport,
-        maskPng: ByteArray,
     ) = Result.failure<String>(UnsupportedOperationException("fake"))
 }

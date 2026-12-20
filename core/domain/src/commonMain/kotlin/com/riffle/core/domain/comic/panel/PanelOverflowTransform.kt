@@ -89,13 +89,14 @@ object PanelOverflowTransform {
     ): List<PanelRegion> {
         if (behavior == PanelOverflowBehavior.OFF) return panels
         return panels.flatMap { panel ->
+            val box = panel.cropBox
             val splitHorizontally =
-                splitHorizontallyOrNull(panel, imageWidth, imageHeight, viewportWidth, viewportHeight)
+                splitHorizontallyOrNull(box, imageWidth, imageHeight, viewportWidth, viewportHeight)
             when {
                 splitHorizontally == null -> listOf(panel)
                 behavior == PanelOverflowBehavior.SMART_SPLIT && energySampler != null ->
-                    panel.splitAtSmartSeam(energySampler(panel, splitHorizontally), splitHorizontally)
-                else -> panel.splitAtCenter(splitHorizontally)
+                    box.splitAtSmartSeam(energySampler(box, splitHorizontally), splitHorizontally)
+                else -> box.splitAtCenter(splitHorizontally)
             }
         }
     }

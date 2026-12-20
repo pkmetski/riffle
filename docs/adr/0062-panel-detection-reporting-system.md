@@ -1,7 +1,7 @@
 # ADR 0062 — Panel Detection Reporting System
 
 **Date:** 2026-08-18
-**Status:** Accepted
+**Status:** Accepted; amended 2026-12-18 (source-reference reporting + balloon-aware crops), 2026-12-20 (hue-agnostic balloon detection, schema v46)
 
 ## Context
 
@@ -73,3 +73,34 @@ Tapping the app version number in Settings 7 times sets `developerModeEnabled = 
 **`BuildConfig.DEBUG` gate for the report menu item:** invisible in release builds. Rejected — the developer uses personal devices running release APKs; the secret-tap Developer Options pattern (modeled on Android's own Developer Options unlock) provides equivalent privacy with release-build availability.
 
 **Pixel-coordinate assertions in fixture tests:** more precise than quadrant checks. Rejected — detector output coordinates vary slightly across parameter tuning; quadrant checks catch the meaningful failures (wrong panel, wrong region, unexpected Fallback) without creating brittle tests that break on every config tweak.
+
+## Amendment (2026-12-18) — Source-reference reporting + balloon-aware crops
+
+**Status:** Amended. The 2026-08-18 decision above is kept as history. Where it conflicts with this section (the mask gist as the reproduction artifact), this section wins. Full design: `docs/superpowers/specs/2026-12-18-balloon-aware-panel-crop-design.md`.
+
+### Why the mask is no longer the reproduction artifact
+
+Balloon-aware panel crops need the ORIGINAL page grayscale. A spike on a real page showed that the binarized mask shreds a speech balloon's interior into roughly 1300 tiny enclosed lettering pockets, so the mask cannot represent a balloon. Balloon detection therefore runs on the luma `PixelGrid` (`PanelDetector.detect(grid, ...)`, which is the real device path), not on the mask. A mask gist can no longer reproduce a balloon failure.
+
+### Reporting change (reference the source, do not embed the page)
+
+`GitHubPanelReportRepository` no longer uploads the `mask.b64` gist. The issue body carries:
+
+- `Book ID` (`bookId`)
+- `Source ID` (`sourceId`, the opaque catalog item id)
+- `Library type`
+- `Page` as the 0-based `pageIndex`
+
+That is enough for the fixer to fetch the original page privately from the user's own source backend (Komga/ABS). Copyright safety is preserved by a different mechanism: nothing copyrighted is published. The fixer pulls the page privately, reproduces on it locally, and commits only a geometry-faithful synthetic fixture. If the source no longer holds the book, the issue degrades to whatever geometry the report text carries.
+
+### Fixture discipline
+
+Balloon regression tests are procedurally generated grayscale `PixelGrid`s built from the real page's MEASURED geometry (panels, gutters, balloon rim and generic lettering blobs), for example `BalloonRegressionTest` for #1455. They live in `commonTest`, so they run on iOS. The real page is never committed. The Sanitized Page Mask fixtures for the non-balloon detection stages are unchanged and remain valid.
+
+### Crop-box model
+
+`PanelRegion` gained an optional `crop` box (cache schema v45, `PANEL_CACHE_SCHEMA_VERSION`), exposed through `cropBox` (`crop ?: this`). It is the artwork box unioned with the panel's owned overflowing balloons. Panel View zoom and split (`PanelOverflowTransform`, `CbzPanelViewer`) read `cropBox`; detection, ordering, hit-testing and sanity-check geometry stay on the artwork box, so no page is wrongly dropped to Fallback. Ownership is by greatest balloon-to-panel overlap (`associateBalloons`); tail detection is deferred. Logic lives in `commonMain` with tests in `commonTest` for Android/iOS parity.
+
+### Hue-agnostic balloon detection (amended 2026-12-20, schema v46)
+
+The initial `BalloonDetector` keyed on fill brightness (`luma > brightThreshold`). Device verification of #1455 showed this fails when the balloon is white on a coloured panel with white gutters (the bright flood reaches the interior through the gutter and never seals it) and can never detect a coloured balloon at all. The detector was redesigned to key on the **dark outline**: `ink = luma < balloonDarkThreshold` → dilate to close the outline → flood the non-wall space from the border → a *sealed* region (non-wall ∧ non-border-reachable) is a balloon-interior candidate, kept when its fill is uniform (low luma std) and it holds enough glyph-sized ink blobs. This finds white and coloured balloons alike and survives white gutters. Detection output (panels, order, Fallback) is unchanged; only the crop box is affected. Cache schema bumped v45 → v46 because v45 caches carry brightness-era crops. All thresholds are `PanelDetectionConfig` parameters, each pinned by a boundary test in `BalloonDetectorTest` (`commonTest`, runs on iOS).

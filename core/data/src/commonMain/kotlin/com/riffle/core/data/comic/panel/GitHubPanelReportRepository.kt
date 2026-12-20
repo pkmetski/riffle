@@ -17,8 +17,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
 class GitHubPanelReportRepository(
     private val pat: String,
@@ -30,77 +28,19 @@ class GitHubPanelReportRepository(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    @OptIn(ExperimentalEncodingApi::class)
-    override suspend fun submit(report: PanelDetectionReport, maskPng: ByteArray): Result<String> =
+    override suspend fun submit(report: PanelDetectionReport): Result<String> =
         runCatching {
-            val pngBase64 = Base64.Default.encode(maskPng)
-
-            // 1. Create gist with mask (base64) and metadata
-            val gistResponse = post("$apiBase/gists", buildGistBody(report, pngBase64))
-            val gistHtmlUrl = gistResponse.field("html_url")
-            val maskRawUrl = gistResponse["files"]!!.jsonObject["mask.b64"]!!
-                .jsonObject["raw_url"]!!.jsonPrimitive.content
-
-            // 2. Create issue linking the gist
             post(
                 "$apiBase/repos/$owner/$repoName/issues",
                 JsonObject(
                     mapOf(
                         "title" to JsonPrimitive("[Panel Detection] ${report.failureType.label} — page ${report.pageIndex}"),
-                        "body" to JsonPrimitive(buildIssueBody(report, gistHtmlUrl, maskRawUrl)),
+                        "body" to JsonPrimitive(buildIssueBody(report)),
                         "labels" to JsonArray(listOf(JsonPrimitive("panel-view-issue"))),
                     )
                 ).toString(),
             ).field("html_url")
         }
-
-    private fun buildGistBody(report: PanelDetectionReport, pngBase64: String): String =
-        JsonObject(
-            mapOf(
-                "description" to JsonPrimitive(
-                    "Panel detection report: ${report.failureType.label} — page ${report.pageIndex}"
-                ),
-                "public" to JsonPrimitive(false),
-                "files" to JsonObject(
-                    mapOf(
-                        "mask.b64" to JsonObject(mapOf("content" to JsonPrimitive(pngBase64))),
-                        "metadata.json" to JsonObject(mapOf("content" to JsonPrimitive(buildMetadata(report)))),
-                    )
-                ),
-            )
-        ).toString()
-
-    private fun buildMetadata(report: PanelDetectionReport): String =
-        JsonObject(
-            buildMap {
-                put("pageIndex", JsonPrimitive(report.pageIndex))
-                put("failureType", JsonPrimitive(report.failureType.label))
-                // Keyed "sourceId" per issue #1458: the opaque catalog item id (e.g. Komga book id), never the title.
-                report.catalogItemId?.let { put("sourceId", JsonPrimitive(it)) }
-                report.libraryType?.let { put("libraryType", JsonPrimitive(it)) }
-                put(
-                    "detectedPanels",
-                    JsonArray(
-                        report.detectedPanels.map { p ->
-                            JsonObject(
-                                mapOf(
-                                    "x" to JsonPrimitive(p.x),
-                                    "y" to JsonPrimitive(p.y),
-                                    "w" to JsonPrimitive(p.width),
-                                    "h" to JsonPrimitive(p.height),
-                                )
-                            )
-                        }
-                    )
-                )
-                report.expectedPanelOrder?.let { order ->
-                    put("expectedPanelOrder", JsonArray(order.map { JsonPrimitive(it) }))
-                }
-                report.falsePanelIndices?.let { indices ->
-                    put("falsePanelIndices", JsonArray(indices.map { JsonPrimitive(it) }))
-                }
-            }
-        ).toString()
 
     private suspend fun post(url: String, body: String): JsonObject {
         val response = client.post(url) {
@@ -121,10 +61,11 @@ class GitHubPanelReportRepository(
 
     private fun JsonObject.field(key: String): String = this[key]!!.jsonPrimitive.content
 
-    private fun buildIssueBody(report: PanelDetectionReport, gistHtmlUrl: String, maskRawUrl: String): String = buildString {
+    private fun buildIssueBody(report: PanelDetectionReport): String = buildString {
         appendLine("## Panel Detection Report")
         appendLine()
         appendLine("**Failure type:** ${report.failureType.label}")
+        appendLine("**Book ID:** `${report.bookId}`")
         appendLine("**Page:** ${report.pageIndex} (0-based index)")
         report.catalogItemId?.let { appendLine("**Source ID:** `$it`") }
         report.libraryType?.let { appendLine("**Library type:** $it") }
@@ -172,8 +113,7 @@ class GitHubPanelReportRepository(
             }
             appendLine()
         }
-        appendLine("**Mask fixture (gist):** $gistHtmlUrl")
-        appendLine("**Mask raw URL:** `$maskRawUrl`")
+        appendLine("*To reproduce: fetch this page privately from the source by Source ID + page, then build a geometry-faithful synthetic fixture (ADR 0062).*")
         appendLine()
         appendLine("---")
         appendLine("*panel-detection-issue · Filed automatically by Riffle panel detection reporter (ADR 0062)*")

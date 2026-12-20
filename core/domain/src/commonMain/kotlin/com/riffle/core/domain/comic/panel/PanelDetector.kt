@@ -64,7 +64,7 @@ class PanelDetector(
         val cropped = trimMargin(mask) ?: return fallback
 
         val projResult = gridByProjection(cropped, grid, pageIndex, originalWidth, originalHeight, downscaledWidth, downscaledHeight)
-        if (projResult != null) return projResult
+        if (projResult != null) return associateBalloons(projResult, grid, originalWidth, originalHeight)
 
         // Same repair-before-merge ordering as gridByProjection — see the comment there.
         val gutter = floodFillGutter(cropped)
@@ -85,7 +85,42 @@ class PanelDetector(
             downscaledHeight = downscaledHeight,
             pageIndex = pageIndex,
         )
-        return result ?: fallback
+        return if (result != null) associateBalloons(result, grid, originalWidth, originalHeight) else fallback
+    }
+
+    private fun associateBalloons(
+        result: PagePanels,
+        grid: PixelGrid?,
+        originalWidth: Int,
+        originalHeight: Int,
+    ): PagePanels {
+        if (grid == null || result.source == PanelSource.Fallback) return result
+        val balloons = BalloonDetector(config).detect(grid)
+        if (balloons.isEmpty()) return result
+        val scaleX = originalWidth.toDouble() / grid.width
+        val scaleY = originalHeight.toDouble() / grid.height
+        val crops = arrayOfNulls<PanelRegion>(result.panels.size)
+        for (box in balloons) {
+            val bx0 = (box.minX * scaleX).toInt().coerceIn(0, originalWidth - 1)
+            val by0 = (box.minY * scaleY).toInt().coerceIn(0, originalHeight - 1)
+            val bx1 = ((box.maxX + 1) * scaleX).toInt().coerceIn(1, originalWidth)
+            val by1 = ((box.maxY + 1) * scaleY).toInt().coerceIn(1, originalHeight)
+            val balloon = PanelRegion(bx0, by0, (bx1 - bx0).coerceAtLeast(1), (by1 - by0).coerceAtLeast(1))
+            val owner = result.panels.withIndex().maxByOrNull { it.value.overlapFraction(balloon) } ?: continue
+            if (owner.value.overlapFraction(balloon) <= 0.0) continue
+            val panel = owner.value
+            val insideArtwork = balloon.x >= panel.x && balloon.y >= panel.y &&
+                balloon.right <= panel.right && balloon.bottom <= panel.bottom
+            if (insideArtwork) continue
+            val current = crops[owner.index] ?: panel
+            val minX = minOf(current.x, balloon.x).coerceAtLeast(0)
+            val minY = minOf(current.y, balloon.y).coerceAtLeast(0)
+            val maxRight = maxOf(current.right, balloon.right).coerceAtMost(originalWidth)
+            val maxBottom = maxOf(current.bottom, balloon.bottom).coerceAtMost(originalHeight)
+            crops[owner.index] = PanelRegion(minX, minY, maxRight - minX, maxBottom - minY)
+        }
+        if (crops.all { it == null }) return result
+        return result.copy(panels = result.panels.mapIndexed { i, p -> crops[i]?.let { p.copy(crop = it) } ?: p })
     }
 
     // --- Grid detection via projection profiles ---

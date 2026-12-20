@@ -12,10 +12,12 @@ data class PanelRegion(
     val y: Int,
     val width: Int,
     val height: Int,
+    val crop: PanelRegion? = null,
 ) {
     init {
         require(width > 0 && height > 0) { "PanelRegion dimensions must be positive" }
         require(x >= 0 && y >= 0) { "PanelRegion origin must be non-negative" }
+        require(crop?.crop == null) { "PanelRegion crop must not itself have a crop" }
     }
 
     val right: Int get() = x + width
@@ -34,6 +36,8 @@ data class PanelRegion(
         return intersection.toDouble() / other.area().toDouble()
     }
 }
+
+val PanelRegion.cropBox: PanelRegion get() = crop ?: this
 
 /** Where a page's panel regions came from. */
 @Serializable

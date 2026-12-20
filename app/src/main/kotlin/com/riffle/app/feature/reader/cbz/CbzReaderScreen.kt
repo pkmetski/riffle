@@ -196,7 +196,7 @@ fun CbzReaderScreen(
 
     val data = reportData
     if (reportSheetOpen && data != null) {
-        val (mask, maskPng) = data
+        val (mask, _) = data
         val selectFailureTypeMessage = stringResource(com.riffle.app.R.string.error_select_failure_type)
         val markFalsePanelMessage = stringResource(com.riffle.app.R.string.error_mark_false_panel)
         val maskBitmap = remember(mask) {
@@ -226,7 +226,7 @@ fun CbzReaderScreen(
             maskBitmap = maskBitmap,
             maskWidth = mask.width,
             maskHeight = mask.height,
-            onSubmit = { panelReportVm.submit(maskPng) },
+            onSubmit = { panelReportVm.submit() },
             onDismiss = { reportSheetOpen = false },
         )
     }

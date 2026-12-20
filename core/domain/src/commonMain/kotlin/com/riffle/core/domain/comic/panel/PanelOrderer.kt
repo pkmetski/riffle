@@ -13,6 +13,14 @@ package com.riffle.core.domain.comic.panel
 class PanelOrderer(
     private val rowOverlapFraction: Double = 0.5,
 ) {
+    private companion object {
+        // A band panel at least this tall (relative to the band's y-extent) is a spanning column
+        // standing beside a sub-grid, not a member of a single horizontal row. The sub-grid panels
+        // in #1451 are ~0.5× the band height; a genuine spanning column is ~1.0×, so 0.75 sits
+        // safely between the two populations.
+        const val SPANNING_COLUMN_FRACTION = 0.75
+    }
+
     /**
      * Return the input panels in reading order. Stable: for a pair of panels that overlap on both
      * axes, the one with the smaller y wins the row assignment, then the smaller x wins the row
@@ -30,8 +38,46 @@ class PanelOrderer(
             if (row != null) row.add(panel) else rows.add(mutableListOf(panel))
         }
 
-        // Rows are already discovered top-to-bottom; sort within each row left-to-right.
-        return rows.flatMap { row -> row.sortedBy { it.x } }
+        // Rows are already discovered top-to-bottom; order the panels within each band.
+        return rows.flatMap { band -> orderBand(band) }
+    }
+
+    /**
+     * Order the panels inside one row-band. The common case is a single horizontal strip of
+     * panels, read left-to-right. But a tall panel spanning several true rows pulls those rows'
+     * panels into one band (its cumulative y-extent covers them all). When the panels beside that
+     * spanning column themselves form a multi-row sub-grid, a plain left-to-right sort interleaves
+     * the sub-grid's rows (issue #1451: a tall-left column beside a 2×2 grid read mid-bottom
+     * before mid-top). Detect that shape and read the sub-grid row-by-row, placing each spanning
+     * column before or after the grid by its horizontal position — which keeps the mirror layouts
+     * (#907 tall-right column after a left stack, #791 tall flanks around a split middle) correct.
+     */
+    private fun orderBand(band: List<PanelRegion>): List<PanelRegion> {
+        if (band.size <= 1) return band
+        val bandTop = band.minOf { it.y }
+        val bandBottom = band.maxOf { it.bottom }
+        val bandHeight = bandBottom - bandTop
+        val (spanning, grid) = band.partition {
+            it.height.toDouble() >= bandHeight * SPANNING_COLUMN_FRACTION
+        }
+        if (spanning.isEmpty() || grid.size < 2) return band.sortedBy { it.x }
+        val subRows = clusterRows(grid)
+        if (subRows.size < 2) return band.sortedBy { it.x }
+        val gridOrdered = subRows.flatMap { subRow -> subRow.sortedBy { it.x } }
+        val gridCenter = (grid.minOf { it.x } + grid.maxOf { it.right }) / 2
+        val before = spanning.filter { (it.x + it.right) / 2 < gridCenter }.sortedBy { it.x }
+        val after = spanning.filter { (it.x + it.right) / 2 >= gridCenter }.sortedBy { it.x }
+        return before + gridOrdered + after
+    }
+
+    private fun clusterRows(panels: List<PanelRegion>): List<List<PanelRegion>> {
+        val byY = panels.sortedBy { it.y }
+        val rows = mutableListOf<MutableList<PanelRegion>>()
+        for (panel in byY) {
+            val row = rows.firstOrNull { existing -> sharesRowWith(existing, panel) }
+            if (row != null) row.add(panel) else rows.add(mutableListOf(panel))
+        }
+        return rows
     }
 
     private fun sharesRowWith(row: List<PanelRegion>, candidate: PanelRegion): Boolean {

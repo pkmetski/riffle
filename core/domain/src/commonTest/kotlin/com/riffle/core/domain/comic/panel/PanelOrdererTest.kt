@@ -247,6 +247,31 @@ class PanelOrdererTest {
     }
 
     @Test
+    fun `issue 1451 tall-left column beside a 2x2 grid reads the grid row-major`() {
+        // Real page-9 geometry (999×1500): a top splash, a tall-left column spanning the two
+        // middle rows, a 2×2 grid to its right, and a bottom row. The tall-left column pulls both
+        // middle rows into one band; the plain left-to-right sort then reads mid-bottom (x=210)
+        // before mid-top (x=255). Correct order: splash, tall-left, then the grid row-by-row
+        // (mid-top, right-top, mid-bottom, right-bottom), then the bottom row.
+        val splash = PanelRegion(x = 43, y = 84, width = 925, height = 328)
+        val tallLeft = PanelRegion(x = 48, y = 422, width = 207, height = 660)
+        val midTop = PanelRegion(x = 255, y = 422, width = 362, height = 325)
+        val rightTop = PanelRegion(x = 627, y = 422, width = 341, height = 325)
+        val midBot = PanelRegion(x = 210, y = 756, width = 368, height = 326)
+        val rightBot = PanelRegion(x = 589, y = 756, width = 378, height = 326)
+        val bottomWide = PanelRegion(x = 54, y = 1090, width = 728, height = 324)
+        val bottomRight = PanelRegion(x = 794, y = 1091, width = 175, height = 323)
+        val ordered = orderer.order(
+            listOf(bottomRight, rightTop, midTop, midBot, rightBot, tallLeft, bottomWide, splash),
+        )
+        assertEquals(
+            listOf(splash, tallLeft, midTop, rightTop, midBot, rightBot, bottomWide, bottomRight),
+            ordered,
+            "tall-left column must be read, then the grid row-major; got $ordered",
+        )
+    }
+
+    @Test
     fun `tail above 3 percent of candidate height still exiles issue 780 preserved`() {
         // Boundary: candidate sticks out 60px below the member (60/600 = 10% ≥ 3%) → exiled.
         val spanning = PanelRegion(x = 0, y = 0, width = 460, height = 1060)

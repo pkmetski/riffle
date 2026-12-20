@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.comic.panel.PagePanels
 import com.riffle.core.domain.comic.panel.PanelFitTransform
+import com.riffle.core.domain.comic.panel.PanelRegion
+import com.riffle.core.domain.comic.panel.cropBox
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.reader.VolumeNavEvent
 import com.riffle.feature.reader.ui.generated.resources.Res
@@ -109,13 +111,7 @@ fun CbzPanelViewer(
         val panel = if (!fitWhole && panels != null) panels.getOrNull(panelIndex.coerceIn(0, panels.size - 1)) else null
 
         val transform = if (panel != null && pagePanels != null) {
-            PanelFitTransform.compute(
-                viewportWidth = viewportW,
-                viewportHeight = viewportH,
-                imageWidth = pagePanels.imageWidth,
-                imageHeight = pagePanels.imageHeight,
-                panel = panel,
-            )
+            panelCameraTransform(viewportW, viewportH, pagePanels, panel)
         } else {
             PanelFitTransform.Identity
         }
@@ -203,3 +199,16 @@ private fun CbzPanelPeekOverlay(
         }
     }
 }
+
+internal fun panelCameraTransform(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    pagePanels: PagePanels,
+    panel: PanelRegion,
+): PanelFitTransform = PanelFitTransform.compute(
+    viewportWidth = viewportWidth,
+    viewportHeight = viewportHeight,
+    imageWidth = pagePanels.imageWidth,
+    imageHeight = pagePanels.imageHeight,
+    panel = panel.cropBox,
+)
