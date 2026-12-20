@@ -75,6 +75,8 @@
     <string name="ui_uploaded_waiting_for_abs">Качено — изчакване на ABS…</string>
     <string name="ui_uploaded_applying_metadata">Качено — прилагане на метаданни…</string>
     <string name="ui_uploaded_finishing">Качено — завършване…</string>
+    <string name="notif_import_channel_name">Качвания в библиотеката</string>
+    <string name="notif_import_text">Качване във вашата библиотека…</string>
     <string name="ui_no_source">Няма източник</string>
     <string name="ui_duration_minutes_short">%1$d мин</string>
     <string name="ui_duration_hours_short">%1$d ч</string>

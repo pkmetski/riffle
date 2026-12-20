@@ -75,6 +75,8 @@
     <string name="ui_uploaded_waiting_for_abs">Subido — esperando a ABS…</string>
     <string name="ui_uploaded_applying_metadata">Subido — aplicando metadatos…</string>
     <string name="ui_uploaded_finishing">Subido — finalizando…</string>
+    <string name="notif_import_channel_name">Subidas a la biblioteca</string>
+    <string name="notif_import_text">Subiendo a tu biblioteca…</string>
     <string name="ui_no_source">Sin fuente</string>
     <string name="ui_duration_minutes_short">%1$d min</string>
     <string name="ui_duration_hours_short">%1$d h</string>
