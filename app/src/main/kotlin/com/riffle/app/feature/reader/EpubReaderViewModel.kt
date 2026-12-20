@@ -3862,7 +3862,10 @@ class EpubReaderViewModel constructor(
             is Try.Success -> r.value
             is Try.Failure -> return null
         }
-        return when (val r = publicationOpener.open(asset, allowUserInteraction = false)) {
+        val injectingAsset = (asset as? org.readium.r2.shared.util.asset.ContainerAsset)?.let {
+            org.readium.r2.shared.util.asset.ContainerAsset(it.format, it.container.injectingColumnCountCss())
+        } ?: asset
+        return when (val r = publicationOpener.open(injectingAsset, allowUserInteraction = false)) {
             is Try.Success -> r.value
             is Try.Failure -> null
         }

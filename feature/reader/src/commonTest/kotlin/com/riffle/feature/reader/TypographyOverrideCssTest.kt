@@ -1,6 +1,7 @@
 package com.riffle.feature.reader
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -110,5 +111,85 @@ class TypographyOverrideCssTest {
         val js = TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT
         assertTrue(js.contains("getElementById"), "Install script must check for an existing element by id before appending")
         assertTrue(js.contains("riffle-typography-override"), "Install script must use a stable id")
+    }
+
+    // The pre-paint style element carries the ungated column-count rule so a chapter paints its
+    // final column count on first paint (no post-load 1->2 reflow at chapter start, #1463 follow-up).
+    @Test
+    fun prepaint_column_style_element_carries_ungated_column_rule() {
+        assertTrue(
+            COLUMN_COUNT_STYLE_ELEMENT.contains("id=\"$COLUMN_COUNT_STYLE_ID\""),
+            "Pre-paint style element must carry the stable column-count id.",
+        )
+        assertTrue(
+            Regex("column-count:\\s*var\\(--USER__colCount\\)\\s*!important")
+                .containsMatchIn(COLUMN_COUNT_STYLE_ELEMENT),
+            "Pre-paint style element must re-assert column-count from var(--USER__colCount) !important.",
+        )
+        assertFalse(
+            COLUMN_COUNT_STYLE_ELEMENT.contains("@media"),
+            "Pre-paint column rule must stay ungated or it regresses below 60em.",
+        )
+    }
+
+    // The injector inserts the pre-paint <style> before </head> so the rule is in the served HTML
+    // BEFORE first paint, covering preloaded off-screen chapters that never get a post-load script.
+    @Test
+    fun inject_places_column_style_before_head_close() {
+        val html = "<html><head><title>t</title></head><body><p>hi</p></body></html>"
+        val out = injectColumnCountStyleElement(html)
+        val styleIdx = out.indexOf("id=\"$COLUMN_COUNT_STYLE_ID\"")
+        val headCloseIdx = out.indexOf("</head>")
+        assertTrue(styleIdx in 0 until headCloseIdx, "Style must be injected before </head>.")
+    }
+
+    // Idempotent: a resource already carrying the pre-paint style (e.g. re-served after a mode
+    // switch) must not accumulate duplicate <style> tags.
+    @Test
+    fun inject_is_idempotent() {
+        val html = "<html><head></head><body></body></html>"
+        val once = injectColumnCountStyleElement(html)
+        val twice = injectColumnCountStyleElement(once)
+        assertEquals(once, twice)
+        assertEquals(
+            1,
+            Regex("id=\"$COLUMN_COUNT_STYLE_ID\"").findAll(twice).count(),
+            "Re-injection must not add a second column-count <style>.",
+        )
+    }
+
+    // Case-insensitive </HEAD> must still match — some publisher XHTML uppercases tags.
+    @Test
+    fun inject_matches_head_close_case_insensitively() {
+        val html = "<html><HEAD></HEAD><body></body></html>"
+        val out = injectColumnCountStyleElement(html)
+        assertTrue(out.contains("id=\"$COLUMN_COUNT_STYLE_ID\""), "Uppercase </HEAD> must still receive the style.")
+    }
+
+    // No </head> (malformed fragment) -> unchanged, leaving the post-load install script as fallback.
+    @Test
+    fun inject_is_noop_without_head_close() {
+        val html = "<div>fragment with no head</div>"
+        assertEquals(html, injectColumnCountStyleElement(html))
+    }
+
+    // Only reflowable content documents receive the pre-paint style: stylesheets, images, fonts and
+    // the OPF/NCX must be left untouched so the publication parser still reads them as XML/binary.
+    @Test
+    fun only_html_content_documents_are_targeted() {
+        listOf("OEBPS/ch1.xhtml", "ch2.html", "notes.HTM", "a/b/c.xhtml").forEach {
+            assertTrue(isReflowableHtmlPath(it), "$it should be treated as reflowable HTML")
+        }
+        listOf(
+            "OEBPS/content.opf",
+            "toc.ncx",
+            "styles/main.css",
+            "images/cover.jpg",
+            "fonts/serif.otf",
+            "noextension",
+            null,
+        ).forEach {
+            assertFalse(isReflowableHtmlPath(it), "$it should NOT be treated as reflowable HTML")
+        }
     }
 }

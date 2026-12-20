@@ -102,7 +102,7 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
                 }
 
                 let opener = PublicationOpener(parser: CompositePublicationParser([EPUBParser()]))
-                let pubResult = await opener.open(asset: asset, allowUserInteraction: false)
+                let pubResult = await opener.open(asset: asset.injectingColumnCountCss(), allowUserInteraction: false)
                 guard case .success(let pub) = pubResult else {
                     let msg = "openEpub: publication parsing failed for \(filePath): \(pubResult)"
                     NSLog("[Riffle] %@", msg)
@@ -154,7 +154,7 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
                 }
 
                 let opener = PublicationOpener(parser: CompositePublicationParser([EPUBParser()]))
-                let pubResult = await opener.open(asset: asset, allowUserInteraction: false)
+                let pubResult = await opener.open(asset: asset.injectingColumnCountCss(), allowUserInteraction: false)
                 guard case .success(let pub) = pubResult else {
                     let msg = "openSyntheticEpub: publication parsing failed: \(pubResult)"
                     NSLog("[Riffle] %@", msg)

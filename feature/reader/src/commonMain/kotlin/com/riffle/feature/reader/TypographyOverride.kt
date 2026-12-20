@@ -89,6 +89,33 @@ private val COLUMN_COUNT_OVERRIDE_CSS: String =
     }
     """.trimIndent()
 
+// Distinct from the post-load `riffle-typography-override` id so the two injections never collide.
+const val COLUMN_COUNT_STYLE_ID: String = "riffle-column-count"
+
+// Value-agnostic (reads the inline `--USER__colCount` variable) so it survives live column toggles.
+val COLUMN_COUNT_STYLE_ELEMENT: String =
+    "<style id=\"$COLUMN_COUNT_STYLE_ID\">\n$COLUMN_COUNT_OVERRIDE_CSS\n</style>"
+
+// Excludes stylesheets/images/fonts/OPF/NCX so the transform never rewrites XML or binary resources.
+fun isReflowableHtmlPath(path: String?): Boolean {
+    val ext = (path ?: return false).substringAfterLast('.', "").lowercase()
+    return ext == "xhtml" || ext == "html" || ext == "htm"
+}
+
+private val HEAD_CLOSE_REGEX = Regex("</head>", RegexOption.IGNORE_CASE)
+
+// Idempotent via [COLUMN_COUNT_STYLE_ID]; no-op without `</head>` (install script stays the fallback).
+fun injectColumnCountStyleElement(html: String): String {
+    if (html.contains("id=\"$COLUMN_COUNT_STYLE_ID\"")) return html
+    val match = HEAD_CLOSE_REGEX.find(html) ?: return html
+    return buildString(html.length + COLUMN_COUNT_STYLE_ELEMENT.length + 1) {
+        append(html, 0, match.range.first)
+        append(COLUMN_COUNT_STYLE_ELEMENT)
+        append('\n')
+        append(html, match.range.first, html.length)
+    }
+}
+
 fun typographyOverrideCss(): String =
     (
         TYPOGRAPHY_OVERRIDES.values.joinToString("\n") { override ->
