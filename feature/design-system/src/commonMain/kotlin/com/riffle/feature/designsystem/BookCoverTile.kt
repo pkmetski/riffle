@@ -113,8 +113,7 @@ fun BookCoverTile(
                     modifier = Modifier.fillMaxSize(),
                     instrumentationKind = "item",
                     instrumentationKey = item.id,
-                    // Fit, not Crop: real covers vary around the 2:3 box (publisher jackets run
-                    // wider), and Crop shaved the left/right edges of anything wider than 2:3.
+                    // Fit, not Crop: Crop shaved the sides off any cover wider than the 2:3 box.
                     contentScale = ContentScale.Fit,
                 )
                 if (item.readingProgress > 0f) {

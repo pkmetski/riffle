@@ -69,9 +69,7 @@ fun CoverImage(
     // A Box, not two siblings: the artwork is drawn *over* the placeholder, so a caller that is
     // a Column or a Row would otherwise stack them instead of layering them.
     Box(modifier = modifier) {
-        // The gradient is a fallback for a missing/loading/failed cover, not a permanent backdrop.
-        // Once the cover resolves it is removed so a Fit-scaled cover's letterbox is transparent
-        // and flush with the library background instead of showing the gradient as side/top bands.
+        // Drop the gradient once the cover loads so a Fit letterbox is flush with the background.
         var loaded by remember(url) { mutableStateOf(false) }
         if (!loaded) {
             DefaultCoverPlaceholder(isAudiobook = isAudiobook, modifier = Modifier.fillMaxSize())
