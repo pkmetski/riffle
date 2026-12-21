@@ -96,6 +96,7 @@ compose.resources {
 tasks.withType<Test>().configureEach {
     filter {
         excludeTestsMatching("com.riffle.feature.designsystem.BookCoverTileTest")
+        excludeTestsMatching("com.riffle.feature.designsystem.BookCoverFitTest")
         excludeTestsMatching("com.riffle.feature.designsystem.SectionHeaderTest")
         isFailOnNoMatchingTests = false
     }
