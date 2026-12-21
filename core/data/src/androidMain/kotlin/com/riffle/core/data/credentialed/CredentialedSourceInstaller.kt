@@ -45,7 +45,8 @@ class CredentialedSourceInstaller constructor(
         pending: PendingSource,
         hiddenLibraryIds: Set<String>,
     ): CommitSourceResult = try {
-        val id = UUID.randomUUID().toString()
+        val editingExisting = pending.editingSourceId?.let { sourceDao.getById(it) }
+        val id = pending.editingSourceId ?: UUID.randomUUID().toString()
         val entity = SourceEntity(
             id = id,
             url = pending.url.value,
@@ -80,11 +81,20 @@ class CredentialedSourceInstaller constructor(
         // A Storyteller Source is a Settings-only readaloud backend (ADR 0032) — it must never
         // become the active browsable Source, not even as the first source added. Other
         // credentialed sources keep the "first source becomes active" convenience.
-        val inserted = if (pending.serverType == ServerType.STORYTELLER_SERVICE) {
-            sourceDao.upsert(entity)
-            entity
-        } else {
-            sourceDao.upsertAsFirstIfNoActive(entity)
+        val inserted = when {
+            pending.serverType == ServerType.STORYTELLER_SERVICE -> {
+                sourceDao.upsert(entity)
+                entity
+            }
+            // In-place re-auth/edit: reuse the id and keep the row's existing active state. Replacing
+            // via upsertAsFirstIfNoActive would clear isActive whenever another source is active,
+            // silently deactivating the very source the user just re-authenticated.
+            editingExisting != null -> {
+                val preserved = entity.copy(isActive = editingExisting.isActive)
+                sourceDao.upsert(preserved)
+                preserved
+            }
+            else -> sourceDao.upsertAsFirstIfNoActive(entity)
         }
         val libraryRows = pending.libraries.map {
             LibraryEntity(id = it.id, name = it.name, mediaType = it.mediaType, sourceId = id)

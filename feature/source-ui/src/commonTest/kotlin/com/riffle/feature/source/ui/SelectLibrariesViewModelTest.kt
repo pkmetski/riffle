@@ -37,7 +37,10 @@ class SelectLibrariesViewModelTest {
     }
 
     @Test
-    fun `onContinue for a re-auth removes the old source before committing the replacement`() = runTest {
+    fun `onContinue for a re-auth commits in place without removing the source`() = runTest {
+        // A re-auth must preserve the user's downloads, annotations and reading progress — all keyed
+        // on the source id. Committing with editingSourceId reuses that id in place; the old
+        // remove-then-recreate wiped every source-keyed row and minted a brand-new id.
         val repo = RecordingRepository()
         val vm = SelectLibrariesViewModel(repo, FakeSourceUiStrings)
         vm.bind(pending(editingSourceId = "old-source-id"))
@@ -45,12 +48,13 @@ class SelectLibrariesViewModelTest {
         vm.onContinue()
         advanceUntilIdle()
 
-        assertEquals(listOf("old-source-id"), repo.removedIds)
+        assertTrue(repo.removedIds.isEmpty(), "a re-auth must not remove (and thus wipe) the source")
         assertEquals(1, repo.commitCallCount)
+        assertEquals(listOf("commit"), repo.callLog)
         assertEquals(
-            listOf("remove:old-source-id", "commit"),
-            repo.callLog,
-            "old source must be removed before the replacement is committed so no duplicate remains",
+            "old-source-id",
+            repo.committedEditingSourceId,
+            "commit must reuse the existing id so source-keyed data survives",
         )
     }
 
@@ -83,6 +87,7 @@ class SelectLibrariesViewModelTest {
 
     private class RecordingRepository : SourceRepository {
         var commitCallCount = 0
+        var committedEditingSourceId: String? = null
         val removedIds = mutableListOf<String>()
         val callLog = mutableListOf<String>()
 
@@ -90,6 +95,7 @@ class SelectLibrariesViewModelTest {
         override suspend fun getActive(): Source? = null
         override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult {
             commitCallCount += 1
+            committedEditingSourceId = pending.editingSourceId
             callLog += "commit"
             return CommitSourceResult.Success(
                 Source(

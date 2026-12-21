@@ -340,11 +340,12 @@ class AddSourceViewModel constructor(
                 is AuthenticateResult.Success -> {
                     val pending = result.pending
                     if (pending.libraries.size <= 1) {
-                        // Only now that auth has succeeded is it safe to remove the existing
-                        // row — otherwise a failed edit attempt (wrong password, network blip)
-                        // would destroy the user's server without replacement.
-                        editingServerId?.let { repository.remove(it) }
-                        when (val c = repository.commit(pending, hiddenLibraryIds = emptySet())) {
+                        // Re-auth/edit commits in place by reusing the existing source id, so the
+                        // user's downloads, annotations and reading progress — all keyed on that id —
+                        // survive. Nothing is removed first, so a failed edit (wrong password, network
+                        // blip) never destroys the source either.
+                        val toCommit = editingServerId?.let { pending.copy(editingSourceId = it) } ?: pending
+                        when (val c = repository.commit(toCommit, hiddenLibraryIds = emptySet())) {
                             is CommitSourceResult.Success -> {
                                 _navigateHome.send(Unit)
                                 if (serverType == ServerType.STORYTELLER_SERVICE) {

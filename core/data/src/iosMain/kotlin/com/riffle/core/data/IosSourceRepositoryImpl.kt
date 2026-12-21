@@ -64,7 +64,8 @@ class IosSourceRepositoryImpl(
         pending: PendingSource,
         hiddenLibraryIds: Set<String>,
     ): CommitSourceResult {
-        val id = NSUUID().UUIDString
+        val editingExisting = pending.editingSourceId?.let { dao.getById(it) }
+        val id = pending.editingSourceId ?: NSUUID().UUIDString
         // Save credentials before inserting the row so the first observer read already sees the token.
         tokenStorage.saveToken(id, pending.token)
         tokenStorage.savePassword(id, pending.password)
@@ -80,16 +81,30 @@ class IosSourceRepositoryImpl(
                 absUserId = pending.userId.takeIf { it.isNotBlank() },
                 type = pending.sourceType.name,
             )
-            val inserted = dao.upsertAsFirstIfNoActive(entity)
+            // In-place re-auth/edit: reuse the id and keep the row's existing active state, so the
+            // user's source-keyed downloads, annotations and progress survive and the re-authenticated
+            // source is not silently deactivated. Mirrors CredentialedSourceInstaller on Android.
+            val inserted = if (editingExisting != null) {
+                val preserved = entity.copy(isActive = editingExisting.isActive)
+                dao.upsert(preserved)
+                preserved
+            } else {
+                dao.upsertAsFirstIfNoActive(entity)
+            }
             val libraryRows = pending.libraries.map {
                 LibraryEntity(id = it.id, name = it.name, mediaType = it.mediaType, sourceId = id)
             }
             libraryDao.replaceAllForSource(sourceId = id, libraries = libraryRows)
             CommitSourceResult.Success(inserted.toDomain())
         } catch (t: Throwable) {
-            tokenStorage.deleteToken(id)
-            tokenStorage.deletePassword(id)
-            tokenStorage.deleteRefreshToken(id)
+            // Only roll back credentials for a brand-new source. On an in-place edit the id belongs to
+            // an existing source whose freshly re-authenticated credentials are valid; deleting them
+            // would strand that surviving row with no token.
+            if (editingExisting == null) {
+                tokenStorage.deleteToken(id)
+                tokenStorage.deletePassword(id)
+                tokenStorage.deleteRefreshToken(id)
+            }
             CommitSourceResult.Failure(t)
         }
     }

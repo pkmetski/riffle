@@ -30,8 +30,8 @@ data class PendingSource(
     val sourceType: SourceType = SourceType.ABS,
     /**
      * When this commit is a re-authentication/edit of an existing source, the id of that source.
-     * The commit removes it before persisting the replacement so re-auth updates in place instead
-     * of leaving a duplicate row. Null for a fresh add.
+     * The commit reuses this id in place (rather than minting a new one) so the source's downloads,
+     * annotations and reading progress — all keyed on it — survive the re-auth. Null for a fresh add.
      */
     val editingSourceId: String? = null,
 )

@@ -82,6 +82,45 @@ class CredentialedSourceInstallerOrderingTest {
         )
     }
 
+    @Test
+    fun `re-auth reuses the existing id and preserves its active state instead of recreating the source`() = runTest {
+        // A re-auth must not mint a new id (which would orphan the user's downloads, annotations and
+        // reading progress) nor silently deactivate the source. The installer reuses editingSourceId
+        // via plain upsert and carries the existing row's isActive forward.
+        val order = mutableListOf<String>()
+        val existing = SourceEntity(
+            id = "existing-id",
+            url = "https://komga.example.com",
+            isActive = true,
+            insecureConnectionAllowed = false,
+            username = "u",
+            serverType = com.riffle.core.models.ServerType.AUDIOBOOKSHELF.name,
+            absUserId = null,
+            type = SourceType.KOMGA.name,
+        )
+        val dao = RecordingSourceDao(order, existing = existing)
+        val installer = CredentialedSourceInstaller(
+            sourceDao = dao,
+            libraryDao = NoopLibraryDao,
+            tokenStorage = RecordingTokenStorage(order),
+            visibilityStore = NoopVisibilityStore,
+        )
+
+        val result = installer.install(
+            fakePending().copy(editingSourceId = "existing-id", token = "Basic new"),
+            hiddenLibraryIds = emptySet(),
+        )
+
+        assertTrue(result is CommitSourceResult.Success)
+        assertEquals("existing-id", (result as CommitSourceResult.Success).source.id)
+        assertTrue(
+            "an in-place edit must not go through the first-source activation path",
+            order.none { it == "upsertAsFirstIfNoActive" },
+        )
+        assertEquals(1, dao.upserted.size)
+        assertTrue("the re-authenticated source must keep its active state", dao.upserted.single().isActive)
+    }
+
     private fun fakePending() = PendingSource(
         url = SourceUrl.parse("https://komga.example.com")!!,
         username = "u",
@@ -110,13 +149,18 @@ class CredentialedSourceInstallerOrderingTest {
         }
     }
 
-    private class RecordingSourceDao(private val order: MutableList<String>) : SourceDao {
+    private class RecordingSourceDao(
+        private val order: MutableList<String>,
+        private val existing: SourceEntity? = null,
+    ) : SourceDao {
+        val upserted = mutableListOf<SourceEntity>()
         override fun observeAll(): Flow<List<SourceEntity>> = flowOf(emptyList())
         override suspend fun getActive(): SourceEntity? = null
-        override suspend fun getById(id: String): SourceEntity? = null
+        override suspend fun getById(id: String): SourceEntity? = existing?.takeIf { it.id == id }
         override suspend fun getByType(type: String): SourceEntity? = null
         override suspend fun upsert(source: SourceEntity) {
             order += "upsert"
+            upserted += source
         }
         override suspend fun clearActiveFlag() {
             order += "clearActiveFlag"
@@ -129,7 +173,9 @@ class CredentialedSourceInstallerOrderingTest {
         }
         override suspend fun upsertAsFirstIfNoActive(source: SourceEntity): SourceEntity {
             order += "upsertAsFirstIfNoActive"
-            return source.copy(isActive = true)
+            val stored = source.copy(isActive = true)
+            upserted += stored
+            return stored
         }
         override suspend fun deleteById(id: String) {
             order += "deleteById"
