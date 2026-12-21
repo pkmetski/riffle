@@ -372,6 +372,19 @@ object ContinuousPositionTracker {
      */
     const val DEFAULT_MAX_RENDERABLE_HEIGHT_PX = 4096
 
+    /**
+     * Fraction of the GPU's reported [android.graphics.Canvas.getMaximumBitmapHeight] that a slice
+     * WebView may actually be laid out to. A WebView whose Android hardware layer is *exactly* the GPU
+     * maximum (16 384 px on most devices) fails to draw — it renders solid white — so a tall block
+     * banded into cap-sized slices goes blank past the first band (field repro: "Monolith" ch04 wraps
+     * content in 10 000–15 500 CSS-px `<section>`s; at dpr ≈ 2.6 those are 26 000–40 000 device px,
+     * banded to h = 16 384 = the cap, and every band rendered blank). Keeping the cap a quarter below
+     * the GPU max leaves the hardware layer comfortable headroom; with on-demand slice materialisation
+     * the extra (smaller) slices cost nothing because only the few near the viewport are ever live.
+     */
+    fun safeSliceCapPx(maximumBitmapHeightPx: Int): Int =
+        ((maximumBitmapHeightPx.toLong() * 3) / 4).toInt().coerceAtLeast(DEFAULT_MAX_RENDERABLE_HEIGHT_PX)
+
 
     /**
      * Layout height for a chapter WebView whose content measures [contentHeightPx].
@@ -440,6 +453,58 @@ object ContinuousPositionTracker {
         }
         blockSlices.add(ChapterSlice(sliceStart, blockBottomOffsetsPx.lastIndex, contentHeightPx - origin))
         return blockSlices.flatMap { slice -> bandIfOverCap(slice, cap) }
+    }
+
+    /**
+     * How far beyond the viewport (each side) a slice sub-WebView stays rasterised, in viewports. A
+     * very tall chapter slices into dozens of stacked WebViews; keeping them all rasterised blows
+     * Chromium's shared tile budget ("tile memory limits exceeded") and the over-budget tiles paint
+     * white. Only slices intersecting [viewport ± SLICE_RASTER_MARGIN_VIEWPORTS] stay rasterised; the
+     * rest are hidden so Chromium drops their tiles, bounding the resident set regardless of height.
+     */
+    const val SLICE_RASTER_MARGIN_VIEWPORTS = 1
+
+    /**
+     * Whether a slice spanning content rows `[sliceTopPx, sliceTopPx + sliceHeightPx)` intersects the
+     * viewport `[scrollY, scrollY + viewportHeightPx)` expanded by [SLICE_RASTER_MARGIN_VIEWPORTS]
+     * viewports on each side. All values are outer-scroll content pixels.
+     */
+    fun sliceWithinRasterWindow(
+        sliceTopPx: Int,
+        sliceHeightPx: Int,
+        scrollY: Int,
+        viewportHeightPx: Int,
+    ): Boolean {
+        val margin = viewportHeightPx.coerceAtLeast(0) * SLICE_RASTER_MARGIN_VIEWPORTS
+        val bandTop = scrollY - margin
+        val bandBottom = scrollY + viewportHeightPx + margin
+        val sliceBottom = sliceTopPx + sliceHeightPx
+        return sliceBottom > bandTop && sliceTopPx < bandBottom
+    }
+
+    /**
+     * Indices of [slices] that should stay rasterised for the given scroll, i.e. those inside the
+     * raster window ([sliceWithinRasterWindow]). [slotTopPx] is the chapter slot's top in outer-scroll
+     * content pixels; slice tops accumulate from [ChapterSlice.heightPx]. The complement is hidden so
+     * Chromium drops its tiles — this is the recycling decision [ContinuousWindowController] drives on
+     * every scroll, bounding the resident set regardless of chapter height.
+     */
+    fun materializedSliceIndices(
+        slices: List<ChapterSlice>,
+        slotTopPx: Int,
+        scrollY: Int,
+        viewportHeightPx: Int,
+    ): Set<Int> {
+        val indices = mutableSetOf<Int>()
+        var sliceTop = 0
+        for (k in slices.indices) {
+            val slice = slices[k]
+            if (sliceWithinRasterWindow(slotTopPx + sliceTop, slice.heightPx, scrollY, viewportHeightPx)) {
+                indices.add(k)
+            }
+            sliceTop += slice.heightPx
+        }
+        return indices
     }
 
     /**

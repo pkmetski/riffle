@@ -1100,18 +1100,20 @@ class ContinuousStyleInjectorTest {
 
     @Test
     fun `sliceHideJs hides sliceable children outside the slice range`() {
-        // Slice renders 0-based children [2, 4]. The JS descends through single-child wrappers to
-        // the real block level, then display:none-s children with index < 2 or > 4.
+        // Blocks are addressed by their data-rfl-blk stamp (measureBlockOffsets flattens nested blocks
+        // and stamps each with its index), so hiding keys off the stamp k, not a direct child index —
+        // a block may be nested several wrappers deep. Slice [2,4] display:none-s stamps k<2 or k>4.
         val js = ContinuousStyleInjector.sliceHideJs(firstChildIndex = 2, lastChildIndex = 4)
         assertTrue("descends through single wrappers", js.contains("children.length===1"))
-        assertTrue("keeps only the slice range", js.contains("(i<2||i>4)"))
+        assertTrue("addresses blocks by their data-rfl-blk stamp", js.contains("data-rfl-blk"))
+        assertTrue("keeps only the slice range", js.contains("(k<2||k>4)"))
         assertTrue("hides by display:none", js.contains("display"))
     }
 
     @Test
     fun `sliceHideJs for the first slice keeps from index 0`() {
         val js = ContinuousStyleInjector.sliceHideJs(firstChildIndex = 0, lastChildIndex = 1)
-        assertTrue("keeps 0..1", js.contains("(i<0||i>1)"))
+        assertTrue("keeps 0..1", js.contains("(k<0||k>1)"))
     }
 
     @Test
@@ -1137,9 +1139,16 @@ class ContinuousStyleInjectorTest {
             bandHeightPx = 8192,
         )
         assertTrue("reads devicePixelRatio to convert device px to CSS px", js.contains("window.devicePixelRatio"))
-        assertTrue("clips container to band height in CSS px", js.contains("n.style.height=(8192/dpr)+'px'"))
-        assertTrue("hides overflow", js.contains("n.style.overflow='hidden'"))
-        assertTrue("shifts the sliced block up by the band top in CSS px", js.contains("c[1].style.marginTop=(-8192/dpr)+'px'"))
+        // The banded block is an atomic, childless over-cap element, so panning must clip the CONTAINER
+        // (n) and shift the block through it — clipping the block itself cannot pan an atomic element.
+        assertTrue("clips the container to the band height in CSS px", js.contains("n.style.height=(8192/dpr)+'px'"))
+        assertTrue("hides the container overflow", js.contains("n.style.overflow='hidden'"))
+        // Addresses the banded block by its data-rfl-blk stamp (blocks may be nested, so the old direct
+        // child-index c[1] is wrong), walks to its top-level ancestor, and shifts THAT up within n.
+        assertTrue("addresses the banded block by its stamp", js.contains("[data-rfl-blk=\"1\"]"))
+        assertTrue("walks to the top-level ancestor under n", js.contains("parentElement!==n"))
+        assertTrue("shifts the sliced block up by the band top in CSS px", js.contains("marginTop=(-8192/dpr)+'px'"))
+        assertFalse("must NOT clip the atomic block itself (cannot pan it)", js.contains("tgt.style.height"))
         assertFalse("must NOT emit the raw device-px shift (overshoots by dpr, blanks the band)", js.contains("marginTop='-8192px'"))
     }
 

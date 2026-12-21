@@ -1351,7 +1351,7 @@ private fun EpubNavigatorView(
      *  sibling in `EpubReaderScreen`) can stash it in a `mutableStateOf`. */
     onRendererBridgeCreated: (RendererBridge) -> Unit = {},
     currentLocatorHref: () -> String? = { null },
-    onContinuousCacheSave: (heightPx: Int, xhtmlBytes: ByteArray?) -> Unit = { _, _ -> },
+    onContinuousCacheSave: (heightPx: Int, xhtmlBytes: ByteArray?, blockOffsetsPx: List<Int>, blockPaths: List<String>, measuredWidthPx: Int) -> Unit = { _, _, _, _, _ -> },
     loadColdOpenCache: (chapterHref: String) -> CachedChapterEntry? = { null },
     modifier: Modifier = Modifier,
 ) {
@@ -1377,7 +1377,13 @@ private fun EpubNavigatorView(
                 val height = continuousViewRef.value?.measuredHeightForHref(href)
                     ?: return@LifecycleEventObserver
                 val bytes = continuousViewRef.value?.getServedHtmlBytesForHref(href)
-                onContinuousCacheSave(height, bytes)
+                val offsets = continuousViewRef.value?.sliceOffsetsForHref(href)
+                onContinuousCacheSave(
+                    height, bytes,
+                    offsets?.first ?: emptyList(),
+                    offsets?.second ?: emptyList(),
+                    offsets?.third ?: 0,
+                )
             }
         }
         chapterCacheLifecycle.addObserver(observer)
@@ -3111,7 +3117,13 @@ private fun EpubNavigatorView(
                     val href = currentLocatorHref()
                     val height = href?.let { view.measuredHeightForHref(it) }
                     if (href != null && height != null) {
-                        onContinuousCacheSave(height, view.getServedHtmlBytesForHref(href))
+                        val offsets = view.sliceOffsetsForHref(href)
+                        onContinuousCacheSave(
+                            height, view.getServedHtmlBytesForHref(href),
+                            offsets?.first ?: emptyList(),
+                            offsets?.second ?: emptyList(),
+                            offsets?.third ?: 0,
+                        )
                     }
                     continuousViewRef.value = null
                     coordinator.detach()
@@ -3184,6 +3196,13 @@ private fun EpubNavigatorView(
                 // on the WebCore thread sees the cached bytes without a race.
                 if (cacheEntry != null) {
                     view.setColdOpenEntry(rawHref, cacheEntry.xhtmlBytes)
+                    if (cacheEntry.blockOffsetsPx.isNotEmpty()) {
+                        view.setColdOpenSliceOffsets(
+                            cacheEntry.blockOffsetsPx,
+                            cacheEntry.blockPaths,
+                            cacheEntry.measuredWidthPx,
+                        )
+                    }
                 }
                 view.initialize(
                     chapters = chapters,

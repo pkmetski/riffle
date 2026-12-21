@@ -189,31 +189,58 @@ internal object ContinuousStyleInjector {
     ): String =
         "(function(){var n=document.body;if(!n)return;" +
             "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
-            "var c=n.children;for(var i=0;i<c.length;i++){" +
-            "c[i].style.display=(i<$firstChildIndex||i>$lastChildIndex)?'none':'';}" +
-            // Band a single block taller than the raster cap: clip the descended container to the
-            // band height and shift the block up by the band's top, so each band WebView lays out
-            // only ≤ cap px at internal-scroll 0 (nothing to drift, nothing past the GPU limit).
-            // bandHeightPx / pixelTopPx are DEVICE px (the slicer measures in device px); CSS
-            // lengths are CSS px, so divide by devicePixelRatio or the shift overshoots the block
-            // by the dpr factor and every band past the first renders blank.
+            // Show only the flat blocks in [first,last]; collapse any top-level container with no in-range block, else its box pushes slice content off the top.
+            "var fb=n.querySelectorAll('[data-rfl-blk]');" +
+            "for(var i=0;i<fb.length;i++){var k=+fb[i].getAttribute('data-rfl-blk');" +
+            "fb[i].style.display=(k<$firstChildIndex||k>$lastChildIndex)?'none':'';}" +
+            "var tops=n.children;" +
+            "for(var t=0;t<tops.length;t++){var top=tops[t];" +
+            "if(top.hasAttribute('data-rfl-blk'))continue;" +
+            "var inner=top.querySelectorAll('[data-rfl-blk]');var any=false;" +
+            "for(var j=0;j<inner.length;j++){var kk=+inner[j].getAttribute('data-rfl-blk');" +
+            "if(kk>=$firstChildIndex&&kk<=$lastChildIndex){any=true;break;}}" +
+            "top.style.display=any?'':'none';}" +
+            // Fallback for a childless over-cap block (e.g. a giant image): clip the CONTAINER and pan the block through it; bandHeightPx/pixelTopPx are DEVICE px so divide by dpr or bands render blank.
             (
                 if (bandHeightPx > 0) {
                     "var dpr=window.devicePixelRatio||1;" +
                         "n.style.height=($bandHeightPx/dpr)+'px';n.style.overflow='hidden';" +
-                        "if(c[$firstChildIndex])c[$firstChildIndex].style.marginTop=(${-pixelTopPx}/dpr)+'px';"
+                        "var tgt=n.querySelector('[data-rfl-blk=\"$firstChildIndex\"]');" +
+                        "while(tgt&&tgt.parentElement!==n)tgt=tgt.parentElement;" +
+                        "if(tgt)tgt.style.marginTop=(${-pixelTopPx}/dpr)+'px';"
                 } else {
                     ""
                 }
                 ) +
             "})()"
 
-    /** Undo [sliceHideJs]: show every block, clear the band clip and shift, so the full chapter lays out. */
+    /**
+     * Stamp a slice WebView's render blocks with `data-rfl-blk="<index>"` for the [paths] computed by
+     * the primary's [ChapterWebView.measureBlockOffsets], so [sliceHideJs] shows/hides the same blocks
+     * the slicer measured. Each path is a `/`-separated list of child indices from the descended body
+     * root; resolving it is purely structural, so every per-slice document ends up with identical
+     * stamps regardless of its own transient layout.
+     */
+    fun stampFlatBlocksJs(paths: List<String>): String {
+        val arrayLiteral = paths.joinToString(",") { "\"$it\"" }
+        return "(function(){var n=document.body;if(!n)return;" +
+            "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+            "var prev=n.querySelectorAll('[data-rfl-blk]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-rfl-blk');" +
+            "var paths=[$arrayLiteral];" +
+            "for(var k=0;k<paths.length;k++){var parts=paths[k].split('/');var el=n;var ok=true;" +
+            "for(var j=0;j<parts.length;j++){var idx=+parts[j];if(el&&el.children&&el.children[idx]){el=el.children[idx];}else{ok=false;break;}}" +
+            "if(ok&&el&&el!==n)el.setAttribute('data-rfl-blk',k);}})()"
+    }
+
+    /** Undo [sliceHideJs]: show every flat block, clear the band clip/shift, so the full chapter lays out. */
     fun sliceShowAllJs(): String =
         "(function(){var n=document.body;if(!n)return;" +
             "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
-            "n.style.height='';n.style.overflow='';var c=n.children;" +
-            "for(var i=0;i<c.length;i++){c[i].style.display='';c[i].style.marginTop='';}})()"
+            "n.style.height='';n.style.overflow='';" +
+            "var tops=n.children;for(var t=0;t<tops.length;t++){tops[t].style.display='';tops[t].style.marginTop='';}" +
+            "var fb=n.querySelectorAll('[data-rfl-blk]');" +
+            "for(var i=0;i<fb.length;i++){fb[i].style.display='';fb[i].style.height='';" +
+            "fb[i].style.overflow='';fb[i].style.marginTop='';}})()"
 
     /**
      * Injects ReadiumCSS + the user-settings `style` attribute into a raw EPUB chapter [html],
