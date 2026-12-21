@@ -47,6 +47,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.util.AttributeKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
@@ -64,10 +65,15 @@ class AbsApiClient(
         on(Send) { request ->
             val firstAttempt = proceed(request)
             if (firstAttempt.response.status != HttpStatusCode.Unauthorized) return@on firstAttempt
+            // A one-shot streamed body (the multipart upload) cannot be replayed — its channel is
+            // already consumed — so surface the 401 instead of resending a truncated body. The next
+            // request refreshes the token anyway, and uploads run right after a fresh login.
+            if (request.attributes.getOrNull(SKIP_REFRESH_REPLAY) == true) return@on firstAttempt
             val staleToken = request.headers[HttpHeaders.Authorization]
                 ?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@on firstAttempt
-            val freshToken = refresher()?.refresh(staleToken) ?: return@on firstAttempt
+            val freshToken = refresher()?.refresh(request.url.buildString(), staleToken)
+                ?: return@on firstAttempt
             request.headers.remove(HttpHeaders.Authorization)
             request.headers.append(HttpHeaders.Authorization, "Bearer $freshToken")
             proceed(request)
@@ -86,6 +92,7 @@ class AbsApiClient(
     ): NetworkResult<Unit> = KtorClassifier.classify {
         val response = client(insecureAllowed).post("$baseUrl/api/upload") {
             header(HttpHeaders.Authorization, "Bearer $token")
+            attributes.put(SKIP_REFRESH_REPLAY, true)
             setBody(
                 MultiPartFormDataContent(
                     formData {
@@ -326,7 +333,7 @@ class AbsApiClient(
             // was captured before ABS finished scanning or updating the uploaded metadata.
             header(HttpHeaders.CacheControl, "no-cache, no-store")
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsLibraryItemsResponse>().results.map { it.toNetworkLibraryItem() }
+        }.throwIfUnsuccessful().body<AbsLibraryItemsResponse>().results.map { it.toNetworkLibraryItem() }
     }
 
     override suspend fun scanLibrary(
@@ -400,7 +407,7 @@ class AbsApiClient(
             }
             header(HttpHeaders.CacheControl, "no-cache, no-store")
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsLibrarySearchResponse>().book.map { it.libraryItem.toNetworkLibraryItem(libraryId) }
+        }.throwIfUnsuccessful().body<AbsLibrarySearchResponse>().book.map { it.libraryItem.toNetworkLibraryItem(libraryId) }
     }
 
     override suspend fun getSeries(
@@ -411,7 +418,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkSeries>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries/$libraryId/series?limit=500") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsSeriesResponse>().results.map { dto ->
+        }.throwIfUnsuccessful().body<AbsSeriesResponse>().results.map { dto ->
             NetworkSeries(
                 id = dto.id,
                 libraryId = dto.libraryId.ifEmpty { libraryId },
@@ -450,7 +457,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkCollection>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries/$libraryId/collections?limit=500") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsCollectionsResponse>().results.map { it.toNetworkCollection() }
+        }.throwIfUnsuccessful().body<AbsCollectionsResponse>().results.map { it.toNetworkCollection() }
     }
 
     override suspend fun createCollection(
@@ -600,7 +607,7 @@ class AbsApiClient(
     ): NetworkResult<String> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/items/$itemId") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsItemResponse>().media.ebookFile?.ino?.takeIf { it.isNotEmpty() }
+        }.throwIfUnsuccessful().body<AbsItemResponse>().media.ebookFile?.ino?.takeIf { it.isNotEmpty() }
             ?: throw newIOException("No ebookFile.ino in item $itemId")
     }
 
@@ -613,7 +620,7 @@ class AbsApiClient(
         // Success(null) replaces the old NoAudiobook variant.
         client(insecureAllowed).get("$baseUrl/api/items/$itemId?expanded=1") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsItemResponse>().audiobookFingerprint()
+        }.throwIfUnsuccessful().body<AbsItemResponse>().audiobookFingerprint()
     }
 
     override suspend fun getAudiobookTracks(
@@ -625,7 +632,7 @@ class AbsApiClient(
         // Empty list replaces the old NoAudiobook variant.
         client(insecureAllowed).get("$baseUrl/api/items/$itemId?expanded=1") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsItemResponse>().audiobookTracks()
+        }.throwIfUnsuccessful().body<AbsItemResponse>().audiobookTracks()
     }
 
     override suspend fun getItemDetail(
@@ -636,7 +643,7 @@ class AbsApiClient(
     ): NetworkResult<AbsItemDetailResponse> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/items/$itemId") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body()
+        }.throwIfUnsuccessful().body()
     }
 
     override suspend fun getItem(
@@ -651,7 +658,7 @@ class AbsApiClient(
         if (response.status == HttpStatusCode.NotFound) {
             null
         } else {
-            response.body<AbsLibraryItemsResponse.AbsLibraryItemDto>().toNetworkLibraryItem()
+            response.throwIfUnsuccessful().body<AbsLibraryItemsResponse.AbsLibraryItemDto>().toNetworkLibraryItem()
         }
     }
 
@@ -850,7 +857,7 @@ class AbsApiClient(
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(AbsBookmarkRequest(timeSec, title))
-        }.body<AbsBookmarkJson>().toNetworkAbsBookmark()
+        }.throwIfUnsuccessful().body<AbsBookmarkJson>().toNetworkAbsBookmark()
     }
 
     override suspend fun updateBookmark(
@@ -865,7 +872,7 @@ class AbsApiClient(
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(AbsBookmarkRequest(timeSec, title))
-        }.body<AbsBookmarkJson>().toNetworkAbsBookmark()
+        }.throwIfUnsuccessful().body<AbsBookmarkJson>().toNetworkAbsBookmark()
     }
 
     override suspend fun deleteBookmark(
@@ -900,7 +907,7 @@ class AbsApiClient(
         client(insecureAllowed).get("$baseUrl/api/me") {
             header(HttpHeaders.Authorization, "Bearer $token")
             header(HttpHeaders.CacheControl, "no-cache, no-store")
-        }.body<AbsMeBookmarksResponse>().bookmarks.map { it.toNetworkAbsBookmark() }
+        }.throwIfUnsuccessful().body<AbsMeBookmarksResponse>().bookmarks.map { it.toNetworkAbsBookmark() }
     }
 
     private fun client(insecureAllowed: Boolean): HttpClient =
@@ -927,6 +934,7 @@ class AbsApiClient(
     private companion object {
         const val HEADER_RETURN_TOKENS = "x-return-tokens"
         const val HEADER_REFRESH_TOKEN = "x-refresh-token"
+        val SKIP_REFRESH_REPLAY = AttributeKey<Boolean>("AbsSkipRefreshReplay")
     }
 }
 
