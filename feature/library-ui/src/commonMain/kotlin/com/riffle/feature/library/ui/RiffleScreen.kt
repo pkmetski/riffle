@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.riffle.core.models.LibraryItem
+import com.riffle.core.models.Source
 import com.riffle.feature.designsystem.BookSectionGrid
 import com.riffle.feature.designsystem.LocalCoverGridScale
 import com.riffle.feature.designsystem.RiffleIcons
@@ -43,6 +44,7 @@ import com.riffle.feature.designsystem.pinchCoverZoom
 import com.riffle.feature.library.AnnotationsListUiState
 import com.riffle.feature.library.RiffleViewModel
 import com.riffle.feature.source.ui.OfflineBanner
+import com.riffle.feature.source.ui.ReauthBanner
 import com.riffle.feature.source.ui.sourceDisplayName
 import org.jetbrains.compose.resources.stringResource
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
@@ -54,6 +56,7 @@ fun RiffleScreen(
     onOpenDrawer: () -> Unit,
     onItemSelected: (sourceId: String, itemId: String) -> Unit,
     onAnnotatedBookClick: (sourceId: String, itemId: String) -> Unit = onItemSelected,
+    onReauthSource: (source: Source) -> Unit = {},
     showUpdateDot: Boolean = false,
 ) {
     val inProgress by viewModel.inProgress.collectAsState()
@@ -62,6 +65,7 @@ fun RiffleScreen(
     val annotations by viewModel.annotations.collectAsState()
     val sources by viewModel.sources.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
+    val reauthSource by viewModel.reauthSource.collectAsState()
 
     val sourceBadgeMap = sources.associate { it.id to sourceDisplayName(it) }
     val authTokenMap = viewModel.authTokenMap
@@ -140,6 +144,9 @@ fun RiffleScreen(
                     .padding(innerPadding)
                     .pinchCoverZoom(liveCoverScale, onCoverScaleChange),
             ) {
+                reauthSource?.let { source ->
+                    ReauthBanner(onClick = { onReauthSource(source) })
+                }
                 if (isOffline) {
                     OfflineBanner()
                 }

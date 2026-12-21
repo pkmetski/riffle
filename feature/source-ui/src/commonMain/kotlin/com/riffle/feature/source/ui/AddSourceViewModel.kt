@@ -358,7 +358,8 @@ class AddSourceViewModel constructor(
                                 error = strings.couldntSaveSource(c.cause.message)
                         }
                     } else {
-                        _navigateToSelectLibraries.send(pending)
+                        val toSend = editingServerId?.let { pending.copy(editingSourceId = it) } ?: pending
+                        _navigateToSelectLibraries.send(toSend)
                     }
                 }
                 is AuthenticateResult.WrongCredentials -> error = result.message

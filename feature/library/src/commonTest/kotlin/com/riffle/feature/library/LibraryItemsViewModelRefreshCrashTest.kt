@@ -235,6 +235,7 @@ class LibraryItemsViewModelRefreshCrashTest {
             },
             dispatchers = makeDispatcherProvider(),
             tabVisibilityCache = LibraryTabVisibilityCache(),
+            sourceAuthState = com.riffle.core.domain.SourceAuthState(),
         )
 
         // Run the refresh coroutine launched in init to completion. We use runCurrent() rather than

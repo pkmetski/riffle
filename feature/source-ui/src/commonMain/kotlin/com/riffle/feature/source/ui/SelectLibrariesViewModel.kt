@@ -49,6 +49,10 @@ class SelectLibrariesViewModel constructor(private val repository: SourceReposit
             isSubmitting = true
             errorMessage = null
             val hidden = p.libraries.map { it.id }.toSet() - selectedIds
+            // Re-auth/edit of an existing source: remove the old row only now that the library
+            // selection is committed, so a re-auth updates in place instead of leaving a duplicate.
+            // Mirrors the single-library fast path in AddSourceViewModel.doAuthenticate.
+            p.editingSourceId?.let { repository.remove(it) }
             when (val r = repository.commit(p, hidden)) {
                 is CommitSourceResult.Success -> _navigateHome.send(Unit)
                 is CommitSourceResult.Failure -> errorMessage = strings.couldntSaveSource(r.cause.message)

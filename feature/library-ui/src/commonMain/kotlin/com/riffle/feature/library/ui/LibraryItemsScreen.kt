@@ -130,6 +130,7 @@ import com.riffle.feature.library.ui.generated.resources.ui_sort_recently_opened
 import com.riffle.feature.library.ui.generated.resources.ui_sort_title_az
 import com.riffle.feature.library.ui.generated.resources.ui_sort_title_za
 import com.riffle.feature.library.ui.generated.resources.ui_to_read_count
+import com.riffle.feature.source.ui.ReauthBanner
 import com.riffle.feature.source.ui.SourceBrowseHeader
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -191,6 +192,7 @@ fun LibraryItemsScreen(
     val seriesCoverUrls by viewModel.seriesCoverUrls.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
+    val reauthSource by viewModel.reauthSource.collectAsState()
     val notStartedFilterActive by viewModel.notStartedFilterActive.collectAsState()
     val librarySortMode by viewModel.librarySortMode.collectAsState()
 
@@ -232,6 +234,9 @@ fun LibraryItemsScreen(
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            reauthSource?.let { source ->
+                ReauthBanner(onClick = { actions.onReauthSource(source) })
+            }
             if (isOffline) {
                 Surface(color = MaterialTheme.colorScheme.errorContainer) {
                     Text(

@@ -7,6 +7,7 @@ import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.PendingSource
+import com.riffle.core.domain.SourceAuthState
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.ToReadRepository
 import com.riffle.core.domain.TokenStorage
@@ -38,6 +39,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -544,6 +546,68 @@ class RiffleViewModelTest {
 
     // endregion
 
+    // region Reauth
+
+    @Test
+    fun reauthSourceNullWhenNoSourceNeedsReauth() = runTest(dispatcher) {
+        val vm = makeViewModel(
+            sourceRepository = FakeMultiSourceRepository(listOf(source("s1"))),
+            sourceAuthState = SourceAuthState(),
+        )
+        advanceTimeBy(1)
+        assertNull(vm.reauthSource.first(), "reauthSource must be null when nothing is marked")
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun reauthSourceEmitsMarkedSource() = runTest(dispatcher) {
+        // ABS 3 invalidated legacy tokens: a 401 marks the source via SourceAuthState, and the
+        // library banner must surface exactly that source so the user can re-authenticate.
+        val authState = SourceAuthState()
+        val vm = makeViewModel(
+            sourceRepository = FakeMultiSourceRepository(listOf(source("s1"), source("s2"))),
+            sourceAuthState = authState,
+        )
+        authState.markNeedsReauth("s2")
+        advanceTimeBy(1)
+        assertEquals("s2", vm.reauthSource.first()?.id, "reauthSource must be the marked source")
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun reauthSourceClearsWhenMarkCleared() = runTest(dispatcher) {
+        // A successful refresh after re-login clears the mark; the banner must disappear.
+        val authState = SourceAuthState()
+        val vm = makeViewModel(
+            sourceRepository = FakeMultiSourceRepository(listOf(source("s1"))),
+            sourceAuthState = authState,
+        )
+        authState.markNeedsReauth("s1")
+        advanceTimeBy(1)
+        assertEquals("s1", vm.reauthSource.first()?.id)
+
+        authState.clearNeedsReauth("s1")
+        advanceTimeBy(1)
+        assertNull(vm.reauthSource.first(), "reauthSource must clear once the mark is removed")
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun reauthSourceIgnoresMarkedIdNotInSourceList() = runTest(dispatcher) {
+        // A stale id for a since-removed source must not surface a banner for a non-existent source.
+        val authState = SourceAuthState()
+        val vm = makeViewModel(
+            sourceRepository = FakeMultiSourceRepository(listOf(source("s1"))),
+            sourceAuthState = authState,
+        )
+        authState.markNeedsReauth("ghost")
+        advanceTimeBy(1)
+        assertNull(vm.reauthSource.first(), "a marked id with no matching source must not emit")
+        vm.viewModelScope.cancel()
+    }
+
+    // endregion
+
     // region Helpers
 
     private fun makeViewModel(
@@ -555,6 +619,7 @@ class RiffleViewModelTest {
         connectivity: ConnectivityObserver = FakeConnectivityObserver(online = true),
         offlineAvailability: LibraryItemOfflineAvailability = AlwaysUnavailableOfflineAvailability,
         coverGridDensityStore: com.riffle.core.domain.CoverGridDensityStore = fakeCoverGridDensityStore(),
+        sourceAuthState: SourceAuthState = SourceAuthState(),
     ) = RiffleViewModel(
         libraryObserver = libraryObserver,
         sourceRepository = sourceRepository,
@@ -564,6 +629,7 @@ class RiffleViewModelTest {
         connectivityObserver = connectivity,
         offlineAvailability = offlineAvailability,
         coverGridDensityStore = coverGridDensityStore,
+        sourceAuthState = sourceAuthState,
         probeDispatcher = dispatcher,
         tokenDispatcher = dispatcher,
     )

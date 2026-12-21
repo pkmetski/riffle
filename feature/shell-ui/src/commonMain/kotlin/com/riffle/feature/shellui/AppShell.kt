@@ -28,6 +28,7 @@ import com.riffle.core.domain.ApplicationScope
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.usecase.RecordItemOpened
 import com.riffle.core.models.LibraryItem
+import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import com.riffle.feature.designsystem.BookCoverTile
 import com.riffle.feature.designsystem.NoOp
@@ -595,6 +596,12 @@ fun AppShell(
                         onAnnotatedBookClick = { sourceId, itemId ->
                             rifflePush(LibraryNav.ElidedReader(itemId, sourceId.ifEmpty { null }))
                         },
+                        onReauthSource = { source ->
+                            val backend = AddSourceBackend.Credentialed(source.type, source.serverType)
+                            previousSection = appSection
+                            appSection = AppSection.Settings
+                            settingsSubScreen = SettingsSubScreen.AddSource(backend, source.id)
+                        },
                         showUpdateDot = slots.showUpdateDot,
                     )
                 }
@@ -642,6 +649,14 @@ fun AppShell(
                             },
                             slots = slots,
                             showUpdateDot = slots.showUpdateDot,
+                            onReauthSource = { source ->
+                                previousSection = appSection
+                                appSection = AppSection.Settings
+                                settingsSubScreen = SettingsSubScreen.AddSource(
+                                    AddSourceBackend.Credentialed(source.type, source.serverType),
+                                    source.id,
+                                )
+                            },
                         )
                     }
                 }
@@ -664,6 +679,7 @@ internal fun LibraryHost(
     onNavStackChange: (List<LibraryNav>) -> Unit,
     slots: AppShellSlots,
     showUpdateDot: Boolean = false,
+    onReauthSource: (Source) -> Unit = {},
 ) {
     val applicationScope = koinInject<ApplicationScope>()
     val recordItemOpened = koinInject<RecordItemOpened>()
@@ -806,6 +822,7 @@ internal fun LibraryHost(
                         },
                         onShowAllAnnotations = { query -> push(LibraryNav.AnnotationSearch(libraryId, query)) },
                         onNavigateBack = NoOp.backHandledByIosHost,
+                        onReauthSource = onReauthSource,
                     ),
                     showUpdateDot = showUpdateDot,
                 )

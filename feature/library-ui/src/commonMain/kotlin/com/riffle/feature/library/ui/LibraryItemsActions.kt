@@ -4,6 +4,7 @@ import com.riffle.core.models.CatalogPlaylist
 import com.riffle.core.models.Collection
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.Series
+import com.riffle.core.models.Source
 import com.riffle.feature.library.AnnotationSearchResult
 import com.riffle.feature.library.AudiobookBookmarkSearchResult
 import com.riffle.feature.library.LibrarySectionType
@@ -20,6 +21,7 @@ data class LibraryItemsActions(
     val onAudiobookBookmarkSelected: (AudiobookBookmarkSearchResult) -> Unit,
     val onShowAllAnnotations: (String) -> Unit,
     val onNavigateBack: () -> Unit,
+    val onReauthSource: (Source) -> Unit,
 )
 
 fun LibraryItemsActions.probeFields(): List<Pair<String, Any>> = listOf(
@@ -34,4 +36,5 @@ fun LibraryItemsActions.probeFields(): List<Pair<String, Any>> = listOf(
     "onAudiobookBookmarkSelected" to onAudiobookBookmarkSelected,
     "onShowAllAnnotations" to onShowAllAnnotations,
     "onNavigateBack" to onNavigateBack,
+    "onReauthSource" to onReauthSource,
 )

@@ -282,6 +282,7 @@ class LibraryItemsViewModelTest {
         annotationStore: com.riffle.core.domain.AnnotationStore = fakeAnnotationStore(),
         audiobookBookmarkStore: com.riffle.core.domain.AudiobookBookmarkStore = fakeAudiobookBookmarkStore(),
         annotationsLibraryRepository: com.riffle.core.domain.AnnotationsLibraryRepository = fakeAnnotationsLibraryRepository(),
+        sourceAuthState: com.riffle.core.domain.SourceAuthState = com.riffle.core.domain.SourceAuthState(),
     ) = LibraryItemsViewModel(
         libraryId = libraryId,
         libraryObserver = libraryRepository,
@@ -309,6 +310,7 @@ class LibraryItemsViewModelTest {
             override val default = testDispatcher
         },
         tabVisibilityCache = LibraryTabVisibilityCache(),
+        sourceAuthState = sourceAuthState,
     )
 
     private fun series(name: String) = Series("id-$name", "lib-1", name, null, 1)
@@ -378,6 +380,60 @@ class LibraryItemsViewModelTest {
         backgroundScope.launch { vm.activeSource.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(localSource, vm.activeSource.value)
+    }
+
+    // --- reauth banner ---
+
+    @Test
+    fun `reauthSource surfaces this library's source when its token is rejected`() = runTest {
+        // ABS 3 invalidated legacy tokens: a 401 marks the source via SourceAuthState; the library
+        // browse must show the re-auth banner for THIS library's source instead of a "offline" strip.
+        val authState = com.riffle.core.domain.SourceAuthState()
+        val vm = makeViewModel(
+            libraryId = "lib-1",
+            sourceRepository = fakeActiveSourceRepo("src-1"),
+            sourceAuthState = authState,
+        )
+        backgroundScope.launch { vm.reauthSource.collect {} }
+        librariesFlow.value = listOf(Library("lib-1", "Books", "book", false))
+        authState.markNeedsReauth("src-1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("src-1", vm.reauthSource.value?.id)
+    }
+
+    @Test
+    fun `reauthSource is null when a different source needs reauth`() = runTest {
+        // Only the source owning this library drives this screen's banner.
+        val authState = com.riffle.core.domain.SourceAuthState()
+        val vm = makeViewModel(
+            libraryId = "lib-1",
+            sourceRepository = fakeActiveSourceRepo("src-1"),
+            sourceAuthState = authState,
+        )
+        backgroundScope.launch { vm.reauthSource.collect {} }
+        librariesFlow.value = listOf(Library("lib-1", "Books", "book", false))
+        authState.markNeedsReauth("other-source")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, vm.reauthSource.value)
+    }
+
+    @Test
+    fun `reauthSource clears when the mark is removed`() = runTest {
+        val authState = com.riffle.core.domain.SourceAuthState()
+        val vm = makeViewModel(
+            libraryId = "lib-1",
+            sourceRepository = fakeActiveSourceRepo("src-1"),
+            sourceAuthState = authState,
+        )
+        backgroundScope.launch { vm.reauthSource.collect {} }
+        librariesFlow.value = listOf(Library("lib-1", "Books", "book", false))
+        authState.markNeedsReauth("src-1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("src-1", vm.reauthSource.value?.id)
+
+        authState.clearNeedsReauth("src-1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(null, vm.reauthSource.value)
     }
 
     // --- empty query passthrough ---

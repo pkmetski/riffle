@@ -11,10 +11,12 @@ import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.CoverGridDensityStore
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
+import com.riffle.core.domain.SourceAuthState
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.ToReadRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.LibraryItem
+import com.riffle.core.models.Source
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,6 +50,7 @@ class RiffleViewModel constructor(
     private val connectivityObserver: ConnectivityObserver,
     private val offlineAvailability: LibraryItemOfflineAvailability,
     private val coverGridDensityStore: CoverGridDensityStore,
+    private val sourceAuthState: SourceAuthState,
     // Tests that use runComposeUiTest set this to the test dispatcher so that advanceTimeBy
     // fires the probe. Tests that use runComposeUiTest leave the default so that the compose
     // awaitIdle() pump does not advance the probe's real-time delay and hang.
@@ -85,6 +88,17 @@ class RiffleViewModel constructor(
     ) { online, failedIds ->
         !online || failedIds.isNotEmpty()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    // The id of a source whose stored token the server rejected (401) and so needs the user to sign
+    // in again — drives the library re-auth banner. Distinct from [isOffline]: an expired token is a
+    // reachable server refusing a stale credential, not a down network (ABS 3 invalidated legacy
+    // tokens). Null when no source needs re-auth. First match wins — the banner re-auths one at a time.
+    val reauthSource: StateFlow<Source?> = combine(
+        sourceAuthState.sourcesNeedingReauth,
+        sourceRepository.observeAll(),
+    ) { needing, sources ->
+        sources.firstOrNull { it.id in needing }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Gate inProgress and continueSeries on the combined isOffline signal (connectivity observer
     // AND _failedSourceIds) rather than directly on connectivityObserver.isOnline. On Android 13+
