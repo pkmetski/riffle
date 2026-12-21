@@ -187,4 +187,23 @@ class ChapterSlicingTest {
         assertTrue(0 in indices, "slot-relative slice 0 is at the viewport top")
         assertFalse(20 in indices, "slice 20 is deep below; the slot offset must shift the window")
     }
+
+    @Test
+    fun `safe slice cap leaves GPU headroom below the bitmap max`() {
+        assertEquals(12288, ContinuousPositionTracker.safeSliceCapPx(16384), "three quarters of the GPU bitmap max")
+    }
+
+    @Test
+    fun `safe slice cap never falls below the default renderable height`() {
+        assertEquals(
+            ContinuousPositionTracker.DEFAULT_MAX_RENDERABLE_HEIGHT_PX,
+            ContinuousPositionTracker.safeSliceCapPx(4096),
+            "three quarters of 4096 (3072) is coerced up to the default floor",
+        )
+        assertEquals(
+            ContinuousPositionTracker.DEFAULT_MAX_RENDERABLE_HEIGHT_PX,
+            ContinuousPositionTracker.safeSliceCapPx(0),
+            "a zero/unknown bitmap max falls back to the default floor",
+        )
+    }
 }
