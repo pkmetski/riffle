@@ -27,6 +27,38 @@ class AbsApiClientTest {
     }
 
     @Test
+    fun `login parses ABS 3 accessToken when legacy token field is absent`() = runTest {
+        // ABS 3.0.0 removed legacy per-user `user.token` and returns a JWT as `user.accessToken`.
+        // The login response also carries many extra fields (mediaProgress, permissions, …) that
+        // must be ignored. Regression for the v3 "re-auth fails to parse" bug.
+        val (_, client) = mockAbsClient(
+            """{"user":{"id":"user-123","username":"admin","token":null,"accessToken":"jwt-xyz",""" +
+                """"mediaProgress":[],"permissions":{"download":true}}}""" to HttpStatusCode.OK,
+        )
+        val result = client.login(BASE_URL, "admin", "secret", false)
+        assertTrue(result is NetworkResult.Success)
+        assertEquals("jwt-xyz", (result as NetworkResult.Success).value.token)
+    }
+
+    @Test
+    fun `login prefers accessToken over legacy token when both present`() = runTest {
+        val (_, client) = mockAbsClient(
+            """{"user":{"id":"u","username":"admin","token":"legacy","accessToken":"jwt-new"}}""" to HttpStatusCode.OK,
+        )
+        val result = client.login(BASE_URL, "admin", "secret", false)
+        assertEquals("jwt-new", (result as NetworkResult.Success).value.token)
+    }
+
+    @Test
+    fun `login with neither token nor accessToken surfaces as Auth`() = runTest {
+        val (_, client) = mockAbsClient(
+            """{"user":{"id":"u","username":"admin"}}""" to HttpStatusCode.OK,
+        )
+        val result = client.login(BASE_URL, "admin", "secret", false)
+        assertTrue(result is NetworkResult.Auth)
+    }
+
+    @Test
     fun `login request sends username and password in body`() = runTest {
         var capturedBody = ""
         val engine = MockEngine { request ->
@@ -71,5 +103,31 @@ class AbsApiClientTest {
         val (_, client) = mockAbsClient("" to HttpStatusCode.NotFound)
         val version = client.getServerInfo(BASE_URL, "tok", false)
         assertEquals(null, version)
+    }
+
+    // getCurrentUserId must not drag the 15 MB /api/me body (full bookmarks array on ABS 3): the
+    // lightweight /api/me/progress entries carry userId. Only an empty/absent progress list falls
+    // back to /api/me for the id.
+    @Test
+    fun `getCurrentUserId reads the id from the lightweight me-progress endpoint`() = runTest {
+        val (engine, client) = mockAbsClient(
+            """{"mediaProgress":[{"libraryItemId":"i","userId":"u-9"}]}""" to HttpStatusCode.OK,
+        )
+        val id = client.getCurrentUserId(BASE_URL, "tok", false)
+        assertEquals("u-9", id)
+        assertEquals("/api/me/progress", engine.requestHistory[0].url.encodedPath)
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test
+    fun `getCurrentUserId falls back to api me when progress carries no entries`() = runTest {
+        val (engine, client) = mockAbsClient(
+            """{"mediaProgress":[]}""" to HttpStatusCode.OK,
+            """{"id":"u-42","mediaProgress":[]}""" to HttpStatusCode.OK,
+        )
+        val id = client.getCurrentUserId(BASE_URL, "tok", false)
+        assertEquals("u-42", id)
+        assertEquals("/api/me/progress", engine.requestHistory[0].url.encodedPath)
+        assertEquals("/api/me", engine.requestHistory[1].url.encodedPath)
     }
 }
