@@ -204,16 +204,18 @@ internal object ContinuousStyleInjector {
             "if(kk>=$firstChildIndex&&kk<=$lastChildIndex){any=true;break;}}" +
             "top.style.display=any?'':'none';}" +
             // Fallback band for a single flat block still taller than the cap (an atomic element with
-            // no children to slice between — e.g. one giant image). Clip it to the band and shift its
-            // content up. bandHeightPx / pixelTopPx are DEVICE px; CSS lengths are CSS px, so divide
-            // by devicePixelRatio or the shift overshoots by the dpr factor and the band renders blank.
+            // no children to slice between — e.g. one giant image). measureBlockOffsets only emits an
+            // over-cap flat block when it is childless, so banding must clip the CONTAINER and pan the
+            // block through it (clipping the block itself can't pan an atomic element). bandHeightPx /
+            // pixelTopPx are DEVICE px; CSS lengths are CSS px, so divide by devicePixelRatio or the
+            // shift overshoots by the dpr factor and every band past the first renders blank.
             (
                 if (bandHeightPx > 0) {
                     "var dpr=window.devicePixelRatio||1;" +
+                        "n.style.height=($bandHeightPx/dpr)+'px';n.style.overflow='hidden';" +
                         "var tgt=n.querySelector('[data-rfl-blk=\"$firstChildIndex\"]');" +
-                        "if(tgt){tgt.style.height=($bandHeightPx/dpr)+'px';tgt.style.overflow='hidden';" +
-                        "if(tgt.firstElementChild)tgt.firstElementChild.style.marginTop=(${-pixelTopPx}/dpr)+'px';" +
-                        "else tgt.style.marginTop=(${-pixelTopPx}/dpr)+'px';}"
+                        "while(tgt&&tgt.parentElement!==n)tgt=tgt.parentElement;" +
+                        "if(tgt)tgt.style.marginTop=(${-pixelTopPx}/dpr)+'px';"
                 } else {
                     ""
                 }
@@ -242,11 +244,11 @@ internal object ContinuousStyleInjector {
     fun sliceShowAllJs(): String =
         "(function(){var n=document.body;if(!n)return;" +
             "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
-            "var tops=n.children;for(var t=0;t<tops.length;t++)tops[t].style.display='';" +
+            "n.style.height='';n.style.overflow='';" +
+            "var tops=n.children;for(var t=0;t<tops.length;t++){tops[t].style.display='';tops[t].style.marginTop='';}" +
             "var fb=n.querySelectorAll('[data-rfl-blk]');" +
             "for(var i=0;i<fb.length;i++){fb[i].style.display='';fb[i].style.height='';" +
-            "fb[i].style.overflow='';fb[i].style.marginTop='';" +
-            "if(fb[i].firstElementChild)fb[i].firstElementChild.style.marginTop='';}})()"
+            "fb[i].style.overflow='';fb[i].style.marginTop='';}})()"
 
     /**
      * Injects ReadiumCSS + the user-settings `style` attribute into a raw EPUB chapter [html],

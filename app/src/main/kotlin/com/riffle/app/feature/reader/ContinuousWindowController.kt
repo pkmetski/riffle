@@ -614,9 +614,6 @@ internal class ContinuousWindowController(
             }
         }
 
-    /** Re-entrancy guard: [syncChapterWindows] scrolls WebViews, which fires [onWebViewInternalScroll]. */
-    private var syncingWindows = false
-
     private var foldingInternalScroll = false
 
     /** The full-content-height slot hosting [wv] in [container]. */
@@ -714,6 +711,10 @@ internal class ContinuousWindowController(
         // No longer sliced: the primary is one ordinary WebView again, so let it pre-raster normally.
         // (rebuildSlices calls clearSlices first, then re-disables; recycle() also restores the policy.)
         primary.restoreDefaultOffscreenPreRaster()
+        // syncChapterWindows may have set the primary (slice 0) INVISIBLE while it was scrolled
+        // off-screen; an in-place un-slice never recycles it, so restore visibility here or the
+        // whole chapter renders blank.
+        primary.visibility = android.view.View.VISIBLE
         val siblings = sliceSiblings.remove(primary) ?: return
         for (sib in siblings.values) {
             // Detach via the sibling's OWN parent, not primary.parent — removeTop() may already have
@@ -894,12 +895,9 @@ internal class ContinuousWindowController(
                         recycle(sib)
                     }
                 }
-                // Each slice renders at internal-scroll 0, so Chromium treats its whole height as the
-                // viewport and rasters all of it. A loaded slice that isn't actually on screen (only in
-                // the materialise margin, or the primary's slice 0 while the reader is deep in the
-                // chapter) still full-rasters and, together, they exhaust the shared tile budget so the
-                // on-screen slice's rows get dropped (blank). Mark every live slice INVISIBLE unless it
-                // intersects the real viewport, so only the 1–2 visible slices compete for tiles.
+                // Each slice rasters its whole height (internal-scroll 0 = full viewport to Chromium), so
+                // off-screen live slices must be INVISIBLE or together they exhaust the shared tile budget
+                // and the on-screen slice's rows drop to blank.
                 var sTop = slotTop
                 for (k in slices.indices) {
                     val wv = if (k == 0) primary else live[k]
