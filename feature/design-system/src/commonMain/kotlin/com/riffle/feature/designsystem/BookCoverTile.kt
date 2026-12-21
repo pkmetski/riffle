@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +113,8 @@ fun BookCoverTile(
                     modifier = Modifier.fillMaxSize(),
                     instrumentationKind = "item",
                     instrumentationKey = item.id,
+                    // Fit, not Crop: Crop shaved the sides off any cover wider than the 2:3 box.
+                    contentScale = ContentScale.Fit,
                 )
                 if (item.readingProgress > 0f) {
                     LinearProgressIndicator(
