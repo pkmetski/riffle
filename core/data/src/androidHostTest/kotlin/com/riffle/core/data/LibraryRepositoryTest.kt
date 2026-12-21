@@ -239,6 +239,7 @@ class LibraryRepositoryTest {
                 NetworkResult.Success(emptyList())
         },
         sessionApi: com.riffle.core.network.AbsSessionApi = NoopAbsSessionApi,
+        sourceAuthState: com.riffle.core.domain.SourceAuthState = com.riffle.core.domain.SourceAuthState(),
     ) = LibraryRepositoryImpl(
         InlineCatalogRegistry(
             testAbsCatalog(
@@ -251,7 +252,19 @@ class LibraryRepositoryTest {
         fakeServerRepository, com.riffle.core.domain.TestClock(),
         com.riffle.core.logging.RecordingLogger(),
         dirtyProgressLedger,
+        sourceAuthState,
     )
+
+    private fun authFailingApi() = object : AbsLibraryApi {
+        override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
+            NetworkResult.Auth
+        override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+            NetworkResult.Auth
+        override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
+            NetworkResult.Auth
+        override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+            NetworkResult.Auth
+    }
 
     private fun activeServer(id: String = "s1") = Source(
         id = id,
@@ -363,6 +376,47 @@ class LibraryRepositoryTest {
         assertTrue(result is LibraryRefreshResult.NoActiveServer)
     }
 
+    @Test
+    fun `refreshLibraries marks source needing reauth on Auth failure`() = runTest {
+        // ABS 3 invalidated legacy tokens: the stored token 401s, the catalog surfaces
+        // CatalogException.Auth, and the repository must mark the source so the library shows a
+        // re-auth banner instead of a spurious "offline".
+        fakeServerRepository.activeServer = activeServer()
+        val authState = com.riffle.core.domain.SourceAuthState()
+        val api = authFailingApi()
+        makeRepo(api = api, sourceAuthState = authState).refreshLibraries()
+        assertTrue("an Auth failure must mark the source needing reauth", authState.needsReauth("s1"))
+    }
+
+    @Test
+    fun `refreshLibraries clears reauth mark on success`() = runTest {
+        // Re-login triggers a successful refresh, which must clear the banner.
+        fakeServerRepository.activeServer = activeServer()
+        val authState = com.riffle.core.domain.SourceAuthState()
+        authState.markNeedsReauth("s1")
+        makeRepo(sourceAuthState = authState).refreshLibraries()
+        assertFalse("a successful refresh must clear the reauth mark", authState.needsReauth("s1"))
+    }
+
+    @Test
+    fun `refreshLibraries does not mark reauth on a plain network error`() = runTest {
+        // A timeout is genuinely offline, not an expired token — it must not trigger the banner.
+        fakeServerRepository.activeServer = activeServer()
+        val authState = com.riffle.core.domain.SourceAuthState()
+        val api = object : AbsLibraryApi {
+            override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
+                NetworkResult.Offline(IOException("timeout"))
+            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
+                NetworkResult.Success(emptyList())
+            override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
+                NetworkResult.Success(emptyList())
+            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
+                NetworkResult.Success(emptyList())
+        }
+        makeRepo(api = api, sourceAuthState = authState).refreshLibraries()
+        assertFalse("a plain network error must not mark the source needing reauth", authState.needsReauth("s1"))
+    }
+
     // ── observeLibraries ─────────────────────────────────────────────────────
 
     @Test
@@ -383,6 +437,25 @@ class LibraryRepositoryTest {
     }
 
     // ── refreshLibraryItems ───────────────────────────────────────────────────
+
+    @Test
+    fun `refreshLibraryItems marks source needing reauth on Auth failure`() = runTest {
+        // The browse sweep hits an expired token (ABS 3): the catalog surfaces CatalogException.Auth
+        // and the repository must mark the source so the re-auth banner shows.
+        fakeServerRepository.activeServer = activeServer()
+        val authState = com.riffle.core.domain.SourceAuthState()
+        makeRepo(api = authFailingApi(), sourceAuthState = authState).refreshLibraryItems("lib-1")
+        assertTrue("an Auth failure during item refresh must mark the source needing reauth", authState.needsReauth("s1"))
+    }
+
+    @Test
+    fun `refreshLibraryItems clears reauth mark on success`() = runTest {
+        fakeServerRepository.activeServer = activeServer()
+        val authState = com.riffle.core.domain.SourceAuthState()
+        authState.markNeedsReauth("s1")
+        makeRepo(sourceAuthState = authState).refreshLibraryItems("lib-1")
+        assertFalse("a successful item refresh must clear the reauth mark", authState.needsReauth("s1"))
+    }
 
     @Test
     fun `refreshLibraryItems caches items to Room`() = runTest {

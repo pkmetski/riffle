@@ -27,4 +27,10 @@ data class PendingSource(
      * installer no longer needs to hard-code the column value.
      */
     val sourceType: SourceType = SourceType.ABS,
+    /**
+     * When this commit is a re-authentication/edit of an existing source, the id of that source.
+     * The commit removes it before persisting the replacement so re-auth updates in place instead
+     * of leaving a duplicate row. Null for a fresh add.
+     */
+    val editingSourceId: String? = null,
 )

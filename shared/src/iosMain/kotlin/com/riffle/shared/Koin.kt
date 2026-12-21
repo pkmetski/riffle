@@ -370,6 +370,7 @@ private fun iosLibraryModule(
             connectivityObserver = get(),
             offlineAvailability = get(),
             coverGridDensityStore = get(),
+            sourceAuthState = get(),
         )
     }
 
@@ -1332,6 +1333,7 @@ private fun iosLibraryModule(
             annotationsLibraryRepository = get(),
             dispatchers = get(),
             tabVisibilityCache = get(),
+            sourceAuthState = get(),
         )
     }
     factory { params ->

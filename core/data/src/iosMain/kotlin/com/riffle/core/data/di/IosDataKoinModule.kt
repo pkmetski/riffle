@@ -292,6 +292,7 @@ val iosDataModule = module {
     single<BookFormattingPreferencesStore> { BookFormattingPreferencesStoreImpl(get<BookFormattingPreferencesDao>()) }
     single<BookComicFormattingPreferencesStore> { BookComicFormattingPreferencesStoreImpl(get<BookComicFormattingPreferencesDao>()) }
     single<ComicFormattingPreferencesStore> { ComicFormattingPreferencesStoreImpl(IosKeyValueStore()) }
+    single { com.riffle.core.domain.SourceAuthState() }
     single {
         LibraryRepositoryImpl(
             catalogRegistry = get<CatalogRegistry>(),
@@ -303,6 +304,7 @@ val iosDataModule = module {
             clock = get<Clock>(),
             logger = get<Logger>(),
             dirtyProgressLedger = get<DirtyProgressLedger>(),
+            sourceAuthState = get<com.riffle.core.domain.SourceAuthState>(),
         )
     }
     single<LibraryObserver> { get<LibraryRepositoryImpl>() }
@@ -319,6 +321,7 @@ val iosDataModule = module {
             libraryItemDao = get<LibraryItemDao>(),
             catalogRegistry = get<CatalogRegistry>(),
             dirtyProgressLedger = get<DirtyProgressLedger>(),
+            sourceAuthState = get<com.riffle.core.domain.SourceAuthState>(),
         )
     }
 

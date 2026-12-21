@@ -203,6 +203,7 @@ class LibraryRepositoryImplObserverTest {
         clock = TestClock(),
         logger = RecordingLogger(),
         dirtyProgressLedger = ledger,
+        sourceAuthState = com.riffle.core.domain.SourceAuthState(),
     )
 
     // ── observeAllItemsForSource — regression: iOS always returned emptyList ──────

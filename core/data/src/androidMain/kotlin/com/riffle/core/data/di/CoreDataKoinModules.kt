@@ -682,6 +682,8 @@ private val coreDataRepositoriesModule = module {
         )
     }
 
+    single { com.riffle.core.domain.SourceAuthState() }
+
     // LibraryRepositoryImpl implements LibraryObserver, LibraryMutator, LibraryRefresher
     single {
         LibraryRepositoryImpl(
@@ -694,6 +696,7 @@ private val coreDataRepositoriesModule = module {
             clock = get(),
             logger = get(),
             dirtyProgressLedger = get(),
+            sourceAuthState = get(),
         )
     }
     single<LibraryObserver> { get<LibraryRepositoryImpl>() }
