@@ -11,6 +11,7 @@ final class StubAbsServer {
 
     static let testUserId = "test-user-id"
     static let testToken = "test-token"
+    static let testRefreshToken = "test-refresh-token"
     static let testLibraryId = "lib-test-1"
     static let testLibraryName = "Test Library"
     static let testLibraryId2 = "lib-test-2"
@@ -124,6 +125,7 @@ final class StubAbsServer {
         }
 
         if req.method == "POST" && path == "/login" { return loginResponse() }
+        if req.method == "POST" && path == "/auth/refresh" { return loginResponse() }
         if req.method == "GET" && path == "/api/libraries" { return librariesResponse() }
         if req.method == "GET" && path == "/api/libraries/\(lib)/items" { return libraryItemsResponse() }
         if req.method == "GET" && path == "/api/libraries/\(Self.testLibraryId2)/items" { return libraryItemsResponse() }
@@ -157,9 +159,12 @@ final class StubAbsServer {
     // MARK: - Response builders
     // swiftlint:disable line_length
 
+    // ABS 3 (>= 2.26.0) returns a short-lived accessToken plus a rotating refreshToken in the body
+    // when the client sends x-return-tokens: true. The legacy long-lived `token` field is gone, so
+    // the stub must model the new contract or login yields no bearer and every UI flow hangs.
     private func loginResponse() -> Data {
         json(200, """
-        {"user":{"id":"\(Self.testUserId)","username":"testuser","token":"\(Self.testToken)"}}
+        {"user":{"id":"\(Self.testUserId)","username":"testuser","accessToken":"\(Self.testToken)","refreshToken":"\(Self.testRefreshToken)"}}
         """)
     }
 
