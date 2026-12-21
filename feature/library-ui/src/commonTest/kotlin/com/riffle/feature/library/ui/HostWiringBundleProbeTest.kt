@@ -20,6 +20,7 @@ class HostWiringBundleProbeTest {
         onAudiobookBookmarkSelected = { _ -> },
         onShowAllAnnotations = { _ -> },
         onNavigateBack = {},
+        onReauthSource = { _ -> },
     )
 
     @Test

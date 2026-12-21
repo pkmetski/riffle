@@ -16,6 +16,7 @@ data class PendingSource(
     val username: String,
     val userId: String,
     val token: String,
+    val refreshToken: String? = null,
     val password: String,
     val insecureConnectionAllowed: Boolean,
     val libraries: List<Library>,
@@ -27,4 +28,10 @@ data class PendingSource(
      * installer no longer needs to hard-code the column value.
      */
     val sourceType: SourceType = SourceType.ABS,
+    /**
+     * When this commit is a re-authentication/edit of an existing source, the id of that source.
+     * The commit reuses this id in place (rather than minting a new one) so the source's downloads,
+     * annotations and reading progress — all keyed on it — survive the re-auth. Null for a fresh add.
+     */
+    val editingSourceId: String? = null,
 )

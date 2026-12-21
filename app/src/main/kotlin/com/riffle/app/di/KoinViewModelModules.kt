@@ -171,6 +171,7 @@ private val libraryViewModelModule = module {
             annotationsLibraryRepository = get(),
             dispatchers = get(),
             tabVisibilityCache = get(),
+            sourceAuthState = get(),
         )
     }
     viewModel { params ->
@@ -295,6 +296,7 @@ private val navigationViewModelModule = module {
             connectivityObserver = get(),
             offlineAvailability = get(),
             coverGridDensityStore = get(),
+            sourceAuthState = get(),
         )
     }
     viewModel {

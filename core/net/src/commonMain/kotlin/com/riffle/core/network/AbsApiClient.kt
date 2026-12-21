@@ -29,6 +29,8 @@ import com.riffle.core.network.model.toNetworkCollection
 import com.riffle.core.network.model.toNetworkPlaylist
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.api.Send
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.ChannelProvider
 import io.ktor.client.request.forms.MultiPartFormDataContent
@@ -45,13 +47,40 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.util.AttributeKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
 class AbsApiClient(
     private val httpClient: HttpClient,
+    private val refresher: () -> AbsTokenRefresher? = { null },
 ) : AbsApi, AbsLibraryApi, AbsSessionApi, AbsServerInfoApi, AbsPlaybackApi, AbsBookmarkApi {
+
+    // Every ABS request flows through this derived client. On a 401 it mints a fresh access token
+    // via [refresher] (ABS 3 access tokens are short-lived JWTs) and replays the request once. The
+    // plugin is installed on AbsApiClient's OWN derivation, so Komga/Storyteller/WebDAV sharing the
+    // base client are untouched; being config-declared it survives [withInsecureTls]'s config{} copy.
+    private val refreshOn401 = createClientPlugin("AbsRefreshOn401") {
+        on(Send) { request ->
+            val firstAttempt = proceed(request)
+            if (firstAttempt.response.status != HttpStatusCode.Unauthorized) return@on firstAttempt
+            // A one-shot streamed body (the multipart upload) cannot be replayed — its channel is
+            // already consumed — so surface the 401 instead of resending a truncated body. The next
+            // request refreshes the token anyway, and uploads run right after a fresh login.
+            if (request.attributes.getOrNull(SKIP_REFRESH_REPLAY) == true) return@on firstAttempt
+            val staleToken = request.headers[HttpHeaders.Authorization]
+                ?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@on firstAttempt
+            val freshToken = refresher()?.refresh(request.url.buildString(), staleToken)
+                ?: return@on firstAttempt
+            request.headers.remove(HttpHeaders.Authorization)
+            request.headers.append(HttpHeaders.Authorization, "Bearer $freshToken")
+            proceed(request)
+        }
+    }
+
+    private val authedHttpClient: HttpClient = httpClient.config { install(refreshOn401) }
 
     override suspend fun uploadBook(
         baseUrl: String,
@@ -63,6 +92,7 @@ class AbsApiClient(
     ): NetworkResult<Unit> = KtorClassifier.classify {
         val response = client(insecureAllowed).post("$baseUrl/api/upload") {
             header(HttpHeaders.Authorization, "Bearer $token")
+            attributes.put(SKIP_REFRESH_REPLAY, true)
             setBody(
                 MultiPartFormDataContent(
                     formData {
@@ -150,16 +180,48 @@ class AbsApiClient(
     ): NetworkResult<NetworkLoginUser> = KtorClassifier.classify {
         val response = client(insecureAllowed).post("$baseUrl/login") {
             contentType(ContentType.Application.Json)
+            // Ask ABS 3 to return the refresh token in the body (mobile path) instead of an httpOnly
+            // cookie — mobile HTTP clients can't rely on a cookie jar. Ignored by ABS 2.x.
+            header(HEADER_RETURN_TOKENS, "true")
             setBody(AbsLoginRequest(username, password))
         }
         when (response.status.value) {
             200 -> {
                 val parsed = response.body<AbsLoginResponse>()
-                NetworkLoginUser(userId = parsed.user.id, token = parsed.user.token, username = parsed.user.username)
+                val token = parsed.user.bearerToken
+                    ?: throw HttpException(401, "Login response missing access token")
+                NetworkLoginUser(
+                    userId = parsed.user.id,
+                    token = token,
+                    username = parsed.user.username,
+                    refreshToken = parsed.user.refreshTokenOrNull,
+                )
             }
             // 401 historically surfaced as WrongCredentials; the classifier maps Auth ⇒ wrong creds.
             else -> throw HttpException(response.status.value, response.status.description)
         }
+    }
+
+    override suspend fun refresh(
+        baseUrl: String,
+        refreshToken: String,
+        insecureAllowed: Boolean,
+    ): NetworkResult<NetworkLoginUser> = KtorClassifier.classify {
+        // ABS 3 accepts the refresh token via the x-refresh-token header (mobile path) and returns a
+        // new access token plus a rotated refresh token in the body — the same {user:{…}} shape as
+        // /login. The body is the full user object (tens of MB with bookmarks); only the tokens are
+        // read and the bulk is discarded. A rejected/expired refresh token answers 401 ⇒ Auth.
+        val parsed = client(insecureAllowed).post("$baseUrl/auth/refresh") {
+            header(HEADER_REFRESH_TOKEN, refreshToken)
+        }.throwIfUnsuccessful().body<AbsLoginResponse>()
+        val token = parsed.user.bearerToken
+            ?: throw HttpException(401, "Refresh response missing access token")
+        NetworkLoginUser(
+            userId = parsed.user.id,
+            token = token,
+            username = parsed.user.username,
+            refreshToken = parsed.user.refreshTokenOrNull ?: refreshToken,
+        )
     }
 
     override suspend fun getLibraries(
@@ -169,7 +231,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkLibrary>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsLibrariesResponse>().libraries.map { dto ->
+        }.throwIfUnsuccessful().body<AbsLibrariesResponse>().libraries.map { dto ->
             NetworkLibrary(
                 id = dto.id,
                 name = dto.name,
@@ -182,14 +244,39 @@ class AbsApiClient(
         }
     }
 
+    /**
+     * Fetch the user's media progress, preferring the lightweight `/api/me/progress` endpoint over
+     * `/api/me`. On ABS 3 the full `/api/me` body carries the entire bookmarks array — for a Riffle
+     * user that is every annotation sync-carrier bookmark (tens of MB), which blows the HTTP call
+     * timeout and surfaces as a spurious "offline" source. `/api/me/progress` returns the identical
+     * `mediaProgress` without bookmarks. Older ABS that lacks the endpoint answers 404 (checked on
+     * the status, not a parse failure, since the 404 body is plain text) and falls back to `/api/me`.
+     */
+    private suspend fun fetchMediaProgress(
+        baseUrl: String,
+        token: String,
+        insecureAllowed: Boolean,
+    ): NetworkResult<AbsMeResponse> {
+        val viaProgress = KtorClassifier.classify {
+            client(insecureAllowed).get("$baseUrl/api/me/progress") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }.throwIfUnsuccessful().body<AbsMeResponse>()
+        }
+        if (viaProgress is NetworkResult.ServerError && viaProgress.code == HttpStatusCode.NotFound.value) {
+            return KtorClassifier.classify {
+                client(insecureAllowed).get("$baseUrl/api/me") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                }.throwIfUnsuccessful().body<AbsMeResponse>()
+            }
+        }
+        return viaProgress
+    }
+
     override suspend fun getUserProgress(
         baseUrl: String,
         token: String,
         insecureAllowed: Boolean,
-    ): NetworkResult<Map<String, NetworkUserMediaProgress>> = KtorClassifier.classify {
-        val parsed = client(insecureAllowed).get("$baseUrl/api/me") {
-            header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsMeResponse>()
+    ): NetworkResult<Map<String, NetworkUserMediaProgress>> = fetchMediaProgress(baseUrl, token, insecureAllowed).mapResult { parsed ->
         parsed.mediaProgress
             .filter { it.libraryItemId.isNotEmpty() }
             .associate {
@@ -223,7 +310,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkLibraryItem>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries/$libraryId/items") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsLibraryItemsResponse>().results.map { it.toNetworkLibraryItem() }
+        }.throwIfUnsuccessful().body<AbsLibraryItemsResponse>().results.map { it.toNetworkLibraryItem() }
     }
 
     override suspend fun getRecentlyAddedLibraryItems(
@@ -246,7 +333,7 @@ class AbsApiClient(
             // was captured before ABS finished scanning or updating the uploaded metadata.
             header(HttpHeaders.CacheControl, "no-cache, no-store")
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsLibraryItemsResponse>().results.map { it.toNetworkLibraryItem() }
+        }.throwIfUnsuccessful().body<AbsLibraryItemsResponse>().results.map { it.toNetworkLibraryItem() }
     }
 
     override suspend fun scanLibrary(
@@ -320,7 +407,7 @@ class AbsApiClient(
             }
             header(HttpHeaders.CacheControl, "no-cache, no-store")
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsLibrarySearchResponse>().book.map { it.libraryItem.toNetworkLibraryItem(libraryId) }
+        }.throwIfUnsuccessful().body<AbsLibrarySearchResponse>().book.map { it.libraryItem.toNetworkLibraryItem(libraryId) }
     }
 
     override suspend fun getSeries(
@@ -331,7 +418,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkSeries>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries/$libraryId/series?limit=500") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsSeriesResponse>().results.map { dto ->
+        }.throwIfUnsuccessful().body<AbsSeriesResponse>().results.map { dto ->
             NetworkSeries(
                 id = dto.id,
                 libraryId = dto.libraryId.ifEmpty { libraryId },
@@ -370,7 +457,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkCollection>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries/$libraryId/collections?limit=500") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsCollectionsResponse>().results.map { it.toNetworkCollection() }
+        }.throwIfUnsuccessful().body<AbsCollectionsResponse>().results.map { it.toNetworkCollection() }
     }
 
     override suspend fun createCollection(
@@ -445,7 +532,7 @@ class AbsApiClient(
     ): NetworkResult<List<NetworkPlaylist>> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/libraries/$libraryId/playlists?limit=500") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsPlaylistsResponse>().results.map { it.toNetworkPlaylist() }
+        }.throwIfUnsuccessful().body<AbsPlaylistsResponse>().results.map { it.toNetworkPlaylist() }
     }
 
     override suspend fun createPlaylist(
@@ -520,7 +607,7 @@ class AbsApiClient(
     ): NetworkResult<String> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/items/$itemId") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsItemResponse>().media.ebookFile?.ino?.takeIf { it.isNotEmpty() }
+        }.throwIfUnsuccessful().body<AbsItemResponse>().media.ebookFile?.ino?.takeIf { it.isNotEmpty() }
             ?: throw newIOException("No ebookFile.ino in item $itemId")
     }
 
@@ -533,7 +620,7 @@ class AbsApiClient(
         // Success(null) replaces the old NoAudiobook variant.
         client(insecureAllowed).get("$baseUrl/api/items/$itemId?expanded=1") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsItemResponse>().audiobookFingerprint()
+        }.throwIfUnsuccessful().body<AbsItemResponse>().audiobookFingerprint()
     }
 
     override suspend fun getAudiobookTracks(
@@ -545,7 +632,7 @@ class AbsApiClient(
         // Empty list replaces the old NoAudiobook variant.
         client(insecureAllowed).get("$baseUrl/api/items/$itemId?expanded=1") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsItemResponse>().audiobookTracks()
+        }.throwIfUnsuccessful().body<AbsItemResponse>().audiobookTracks()
     }
 
     override suspend fun getItemDetail(
@@ -556,7 +643,7 @@ class AbsApiClient(
     ): NetworkResult<AbsItemDetailResponse> = KtorClassifier.classify {
         client(insecureAllowed).get("$baseUrl/api/items/$itemId") {
             header(HttpHeaders.Authorization, "Bearer $token")
-        }.body()
+        }.throwIfUnsuccessful().body()
     }
 
     override suspend fun getItem(
@@ -571,7 +658,7 @@ class AbsApiClient(
         if (response.status == HttpStatusCode.NotFound) {
             null
         } else {
-            response.body<AbsLibraryItemsResponse.AbsLibraryItemDto>().toNetworkLibraryItem()
+            response.throwIfUnsuccessful().body<AbsLibraryItemsResponse.AbsLibraryItemDto>().toNetworkLibraryItem()
         }
     }
 
@@ -727,11 +814,24 @@ class AbsApiClient(
         baseUrl: String,
         token: String,
         insecureAllowed: Boolean,
-    ): String? = KtorClassifier.classify {
-        client(insecureAllowed).get("$baseUrl/api/me") {
-            header(HttpHeaders.Authorization, "Bearer $token")
-        }.body<AbsMeResponse>().id.takeIf { it.isNotBlank() }
-    }.getOrNull()
+    ): String? {
+        // Prefer the lightweight /api/me/progress body (its entries carry userId) over /api/me,
+        // whose full bookmarks array is tens of MB on ABS 3 — see [fetchMediaProgress]. Fall back to
+        // /api/me for the id only when progress carries no entry to read it from (or is absent).
+        val viaProgress = KtorClassifier.classify {
+            client(insecureAllowed).get("$baseUrl/api/me/progress") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }.throwIfUnsuccessful().body<AbsMeResponse>()
+        }.getOrNull()
+        viaProgress?.mediaProgress
+            ?.firstNotNullOfOrNull { it.userId.takeIf { id -> id.isNotBlank() } }
+            ?.let { return it }
+        return KtorClassifier.classify {
+            client(insecureAllowed).get("$baseUrl/api/me") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }.throwIfUnsuccessful().body<AbsMeResponse>().id.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
 
     override suspend fun getListeningStats(
         baseUrl: String,
@@ -757,7 +857,7 @@ class AbsApiClient(
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(AbsBookmarkRequest(timeSec, title))
-        }.body<AbsBookmarkJson>().toNetworkAbsBookmark()
+        }.throwIfUnsuccessful().body<AbsBookmarkJson>().toNetworkAbsBookmark()
     }
 
     override suspend fun updateBookmark(
@@ -772,7 +872,7 @@ class AbsApiClient(
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(AbsBookmarkRequest(timeSec, title))
-        }.body<AbsBookmarkJson>().toNetworkAbsBookmark()
+        }.throwIfUnsuccessful().body<AbsBookmarkJson>().toNetworkAbsBookmark()
     }
 
     override suspend fun deleteBookmark(
@@ -807,17 +907,35 @@ class AbsApiClient(
         client(insecureAllowed).get("$baseUrl/api/me") {
             header(HttpHeaders.Authorization, "Bearer $token")
             header(HttpHeaders.CacheControl, "no-cache, no-store")
-        }.body<AbsMeBookmarksResponse>().bookmarks.map { it.toNetworkAbsBookmark() }
+        }.throwIfUnsuccessful().body<AbsMeBookmarksResponse>().bookmarks.map { it.toNetworkAbsBookmark() }
     }
 
     private fun client(insecureAllowed: Boolean): HttpClient =
-        if (insecureAllowed) httpClient.withInsecureTls() else httpClient
+        if (insecureAllowed) authedHttpClient.withInsecureTls() else authedHttpClient
+
+    /**
+     * Surface a non-success status as an [HttpException] (so [KtorClassifier] maps 401 → Auth)
+     * instead of letting `.body<T>()` try to deserialize an error body — ABS answers 401 with a
+     * plain-text "Unauthorized", which otherwise throws a transformation error classified as
+     * Unknown/Offline, masking an expired token as a spurious "offline" source (ABS 3 invalidated
+     * legacy tokens, so every authed call started 401-ing). Returns the response when it succeeded.
+     */
+    private fun HttpResponse.throwIfUnsuccessful(): HttpResponse {
+        if (!status.isSuccess()) throw HttpException(status.value, status.description)
+        return this
+    }
 
     @Serializable
     private data class AbsSessionSyncRequest(
         val currentTime: Double,
         val timeListened: Double,
     )
+
+    private companion object {
+        const val HEADER_RETURN_TOKENS = "x-return-tokens"
+        const val HEADER_REFRESH_TOKEN = "x-refresh-token"
+        val SKIP_REFRESH_REPLAY = AttributeKey<Boolean>("AbsSkipRefreshReplay")
+    }
 }
 
 @Serializable

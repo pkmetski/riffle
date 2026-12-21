@@ -4,6 +4,7 @@ data class NetworkLoginUser(
     val userId: String,
     val token: String,
     val username: String,
+    val refreshToken: String? = null,
 )
 
 fun interface AbsApi {
@@ -13,4 +14,10 @@ fun interface AbsApi {
         password: String,
         insecureAllowed: Boolean,
     ): NetworkResult<NetworkLoginUser>
+
+    suspend fun refresh(
+        baseUrl: String,
+        refreshToken: String,
+        insecureAllowed: Boolean,
+    ): NetworkResult<NetworkLoginUser> = NetworkResult.Auth
 }

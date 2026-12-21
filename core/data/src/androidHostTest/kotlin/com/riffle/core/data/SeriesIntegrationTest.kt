@@ -191,6 +191,7 @@ class SeriesIntegrationTest {
                 override suspend fun dirtyEbookItems(sourceId: String) = emptyList<String>()
                 override suspend fun dirtyAudioItems(sourceId: String) = emptyList<String>()
             },
+            sourceAuthState = com.riffle.core.domain.SourceAuthState(),
         )
     }
 

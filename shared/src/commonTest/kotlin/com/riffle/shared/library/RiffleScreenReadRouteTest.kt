@@ -143,6 +143,7 @@ class RiffleScreenReadRouteTest {
         viewModel = RiffleViewModel(
             libraryObserver = libraryObserver,
             sourceRepository = sourceRepository,
+            sourceAuthState = com.riffle.core.domain.SourceAuthState(),
             tokenStorage = tokenStorage,
             toReadRepository = toReadRepository,
             annotationsLibraryRepository = annotationsRepository,

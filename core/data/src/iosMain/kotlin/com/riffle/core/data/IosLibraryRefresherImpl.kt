@@ -17,6 +17,7 @@ import com.riffle.core.database.SeriesEntity
 import com.riffle.core.database.SeriesItemEntity
 import com.riffle.core.domain.LibraryRefreshResult
 import com.riffle.core.domain.LibraryRefresher
+import com.riffle.core.domain.SourceAuthState
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.SourceType
@@ -39,7 +40,11 @@ class IosLibraryRefresherImpl(
     private val libraryItemDao: LibraryItemDao,
     private val catalogRegistry: CatalogRegistry,
     private val dirtyProgressLedger: DirtyProgressLedger,
+    private val sourceAuthState: SourceAuthState,
 ) : LibraryRefresher {
+
+    private fun recordAbsAuthOutcome(sourceId: String, result: NetworkResult<*>) =
+        sourceAuthState.applyAbsAuthOutcome(sourceId, result)
 
     override suspend fun refreshLibraries(): LibraryRefreshResult {
         val source = sourceRepository.getActive() ?: return LibraryRefreshResult.NoActiveServer
@@ -52,6 +57,7 @@ class IosLibraryRefresherImpl(
                     token = token,
                     insecureAllowed = source.insecureConnectionAllowed,
                 )
+                recordAbsAuthOutcome(source.id, result)
                 when (result) {
                     is NetworkResult.Success -> {
                         val entities = result.value
@@ -169,6 +175,7 @@ class IosLibraryRefresherImpl(
             token = token,
             insecureAllowed = source.insecureConnectionAllowed,
         )
+        recordAbsAuthOutcome(source.id, result)
         return when (result) {
             is NetworkResult.Success -> {
                 val lastOpenedAtById = libraryItemDao.getLastOpenedAtMap(source.id, libraryId)

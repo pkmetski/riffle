@@ -37,6 +37,8 @@
     <string name="ui_section_completed">Completed</string>
     <!-- Offline banner on the iOS home screen. Same key and value as app/src/main/res/values/strings.xml. -->
     <string name="ui_offline_showing_cached_data">Offline — showing cached data</string>
+    <!-- Re-auth banner shown when a source's stored token was rejected (401) and the user must sign in again. -->
+    <string name="ui_reauth_banner">Session expired — tap to sign in again</string>
     <!-- Empty state: no books currently in progress on the iOS home screen. -->
     <string name="ui_no_books_in_progress">No books in progress</string>
     <!-- Empty state: to-read list is empty on the iOS home screen. -->

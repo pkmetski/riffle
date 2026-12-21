@@ -327,4 +327,78 @@ class AbsApiClientLibraryTest {
         assertNull(byItemId["item-1"]?.lastUpdate)
         assertEquals(0.25f, byItemId["item-1"]?.ebookProgress)
     }
+
+    // --- /api/me/progress preferred over /api/me (ABS 3 bloats /api/me with the full bookmarks
+    // array — 15 MB of Riffle annotation carriers — which blows the HTTP timeout; /api/me/progress
+    // returns the same mediaProgress without bookmarks). Older servers lacking it fall back. ---
+
+    @Test
+    fun `getUserProgress uses the lightweight me-progress endpoint`() = runTest {
+        val (engine, client) = mockAbsClient(
+            """{"mediaProgress":[{"libraryItemId":"item-1","ebookProgress":0.25}]}""" to HttpStatusCode.OK,
+        )
+
+        val result = client.getUserProgress(BASE_URL, "tok", false)
+
+        assertEquals("/api/me/progress", engine.requestHistory[0].url.encodedPath)
+        assertEquals(1, engine.requestHistory.size)
+        assertEquals(0.25f, (result as NetworkResult.Success).value["item-1"]?.ebookProgress)
+    }
+
+    @Test
+    fun `getUserProgress falls back to api me when me-progress is absent on older ABS`() = runTest {
+        // Old ABS lacks /api/me/progress and answers 404 with a plain-text body (not JSON) — the
+        // fallback must trigger on the status, not on a parse failure.
+        val (engine, client) = mockAbsClient(
+            "Not Found" to HttpStatusCode.NotFound,
+            """{"mediaProgress":[{"libraryItemId":"item-1","ebookProgress":0.5}]}""" to HttpStatusCode.OK,
+        )
+
+        val result = client.getUserProgress(BASE_URL, "tok", false)
+
+        assertEquals("/api/me/progress", engine.requestHistory[0].url.encodedPath)
+        assertEquals("/api/me", engine.requestHistory[1].url.encodedPath)
+        assertEquals(0.5f, (result as NetworkResult.Success).value["item-1"]?.ebookProgress)
+    }
+
+    @Test
+    fun `getUserProgress does not fall back to api me when the server is offline`() = runTest {
+        // A real network failure on /api/me/progress must surface as Offline — retrying /api/me
+        // would just fail again and waste a round-trip. Only an endpoint-absent 404 falls back.
+        val client = offlineAbsClient()
+        val result = client.getUserProgress("http://127.0.0.1:1", "tok", false)
+        assertTrue(result is NetworkResult.Offline)
+    }
+
+    // --- 401 must classify as Auth (ABS 3 invalidated legacy tokens). A rejected token answers 401
+    // with a plain-text "Unauthorized" body; without a status check that body hits content negotiation
+    // and is misclassified as Unknown/Offline, masking an expired token as a spurious offline source. ---
+
+    @Test
+    fun `getUserProgress returns Auth when the token is rejected`() = runTest {
+        val (_, client) = mockAbsClient("Unauthorized" to HttpStatusCode.Unauthorized)
+        val result = client.getUserProgress(BASE_URL, "stale-token", false)
+        assertTrue(result is NetworkResult.Auth, "expected Auth, got $result")
+    }
+
+    @Test
+    fun `getLibraries returns Auth when the token is rejected`() = runTest {
+        val (_, client) = mockAbsClient("Unauthorized" to HttpStatusCode.Unauthorized)
+        val result = client.getLibraries(BASE_URL, "stale-token", false)
+        assertTrue(result is NetworkResult.Auth, "expected Auth, got $result")
+    }
+
+    @Test
+    fun `getPlaylists returns Auth when the token is rejected`() = runTest {
+        val (_, client) = mockAbsClient("Unauthorized" to HttpStatusCode.Unauthorized)
+        val result = client.getPlaylists(BASE_URL, "lib-1", "stale-token", false)
+        assertTrue(result is NetworkResult.Auth, "expected Auth, got $result")
+    }
+
+    @Test
+    fun `getLibraryItems returns Auth when the token is rejected`() = runTest {
+        val (_, client) = mockAbsClient("Unauthorized" to HttpStatusCode.Unauthorized)
+        val result = client.getLibraryItems(BASE_URL, "lib-1", "stale-token", false)
+        assertTrue(result is NetworkResult.Auth, "expected Auth, got $result")
+    }
 }

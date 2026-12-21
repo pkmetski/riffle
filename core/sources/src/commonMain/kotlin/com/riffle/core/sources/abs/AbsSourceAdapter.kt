@@ -56,6 +56,7 @@ class AbsSourceAdapter(
                         username = loginResult.value.username,
                         userId = loginResult.value.userId,
                         token = loginResult.value.token,
+                        refreshToken = loginResult.value.refreshToken,
                         password = password,
                         insecureConnectionAllowed = insecureAllowed,
                         libraries = libs.value

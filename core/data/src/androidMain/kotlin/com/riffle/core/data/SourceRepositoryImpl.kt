@@ -75,6 +75,7 @@ class SourceRepositoryImpl constructor(
         dao.deleteSourceGraph(sourceId)
         tokenStorage.deleteToken(sourceId)
         tokenStorage.deletePassword(sourceId)
+        tokenStorage.deleteRefreshToken(sourceId)
         // The file stores live outside Room, so the FK cascade above doesn't touch them — purge the
         // Source's downloaded/cached files here so they don't leak on disk after removal.
         filesCleaner.deleteAllForSource(sourceId)

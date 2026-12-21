@@ -2,6 +2,7 @@ package com.riffle.core.data
 
 import com.riffle.core.catalog.CatalogRegistry
 import com.riffle.core.catalog.ProgressPeerCapability
+import com.riffle.core.catalog.abs.CatalogException
 import com.riffle.core.common.Clock
 import com.riffle.core.database.CollectionDao
 import com.riffle.core.database.CollectionEntity
@@ -17,6 +18,7 @@ import com.riffle.core.domain.LibraryMutator
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.LibraryRefreshResult
 import com.riffle.core.domain.LibraryRefresher
+import com.riffle.core.domain.SourceAuthState
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.logging.LogChannel
 import com.riffle.core.logging.Logger
@@ -50,6 +52,7 @@ class LibraryRepositoryImpl constructor(
     private val clock: Clock,
     private val logger: Logger,
     private val dirtyProgressLedger: DirtyProgressLedger,
+    private val sourceAuthState: SourceAuthState,
 ) : LibraryObserver, LibraryMutator, LibraryRefresher {
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -209,8 +212,10 @@ class LibraryRepositoryImpl constructor(
         val roots = try {
             catalog.listRoots()
         } catch (t: Throwable) {
+            if (t is CatalogException.Auth) sourceAuthState.markNeedsReauth(source.id)
             return LibraryRefreshResult.NetworkError(t)
         }
+        sourceAuthState.clearNeedsReauth(source.id)
         val entities = roots
             .filter { it.mediaType == "book" }
             .map { LibraryEntity(id = it.id, name = it.name, mediaType = it.mediaType, sourceId = source.id) }
@@ -239,6 +244,8 @@ class LibraryRepositoryImpl constructor(
                 try {
                     progressPeer?.pullAllProgress().orEmpty()
                 } catch (t: Throwable) {
+                    // Don't touch re-auth state here: browse below is the authority on token validity
+                    // (a progress-only Auth blip would just be cleared on browse success, flickering the banner).
                     // Historically swallowed silently, which hid the reason "In Progress" stayed
                     // empty on a Komga source install when the pull threw halfway through the
                     // paginated sweep (#528). Log so the next repro shows the real error in
@@ -259,7 +266,11 @@ class LibraryRepositoryImpl constructor(
 
             val serverProgressMap = progressDeferred.await().associateBy { it.itemId }
             val itemsResult = itemsDeferred.await()
-            val items = itemsResult.getOrElse { return@coroutineScope LibraryRefreshResult.NetworkError(it) }
+            val items = itemsResult.getOrElse {
+                if (it is CatalogException.Auth) sourceAuthState.markNeedsReauth(source.id)
+                return@coroutineScope LibraryRefreshResult.NetworkError(it)
+            }
+            sourceAuthState.clearNeedsReauth(source.id)
             val lastOpenedAtMap = libraryItemDao.getLastOpenedAtMap(source.id, libraryId).associate { it.id to it.lastOpenedAt }
             val entities = items
                 .sortedByDescending { it.ebookFormat != com.riffle.core.catalog.BookFormat.Unsupported }

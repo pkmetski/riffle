@@ -16,6 +16,7 @@ import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import com.riffle.core.network.AbsServerInfoApi
 import com.riffle.core.network.KomgaServerInfoApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSUUID
 import kotlin.test.AfterTest
@@ -175,4 +176,36 @@ class IosSourceRepositoryImplTest {
         val ns = repo(FakeAbs(null, null)).ensureSyncNamespace("missing")
         assertEquals(SyncNamespace.LocalOnly("Unknown source."), ns)
     }
+
+    @Test
+    fun reAuthCommitReusesTheIdPreservesActiveAndDoesNotPurgeFiles() = runTest {
+        // A re-auth (editingSourceId set) must update the existing row in place: same id, active state
+        // preserved, new token persisted, and no file purge — so downloads, annotations and progress
+        // keyed on that id survive. A remove-then-recreate would orphan all of it under a new id.
+        seed("abs-1")
+        tokens.saveToken("abs-1", "old-tok")
+        val repo = repo(FakeAbs(null, null))
+
+        val result = repo.commit(
+            com.riffle.core.domain.PendingSource(
+                url = com.riffle.core.models.SourceUrl.parse("https://abs-1.example.invalid")!!,
+                username = "reader",
+                userId = "",
+                token = "new-tok",
+                password = "pw",
+                insecureConnectionAllowed = false,
+                libraries = listOf(com.riffle.core.models.Library("lib-1", "Books", "book", false)),
+                editingSourceId = "abs-1",
+            ),
+            hiddenLibraryIds = emptySet(),
+        )
+
+        assertEquals("abs-1", (result as com.riffle.core.domain.CommitSourceResult.Success).source.id)
+        assertEquals(1, db.sourceDao().observeAllOnce().size, "re-auth must not create a second row")
+        assertEquals(true, db.sourceDao().getById("abs-1")?.isActive, "the re-authenticated source stays active")
+        assertEquals("new-tok", tokens.getToken("abs-1"), "the refreshed token is persisted on the same id")
+        assertEquals(emptyList(), filesCleaner.purged, "an in-place re-auth must not purge the source's files")
+    }
 }
+
+private suspend fun com.riffle.core.database.SourceDao.observeAllOnce() = observeAll().first()

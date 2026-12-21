@@ -17,6 +17,7 @@ import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.LibraryRefreshResult
 import com.riffle.core.domain.PlaylistsRepository
 import com.riffle.core.domain.ReadaloudLinkRepository
+import com.riffle.core.domain.SourceAuthState
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.ToReadRepository
 import com.riffle.core.domain.TokenStorage
@@ -76,6 +77,7 @@ class LibraryItemsViewModel constructor(
     private val annotationsLibraryRepository: AnnotationsLibraryRepository,
     private val dispatchers: DispatcherProvider,
     private val tabVisibilityCache: LibraryTabVisibilityCache,
+    private val sourceAuthState: SourceAuthState,
 ) : ViewModel() {
 
     private val _activeSourceId = MutableStateFlow<String?>(null)
@@ -91,6 +93,17 @@ class LibraryItemsViewModel constructor(
             }) { results -> results.firstNotNullOfOrNull { it } }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // The source owning this library when its stored token was rejected (401) and so needs the user
+    // to sign in again — drives the library re-auth banner. Distinct from [isOffline]: an expired
+    // token is a reachable server refusing a stale credential (ABS 3 invalidated legacy tokens), not
+    // a down network. Null when this library's source is authenticated.
+    val reauthSource: StateFlow<Source?> = combine(
+        sourceAuthState.sourcesNeedingReauth,
+        activeSource,
+    ) { needing, active ->
+        active?.takeIf { it.id in needing }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Synthetic key for the Home tab's independent zoom — uses a ":home" suffix that cannot
     // collide with real server-assigned library IDs (UUIDs / alphanumeric slugs).

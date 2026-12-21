@@ -35,6 +35,7 @@ fun iosLibraryItemsActionsViolations(): List<String> {
         onAudiobookBookmarkSelected = { _ -> },
         onShowAllAnnotations = { _ -> },
         onNavigateBack = NoOp.backHandledByIosHost,
+        onReauthSource = { _ -> },
     )
     val allowlist = setOf("onNavigateBack")
     return HostWiringProbe.check(actions.probeFields(), allowlist)

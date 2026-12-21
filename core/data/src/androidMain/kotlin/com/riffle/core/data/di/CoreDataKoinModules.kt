@@ -638,8 +638,12 @@ private val coreDataNetworkModule = module {
 
     single { GitHubReleaseApi(get()) }
 
-    // AbsApiClient binds to multiple interfaces
-    single { AbsApiClient(get()) }
+    // AbsApiClient binds to multiple interfaces. The refresher is resolved lazily (inside the
+    // provider lambda) so the AbsApiClient ⇄ AbsTokenRefresher cycle resolves after construction.
+    single { AbsApiClient(get()) { get<com.riffle.core.network.AbsTokenRefresher>() } }
+    single<com.riffle.core.network.AbsTokenRefresher> {
+        com.riffle.core.data.AbsTokenRefresherImpl(get(), get(), get<AbsApiClient>())
+    }
     single<AbsApi> { get<AbsApiClient>() }
     single<AbsLibraryApi> { get<AbsApiClient>() }
     single<AbsSessionApi> { get<AbsApiClient>() }
@@ -682,6 +686,8 @@ private val coreDataRepositoriesModule = module {
         )
     }
 
+    single { com.riffle.core.domain.SourceAuthState() }
+
     // LibraryRepositoryImpl implements LibraryObserver, LibraryMutator, LibraryRefresher
     single {
         LibraryRepositoryImpl(
@@ -694,6 +700,7 @@ private val coreDataRepositoriesModule = module {
             clock = get(),
             logger = get(),
             dirtyProgressLedger = get(),
+            sourceAuthState = get(),
         )
     }
     single<LibraryObserver> { get<LibraryRepositoryImpl>() }

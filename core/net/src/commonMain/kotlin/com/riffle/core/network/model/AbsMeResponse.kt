@@ -9,6 +9,7 @@ internal data class AbsMeResponse(
 ) {
     @Serializable
     data class AbsMediaProgressDto(
+        val userId: String = "",
         val libraryItemId: String = "",
         val ebookProgress: Float? = null,
         val progress: Float = 0f,
