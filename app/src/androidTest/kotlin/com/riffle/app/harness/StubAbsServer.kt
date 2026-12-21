@@ -17,6 +17,7 @@ class StubAbsServer(
     companion object {
         const val TEST_USER_ID = "test-user-id"
         const val TEST_TOKEN = "test-token"
+        const val TEST_REFRESH_TOKEN = "test-refresh-token"
         const val TEST_LIBRARY_ID = "lib-test-1"
         const val TEST_LIBRARY_NAME = "Test Library"
         const val TEST_ITEM_ID = "item-test-1"
@@ -74,6 +75,7 @@ class StubAbsServer(
     private inner class StubDispatcher : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse = when {
             request.path == "/login" && request.method == "POST" -> loginResponse()
+            request.path == "/auth/refresh" && request.method == "POST" -> refreshResponse()
             request.path == "/api/libraries" -> librariesResponse()
             request.path == "/api/libraries/$TEST_LIBRARY_ID/items" -> libraryItemsResponse()
             request.path == "/api/libraries/$TEST_LIBRARY_ID/series?limit=500" -> seriesResponse()
@@ -99,9 +101,17 @@ class StubAbsServer(
         }
     }
 
+    // ABS 3 (>= 2.26.0) returns a short-lived accessToken plus a rotating refreshToken in the body
+    // when the client sends x-return-tokens: true (the mobile path). The legacy long-lived `token`
+    // field is gone, so the stub must model the new contract or login yields no bearer.
     private fun loginResponse() = json(
         200,
-        """{"user":{"id":"$TEST_USER_ID","username":"testuser","token":"$TEST_TOKEN"}}"""
+        """{"user":{"id":"$TEST_USER_ID","username":"testuser","accessToken":"$TEST_TOKEN","refreshToken":"$TEST_REFRESH_TOKEN"}}"""
+    )
+
+    private fun refreshResponse() = json(
+        200,
+        """{"user":{"id":"$TEST_USER_ID","username":"testuser","accessToken":"$TEST_TOKEN","refreshToken":"$TEST_REFRESH_TOKEN"}}"""
     )
 
     private fun librariesResponse() = json(
