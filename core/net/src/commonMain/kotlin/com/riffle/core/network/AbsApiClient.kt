@@ -29,6 +29,8 @@ import com.riffle.core.network.model.toNetworkCollection
 import com.riffle.core.network.model.toNetworkPlaylist
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.api.Send
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.ChannelProvider
 import io.ktor.client.request.forms.MultiPartFormDataContent
@@ -51,7 +53,28 @@ import kotlin.random.Random
 
 class AbsApiClient(
     private val httpClient: HttpClient,
+    private val refresher: () -> AbsTokenRefresher? = { null },
 ) : AbsApi, AbsLibraryApi, AbsSessionApi, AbsServerInfoApi, AbsPlaybackApi, AbsBookmarkApi {
+
+    // Every ABS request flows through this derived client. On a 401 it mints a fresh access token
+    // via [refresher] (ABS 3 access tokens are short-lived JWTs) and replays the request once. The
+    // plugin is installed on AbsApiClient's OWN derivation, so Komga/Storyteller/WebDAV sharing the
+    // base client are untouched; being config-declared it survives [withInsecureTls]'s config{} copy.
+    private val refreshOn401 = createClientPlugin("AbsRefreshOn401") {
+        on(Send) { request ->
+            val firstAttempt = proceed(request)
+            if (firstAttempt.response.status != HttpStatusCode.Unauthorized) return@on firstAttempt
+            val staleToken = request.headers[HttpHeaders.Authorization]
+                ?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@on firstAttempt
+            val freshToken = refresher()?.refresh(staleToken) ?: return@on firstAttempt
+            request.headers.remove(HttpHeaders.Authorization)
+            request.headers.append(HttpHeaders.Authorization, "Bearer $freshToken")
+            proceed(request)
+        }
+    }
+
+    private val authedHttpClient: HttpClient = httpClient.config { install(refreshOn401) }
 
     override suspend fun uploadBook(
         baseUrl: String,
@@ -150,6 +173,9 @@ class AbsApiClient(
     ): NetworkResult<NetworkLoginUser> = KtorClassifier.classify {
         val response = client(insecureAllowed).post("$baseUrl/login") {
             contentType(ContentType.Application.Json)
+            // Ask ABS 3 to return the refresh token in the body (mobile path) instead of an httpOnly
+            // cookie — mobile HTTP clients can't rely on a cookie jar. Ignored by ABS 2.x.
+            header(HEADER_RETURN_TOKENS, "true")
             setBody(AbsLoginRequest(username, password))
         }
         when (response.status.value) {
@@ -157,11 +183,38 @@ class AbsApiClient(
                 val parsed = response.body<AbsLoginResponse>()
                 val token = parsed.user.bearerToken
                     ?: throw HttpException(401, "Login response missing access token")
-                NetworkLoginUser(userId = parsed.user.id, token = token, username = parsed.user.username)
+                NetworkLoginUser(
+                    userId = parsed.user.id,
+                    token = token,
+                    username = parsed.user.username,
+                    refreshToken = parsed.user.refreshTokenOrNull,
+                )
             }
             // 401 historically surfaced as WrongCredentials; the classifier maps Auth ⇒ wrong creds.
             else -> throw HttpException(response.status.value, response.status.description)
         }
+    }
+
+    override suspend fun refresh(
+        baseUrl: String,
+        refreshToken: String,
+        insecureAllowed: Boolean,
+    ): NetworkResult<NetworkLoginUser> = KtorClassifier.classify {
+        // ABS 3 accepts the refresh token via the x-refresh-token header (mobile path) and returns a
+        // new access token plus a rotated refresh token in the body — the same {user:{…}} shape as
+        // /login. The body is the full user object (tens of MB with bookmarks); only the tokens are
+        // read and the bulk is discarded. A rejected/expired refresh token answers 401 ⇒ Auth.
+        val parsed = client(insecureAllowed).post("$baseUrl/auth/refresh") {
+            header(HEADER_REFRESH_TOKEN, refreshToken)
+        }.throwIfUnsuccessful().body<AbsLoginResponse>()
+        val token = parsed.user.bearerToken
+            ?: throw HttpException(401, "Refresh response missing access token")
+        NetworkLoginUser(
+            userId = parsed.user.id,
+            token = token,
+            username = parsed.user.username,
+            refreshToken = parsed.user.refreshTokenOrNull ?: refreshToken,
+        )
     }
 
     override suspend fun getLibraries(
@@ -851,7 +904,7 @@ class AbsApiClient(
     }
 
     private fun client(insecureAllowed: Boolean): HttpClient =
-        if (insecureAllowed) httpClient.withInsecureTls() else httpClient
+        if (insecureAllowed) authedHttpClient.withInsecureTls() else authedHttpClient
 
     /**
      * Surface a non-success status as an [HttpException] (so [KtorClassifier] maps 401 → Auth)
@@ -870,6 +923,11 @@ class AbsApiClient(
         val currentTime: Double,
         val timeListened: Double,
     )
+
+    private companion object {
+        const val HEADER_RETURN_TOKENS = "x-return-tokens"
+        const val HEADER_REFRESH_TOKEN = "x-refresh-token"
+    }
 }
 
 @Serializable

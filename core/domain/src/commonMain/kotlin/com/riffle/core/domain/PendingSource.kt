@@ -16,6 +16,7 @@ data class PendingSource(
     val username: String,
     val userId: String,
     val token: String,
+    val refreshToken: String? = null,
     val password: String,
     val insecureConnectionAllowed: Boolean,
     val libraries: List<Library>,

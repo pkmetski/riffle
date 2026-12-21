@@ -4,17 +4,20 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class AbsLoginResponse(val user: AbsUser) {
-    // ABS 2.x returned the API token as `user.token`; ABS 3.0.0 removed legacy per-user tokens and
-    // returns a JWT access token as `user.accessToken` instead (with `token` absent). Both are
-    // optional so either server version deserializes; [bearerToken] picks whichever is present.
+    // ABS ≥2.26.0 (the supported floor) returns a short-lived JWT as `user.accessToken` and, when the
+    // request sends `x-return-tokens: true`, the rotating `user.refreshToken` in the body. The pre-2.26
+    // per-user `user.token` is not supported, so it is neither modelled nor read.
     @Serializable
     data class AbsUser(
         val id: String,
         val username: String,
-        val token: String? = null,
         val accessToken: String? = null,
+        val refreshToken: String? = null,
     ) {
         val bearerToken: String?
-            get() = accessToken?.takeIf { it.isNotBlank() } ?: token?.takeIf { it.isNotBlank() }
+            get() = accessToken?.takeIf { it.isNotBlank() }
+
+        val refreshTokenOrNull: String?
+            get() = refreshToken?.takeIf { it.isNotBlank() }
     }
 }

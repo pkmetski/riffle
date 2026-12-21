@@ -15,9 +15,9 @@ import kotlin.test.assertTrue
 class AbsApiClientTest {
 
     @Test
-    fun `login success returns user id and token`() = runTest {
+    fun `login success returns user id and access token`() = runTest {
         val (_, client) = mockAbsClient(
-            """{"user":{"id":"user-123","username":"admin","token":"tok-abc"}}""" to HttpStatusCode.OK,
+            """{"user":{"id":"user-123","username":"admin","accessToken":"tok-abc"}}""" to HttpStatusCode.OK,
         )
         val result = client.login(BASE_URL, "admin", "secret", false)
         assertTrue(result is NetworkResult.Success)
@@ -27,12 +27,11 @@ class AbsApiClientTest {
     }
 
     @Test
-    fun `login parses ABS 3 accessToken when legacy token field is absent`() = runTest {
-        // ABS 3.0.0 removed legacy per-user `user.token` and returns a JWT as `user.accessToken`.
-        // The login response also carries many extra fields (mediaProgress, permissions, …) that
-        // must be ignored. Regression for the v3 "re-auth fails to parse" bug.
+    fun `login parses the access token and ignores the extra body fields`() = runTest {
+        // ABS (≥2.26.0, the supported floor) returns a JWT as `user.accessToken`. The login body also
+        // carries many extra fields (mediaProgress, permissions, …) that must be ignored.
         val (_, client) = mockAbsClient(
-            """{"user":{"id":"user-123","username":"admin","token":null,"accessToken":"jwt-xyz",""" +
+            """{"user":{"id":"user-123","username":"admin","accessToken":"jwt-xyz",""" +
                 """"mediaProgress":[],"permissions":{"download":true}}}""" to HttpStatusCode.OK,
         )
         val result = client.login(BASE_URL, "admin", "secret", false)
@@ -41,16 +40,7 @@ class AbsApiClientTest {
     }
 
     @Test
-    fun `login prefers accessToken over legacy token when both present`() = runTest {
-        val (_, client) = mockAbsClient(
-            """{"user":{"id":"u","username":"admin","token":"legacy","accessToken":"jwt-new"}}""" to HttpStatusCode.OK,
-        )
-        val result = client.login(BASE_URL, "admin", "secret", false)
-        assertEquals("jwt-new", (result as NetworkResult.Success).value.token)
-    }
-
-    @Test
-    fun `login with neither token nor accessToken surfaces as Auth`() = runTest {
+    fun `login without an access token surfaces as Auth`() = runTest {
         val (_, client) = mockAbsClient(
             """{"user":{"id":"u","username":"admin"}}""" to HttpStatusCode.OK,
         )
@@ -63,7 +53,7 @@ class AbsApiClientTest {
         var capturedBody = ""
         val engine = MockEngine { request ->
             capturedBody = request.body.toByteArray().decodeToString()
-            respond("""{"user":{"id":"u","username":"admin","token":"t"}}""", HttpStatusCode.OK, jsonHeaders())
+            respond("""{"user":{"id":"u","username":"admin","accessToken":"t"}}""", HttpStatusCode.OK, jsonHeaders())
         }
         val client = AbsApiClient(HttpClient(engine) { install(ContentNegotiation) { json(RIFFLE_JSON) } })
         client.login(BASE_URL, "admin", "s3cret", false)
