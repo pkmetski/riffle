@@ -32,14 +32,19 @@ class AbsTokenRefresherImpl(
     private val mutex = Mutex()
     private val inFlight = mutableMapOf<String, CompletableDeferred<String?>>()
 
-    override suspend fun refresh(staleToken: String): String? {
+    override suspend fun refresh(requestUrl: String, staleToken: String): String? {
         val (deferred, isOwner) = mutex.withLock {
             inFlight[staleToken]?.let { it to false }
                 ?: CompletableDeferred<String?>().also { inFlight[staleToken] = it }.let { it to true }
         }
         if (!isOwner) return deferred.await()
         val result = try {
-            doRefresh(staleToken)
+            doRefresh(requestUrl, staleToken)
+        } catch (t: Throwable) {
+            // Always settle the shared deferred before unwinding; otherwise every coalesced caller
+            // parked on await() would hang forever if doRefresh throws (keychain / DAO access can).
+            deferred.complete(null)
+            throw t
         } finally {
             mutex.withLock { inFlight.remove(staleToken) }
         }
@@ -47,10 +52,17 @@ class AbsTokenRefresherImpl(
         return result
     }
 
-    private suspend fun doRefresh(staleToken: String): String? {
-        val source = sourceRepository.observeAll().first()
-            .firstOrNull { it.type == SourceType.ABS && tokenStorage.getToken(it.id) == staleToken }
-            ?: return null
+    private suspend fun doRefresh(requestUrl: String, staleToken: String): String? {
+        val absSources = sourceRepository.observeAll().first().filter { it.type == SourceType.ABS }
+        val source = absSources.firstOrNull { tokenStorage.getToken(it.id) == staleToken }
+        if (source == null) {
+            // Straggler: a concurrent refresh already rotated this source's token, so the stale bearer
+            // no longer matches any source. Identify the source by the request URL and hand back the
+            // token already on disk — replaying with it succeeds, instead of a spurious re-auth banner.
+            return absSources.singleOrNull { requestUrl.startsWith(it.url.value) }
+                ?.let { tokenStorage.getToken(it.id) }
+                ?.takeIf { it != staleToken }
+        }
         val refreshToken = tokenStorage.getRefreshToken(source.id) ?: return null
         val result = absApi.refresh(source.url.value, refreshToken, source.insecureConnectionAllowed)
         if (result !is NetworkResult.Success) return null

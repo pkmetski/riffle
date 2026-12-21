@@ -258,12 +258,20 @@ class LibraryRepositoryTest {
     private fun authFailingApi() = object : AbsLibraryApi {
         override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
             NetworkResult.Auth
-        override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
-            NetworkResult.Auth
+        override suspend fun getLibraryItems(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<NetworkLibraryItem>> = NetworkResult.Auth
         override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
             NetworkResult.Auth
-        override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
-            NetworkResult.Auth
+        override suspend fun getCollections(
+            baseUrl: String,
+            libraryId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<List<NetworkCollection>> = NetworkResult.Auth
     }
 
     private fun activeServer(id: String = "s1") = Source(
@@ -406,12 +414,20 @@ class LibraryRepositoryTest {
         val api = object : AbsLibraryApi {
             override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibrary>> =
                 NetworkResult.Offline(IOException("timeout"))
-            override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkLibraryItem>> =
-                NetworkResult.Success(emptyList())
+            override suspend fun getLibraryItems(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkLibraryItem>> = NetworkResult.Success(emptyList())
             override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkSeries>> =
                 NetworkResult.Success(emptyList())
-            override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean): NetworkResult<List<NetworkCollection>> =
-                NetworkResult.Success(emptyList())
+            override suspend fun getCollections(
+                baseUrl: String,
+                libraryId: String,
+                token: String,
+                insecureAllowed: Boolean,
+            ): NetworkResult<List<NetworkCollection>> = NetworkResult.Success(emptyList())
         }
         makeRepo(api = api, sourceAuthState = authState).refreshLibraries()
         assertFalse("a plain network error must not mark the source needing reauth", authState.needsReauth("s1"))

@@ -244,7 +244,8 @@ class LibraryRepositoryImpl constructor(
                 try {
                     progressPeer?.pullAllProgress().orEmpty()
                 } catch (t: Throwable) {
-                    if (t is CatalogException.Auth) sourceAuthState.markNeedsReauth(source.id)
+                    // Don't touch re-auth state here: browse below is the authority on token validity
+                    // (a progress-only Auth blip would just be cleared on browse success, flickering the banner).
                     // Historically swallowed silently, which hid the reason "In Progress" stayed
                     // empty on a Komga source install when the pull threw halfway through the
                     // paginated sweep (#528). Log so the next repro shows the real error in

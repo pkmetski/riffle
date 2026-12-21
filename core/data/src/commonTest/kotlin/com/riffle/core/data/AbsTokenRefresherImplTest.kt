@@ -24,6 +24,10 @@ import kotlin.test.assertTrue
 
 class AbsTokenRefresherImplTest {
 
+    private companion object {
+        const val REQUEST_URL = "https://abs.example.com/api/libraries"
+    }
+
     private fun source(id: String, type: SourceType = SourceType.ABS) = Source(
         id = id,
         url = SourceUrl.parse("https://abs.example.com")!!,
@@ -40,7 +44,7 @@ class AbsTokenRefresherImplTest {
         val api = FakeAbsApi(onRefresh = { NetworkResult.Success(login("new-access", "rt-2")) })
         val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, api)
 
-        val fresh = refresher.refresh("stale")
+        val fresh = refresher.refresh(REQUEST_URL, "stale")
 
         assertEquals("new-access", fresh)
         assertEquals("new-access", storage.tokens["s1"], "the new access token must be persisted")
@@ -49,11 +53,12 @@ class AbsTokenRefresherImplTest {
     }
 
     @Test
-    fun `refresh returns null when no source has the stale token`() = runTest {
+    fun `refresh returns null for a request whose URL matches no known source`() = runTest {
+        // No exact token match and no source owns the request URL: nothing to refresh, 401 stands.
         val storage = FakeTokenStorage(tokens = mutableMapOf("s1" to "other"), refreshTokens = mutableMapOf("s1" to "rt"))
         val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, FakeAbsApi())
 
-        assertNull(refresher.refresh("stale"))
+        assertNull(refresher.refresh("https://unknown.example.org/api/libraries", "stale"))
     }
 
     @Test
@@ -62,7 +67,7 @@ class AbsTokenRefresherImplTest {
         val api = FakeAbsApi(onRefresh = { error("must not be called") })
         val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, api)
 
-        assertNull(refresher.refresh("stale"))
+        assertNull(refresher.refresh(REQUEST_URL, "stale"))
     }
 
     @Test
@@ -70,7 +75,7 @@ class AbsTokenRefresherImplTest {
         val storage = FakeTokenStorage(tokens = mutableMapOf("s1" to "stale"), refreshTokens = mutableMapOf("s1" to "rt"))
         val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, FakeAbsApi(onRefresh = { NetworkResult.Auth }))
 
-        assertNull(refresher.refresh("stale"))
+        assertNull(refresher.refresh(REQUEST_URL, "stale"))
         assertEquals("stale", storage.tokens["s1"], "a rejected refresh must not overwrite the access token")
         assertEquals("rt", storage.refreshTokens["s1"])
     }
@@ -93,7 +98,7 @@ class AbsTokenRefresherImplTest {
         }
         val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, api)
 
-        val jobs = (1..5).map { async { refresher.refresh("stale") } }
+        val jobs = (1..5).map { async { refresher.refresh(REQUEST_URL, "stale") } }
         testScheduler.advanceUntilIdle()
         gate.complete(Unit)
         val results = jobs.awaitAll()
@@ -107,7 +112,49 @@ class AbsTokenRefresherImplTest {
         val storage = FakeTokenStorage(tokens = mutableMapOf("s1" to "stale"), refreshTokens = mutableMapOf("s1" to "rt"))
         val refresher = AbsTokenRefresherImpl(repo(source("s1", type = SourceType.LOCAL_FILES)), storage, FakeAbsApi())
 
-        assertNull(refresher.refresh("stale"))
+        assertNull(refresher.refresh(REQUEST_URL, "stale"))
+    }
+
+    @Test
+    fun `a straggler whose token was already rotated gets the fresh stored token without re-refreshing`() = runTest {
+        // An earlier refresh already rotated s1's token to "fresh"; a slow request that still carried the
+        // old "stale" bearer now 401s. The stale token matches no source, but the request URL does — so
+        // the already-fresh stored token is handed back (and /auth/refresh is NOT hit a second time).
+        val storage = FakeTokenStorage(tokens = mutableMapOf("s1" to "fresh"), refreshTokens = mutableMapOf("s1" to "rt"))
+        val api = FakeAbsApi(onRefresh = { error("a straggler must not trigger another /auth/refresh") })
+        val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, api)
+
+        assertEquals("fresh", refresher.refresh(REQUEST_URL, "stale"))
+        assertNull(api.sentRefreshToken, "the already-rotated token must be reused, not refreshed again")
+    }
+
+    @Test
+    fun `a refresh that throws settles coalesced awaiters instead of hanging them`() = runTest {
+        // doRefresh can throw (keychain / DAO access). The owner must settle the shared deferred before
+        // unwinding, or the whole coalesced burst parked on await() would hang forever.
+        val storage = FakeTokenStorage(tokens = mutableMapOf("s1" to "stale"), refreshTokens = mutableMapOf("s1" to "rt"))
+        val gate = CompletableDeferred<Unit>()
+        var refreshCalls = 0
+        val api = object : AbsApi {
+            override suspend fun login(baseUrl: String, username: String, password: String, insecureAllowed: Boolean) = NetworkResult.Auth
+            override suspend fun refresh(baseUrl: String, refreshToken: String, insecureAllowed: Boolean): NetworkResult<NetworkLoginUser> {
+                refreshCalls += 1
+                gate.await()
+                error("boom")
+            }
+        }
+        val refresher = AbsTokenRefresherImpl(repo(source("s1")), storage, api)
+
+        val jobs = (1..5).map { async { runCatching { refresher.refresh(REQUEST_URL, "stale") } } }
+        testScheduler.advanceUntilIdle()
+        gate.complete(Unit)
+        val results = jobs.awaitAll()
+
+        assertEquals(1, refreshCalls, "concurrent 401s must coalesce into one /auth/refresh")
+        assertTrue(
+            results.count { it.isSuccess && it.getOrNull() == null } >= 4,
+            "every coalesced awaiter must resume with null rather than hang when the owner throws",
+        )
     }
 
     private fun login(access: String, refresh: String?) =
@@ -127,12 +174,20 @@ class AbsTokenRefresherImplTest {
         val tokens: MutableMap<String, String>,
         val refreshTokens: MutableMap<String, String>,
     ) : TokenStorage {
-        override suspend fun saveToken(sourceId: String, token: String) { tokens[sourceId] = token }
+        override suspend fun saveToken(sourceId: String, token: String) {
+            tokens[sourceId] = token
+        }
         override suspend fun getToken(sourceId: String): String? = tokens[sourceId]
-        override suspend fun deleteToken(sourceId: String) { tokens.remove(sourceId) }
-        override suspend fun saveRefreshToken(sourceId: String, refreshToken: String) { refreshTokens[sourceId] = refreshToken }
+        override suspend fun deleteToken(sourceId: String) {
+            tokens.remove(sourceId)
+        }
+        override suspend fun saveRefreshToken(sourceId: String, refreshToken: String) {
+            refreshTokens[sourceId] = refreshToken
+        }
         override suspend fun getRefreshToken(sourceId: String): String? = refreshTokens[sourceId]
-        override suspend fun deleteRefreshToken(sourceId: String) { refreshTokens.remove(sourceId) }
+        override suspend fun deleteRefreshToken(sourceId: String) {
+            refreshTokens.remove(sourceId)
+        }
     }
 
     private class FakeAbsApi(
