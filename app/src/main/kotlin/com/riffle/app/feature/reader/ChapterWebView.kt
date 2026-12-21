@@ -212,11 +212,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         measureBlockOffsetsWhenImagesSettled(maxRenderableHeightPx, callback, attemptsLeft = MEASURE_IMAGE_SETTLE_RETRIES)
     }
 
-    // Figure images decode asynchronously; before they do, their boxes are at (near-)natural size, so a
-    // block offset measured too early over-counts a figure by hundreds of CSS px. That inflates the slice
-    // heights above the chapter's settled height, the slices over-tile their slot, and the viewport lands
-    // in the dead gap below a slice's real content (blank mid-chapter). Measure only once every image has
-    // loaded, with a bounded retry so a stuck/broken image can't wedge slicing.
+    // Measure only after images decode: a pre-decode offset over-counts a figure at natural size, inflating slice heights into a blank gap (bounded retry so a broken image can't wedge).
     private fun measureBlockOffsetsWhenImagesSettled(
         maxRenderableHeightPx: Int,
         callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
@@ -255,10 +251,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                 "var cap=$capCssPx;" +
                 "var prev=n.querySelectorAll('[data-rfl-blk]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-rfl-blk');" +
                 "var flat=[];" +
-                // Record each block's structural child-index path from the descended root, so the
-                // sibling slice WebViews can stamp the SAME blocks (ContinuousStyleInjector.stampFlatBlocksJs)
-                // regardless of their own transient layout — index agreement across the separate
-                // per-slice documents is what the slice ranges rely on.
+                // Record each block's child-index path so sibling slice WebViews stamp the SAME blocks regardless of their layout (ContinuousStyleInjector.stampFlatBlocksJs).
                 "function visit(el,path){var r=el.getBoundingClientRect();" +
                 "if(r.height<=cap||el.children.length===0){flat.push([el,path]);}" +
                 "else{for(var i=0;i<el.children.length;i++)visit(el.children[i],path+(path?'/':'')+i);}}" +

@@ -189,10 +189,7 @@ internal object ContinuousStyleInjector {
     ): String =
         "(function(){var n=document.body;if(!n)return;" +
             "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
-            // Show only the flat render blocks (stamped data-rfl-blk by measureBlockOffsets) in
-            // [first,last]; hide the rest. Flat blocks may be nested inside a tall <section>, so a
-            // top-level container with no in-range block is collapsed too, otherwise its own box
-            // (margins/borders of an empty section) would push the slice's content down off the top.
+            // Show only the flat blocks in [first,last]; collapse any top-level container with no in-range block, else its box pushes slice content off the top.
             "var fb=n.querySelectorAll('[data-rfl-blk]');" +
             "for(var i=0;i<fb.length;i++){var k=+fb[i].getAttribute('data-rfl-blk');" +
             "fb[i].style.display=(k<$firstChildIndex||k>$lastChildIndex)?'none':'';}" +
@@ -203,12 +200,7 @@ internal object ContinuousStyleInjector {
             "for(var j=0;j<inner.length;j++){var kk=+inner[j].getAttribute('data-rfl-blk');" +
             "if(kk>=$firstChildIndex&&kk<=$lastChildIndex){any=true;break;}}" +
             "top.style.display=any?'':'none';}" +
-            // Fallback band for a single flat block still taller than the cap (an atomic element with
-            // no children to slice between — e.g. one giant image). measureBlockOffsets only emits an
-            // over-cap flat block when it is childless, so banding must clip the CONTAINER and pan the
-            // block through it (clipping the block itself can't pan an atomic element). bandHeightPx /
-            // pixelTopPx are DEVICE px; CSS lengths are CSS px, so divide by devicePixelRatio or the
-            // shift overshoots by the dpr factor and every band past the first renders blank.
+            // Fallback for a childless over-cap block (e.g. a giant image): clip the CONTAINER and pan the block through it; bandHeightPx/pixelTopPx are DEVICE px so divide by dpr or bands render blank.
             (
                 if (bandHeightPx > 0) {
                     "var dpr=window.devicePixelRatio||1;" +

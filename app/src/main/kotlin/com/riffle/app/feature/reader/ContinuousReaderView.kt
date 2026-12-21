@@ -386,8 +386,7 @@ internal class ContinuousReaderView @JvmOverloads constructor(
      */
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (canvas.isHardwareAccelerated) {
-            // A WebView laid out at exactly maximumBitmapHeight draws solid white, so keep a safety
-            // margin below the GPU max — see ContinuousPositionTracker.safeSliceCapPx.
+            // A WebView at exactly maximumBitmapHeight draws solid white — keep a margin below the GPU max (ContinuousPositionTracker.safeSliceCapPx).
             controller.maxRenderableHeightPx =
                 ContinuousPositionTracker.safeSliceCapPx(canvas.maximumBitmapHeight)
         }

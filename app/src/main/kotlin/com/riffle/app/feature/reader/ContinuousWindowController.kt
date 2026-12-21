@@ -212,9 +212,7 @@ internal class ContinuousWindowController(
         coldOpenWidthPx = widthPx
     }
 
-    // The slice block offsets most recently computed per chapter href (offsets device-px, structural
-    // paths, and the render width they were measured at), so the host can persist them with the
-    // chapter cache and prime a future cold open (see setColdOpenSliceOffsets).
+    // Per-href slice offsets (device-px), paths and measured width, so the host can persist them and prime a future cold open (setColdOpenSliceOffsets).
     private val computedSliceOffsets = mutableMapOf<String, Triple<List<Int>, List<String>, Int>>()
 
     fun sliceOffsetsForHref(href: String): Triple<List<Int>, List<String>, Int>? =
@@ -708,17 +706,13 @@ internal class ContinuousWindowController(
         sliceDefs.remove(primary)
         slicePaths.remove(primary)
         savedHeightHandlers.remove(primary)?.let { primary.onHeightMeasured = it }
-        // No longer sliced: the primary is one ordinary WebView again, so let it pre-raster normally.
-        // (rebuildSlices calls clearSlices first, then re-disables; recycle() also restores the policy.)
+        // No longer sliced: one ordinary WebView again, so pre-raster normally.
         primary.restoreDefaultOffscreenPreRaster()
-        // syncChapterWindows may have set the primary (slice 0) INVISIBLE while it was scrolled
-        // off-screen; an in-place un-slice never recycles it, so restore visibility here or the
-        // whole chapter renders blank.
+        // syncChapterWindows may have left slice-0 INVISIBLE; an in-place un-slice never recycles it, so restore visibility or the chapter renders blank.
         primary.visibility = android.view.View.VISIBLE
         val siblings = sliceSiblings.remove(primary) ?: return
         for (sib in siblings.values) {
-            // Detach via the sibling's OWN parent, not primary.parent — removeTop() may already have
-            // detached the primary from the slot, which would otherwise strand the siblings attached.
+            // Detach via the sibling's OWN parent, not primary.parent — removeTop() may already have detached the primary, stranding the siblings.
             (sib.parent as? android.view.ViewGroup)?.removeView(sib)
             recycle(sib)
         }
@@ -743,15 +737,12 @@ internal class ContinuousWindowController(
                 primary.layoutParams = primary.layoutParams.also { it.height = contentPx.coerceAtMost(maxRenderableHeightPx) }
                 return@apply
             }
-            // Slice 0 → the primary. Stop it reporting height (it now measures only its slice, but
-            // the slot/geometry must stay at the full chapter height). Save the handler so un-slicing
-            // (e.g. on a font change) can restore full-height measurement and re-slice from scratch.
+            // Slice 0 → the primary: stop it reporting height (it measures only its slice, but the slot stays full-height); save the handler so un-slicing can restore full-height measurement.
             if (!savedHeightHandlers.containsKey(primary)) {
                 primary.onHeightMeasured?.let { savedHeightHandlers[primary] = it }
             }
             primary.onHeightMeasured = null
-            // Match the siblings (see makeSliceSibling): once sliced, the primary must not pre-raster
-            // its whole slice off-screen or the live slices together blow the shared tile budget.
+            // Match the siblings (makeSliceSibling): once sliced, the primary must not pre-raster off-screen or the live slices blow the shared tile budget.
             primary.applyOffscreenPreRaster(false)
             injectSliceCss(primary, slices[0])
             primary.translationY = 0f
@@ -759,17 +750,10 @@ internal class ContinuousWindowController(
             sliceSiblings[primary] = mutableMapOf()
             sliceDefs[primary] = slices
             slicePaths[primary] = paths
-            // Materialise only the slices inside the viewport raster window; the rest stay as empty
-            // slot space (geometry is carried by the full-height slot, not the siblings) until the
-            // reader scrolls near them. Keeping all slices live put ~50 full-chapter documents in one
-            // renderer and blew Chromium's shared tile budget (white gaps).
+            // Materialise only slices inside the viewport raster window; the rest stay empty slot space — keeping all slices live blew Chromium's shared tile budget (white gaps).
             syncChapterWindows()
         }
-        // Cold-open fast path: if this chapter's block offsets were cached from a previous session at
-        // the SAME render width, tile from them immediately. Measuring here instead would re-run
-        // measureBlockOffsets, which waits for every figure image to decode — the ~0.6 s that made the
-        // target content pop in and reflow on open. The primary's blocks still need the data-rfl-blk
-        // stamps that measureBlockOffsets would have set, so replay them from the cached paths first.
+        // Cold-open fast path: cached offsets at the SAME render width tile immediately, avoiding re-measure's image-decode wait (the ~0.6 s open reflow); replay the data-rfl-blk stamps from cached paths first.
         val primed = coldOpenOffsets.takeIf {
             it.isNotEmpty() &&
                 coldOpenHref == primary.chapterHref.substringBefore('#') &&
