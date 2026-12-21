@@ -44,6 +44,9 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         const val MENU_PLAY = android.view.Menu.FIRST + 2
         const val MENU_SEARCH = android.view.Menu.FIRST + 3
         const val MENU_SHARE = android.view.Menu.FIRST + 4
+
+        const val MEASURE_IMAGE_SETTLE_RETRIES = 40
+        const val MEASURE_IMAGE_SETTLE_DELAY_MS = 50L
     }
 
     /** Called on the main thread once the content height is known. */
@@ -193,20 +196,86 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
      * the controller can split a too-tall chapter into GPU-fit slices at block boundaries. Rects are
      * CSS px; multiplied by density to match the device-px content heights the controller tracks.
      */
-    internal fun measureBlockOffsets(callback: (List<Int>) -> Unit) {
+    /**
+     * Enumerate the chapter's render blocks as a FLAT, in-order list of element boxes, descending into
+     * any element taller than [maxRenderableHeightPx] so no returned block exceeds the GPU raster cap
+     * (a top-level `<section>` wrapping a whole subsection can be 25 000+ device px — banding such a
+     * single element can't raster past the cap, so slicing must cut between its children instead).
+     * Each returned block is stamped with `data-rfl-blk="<index>"` so [ContinuousStyleInjector.sliceHideJs]
+     * can show/hide exactly the blocks in a slice's range. Returns their cumulative bottom edges in
+     * device px, ascending — the input [ContinuousPositionTracker.computeChapterSlices] expects.
+     */
+    internal fun measureBlockOffsets(
+        maxRenderableHeightPx: Int,
+        callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
+    ) {
+        measureBlockOffsetsWhenImagesSettled(maxRenderableHeightPx, callback, attemptsLeft = MEASURE_IMAGE_SETTLE_RETRIES)
+    }
+
+    // Figure images decode asynchronously; before they do, their boxes are at (near-)natural size, so a
+    // block offset measured too early over-counts a figure by hundreds of CSS px. That inflates the slice
+    // heights above the chapter's settled height, the slices over-tile their slot, and the viewport lands
+    // in the dead gap below a slice's real content (blank mid-chapter). Measure only once every image has
+    // loaded, with a bounded retry so a stuck/broken image can't wedge slicing.
+    private fun measureBlockOffsetsWhenImagesSettled(
+        maxRenderableHeightPx: Int,
+        callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
+        attemptsLeft: Int,
+    ) {
+        if (!isAttachedToWindow) return
+        if (attemptsLeft > 0) {
+            evaluateJavascript(
+                "(function(){var im=document.images;for(var i=0;i<im.length;i++){" +
+                    "if(!im[i].complete||im[i].naturalWidth===0)return '0';}return '1';})()",
+            ) { ready ->
+                if (!isAttachedToWindow) return@evaluateJavascript
+                if (ready?.trim('"', ' ') == "1") {
+                    measureBlockOffsetsNow(maxRenderableHeightPx, callback)
+                } else {
+                    postDelayed(
+                        { measureBlockOffsetsWhenImagesSettled(maxRenderableHeightPx, callback, attemptsLeft - 1) },
+                        MEASURE_IMAGE_SETTLE_DELAY_MS,
+                    )
+                }
+            }
+        } else {
+            measureBlockOffsetsNow(maxRenderableHeightPx, callback)
+        }
+    }
+
+    private fun measureBlockOffsetsNow(
+        maxRenderableHeightPx: Int,
+        callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
+    ) {
+        val density = resources.displayMetrics.density
+        val capCssPx = (maxRenderableHeightPx / density).toInt().coerceAtLeast(1)
         evaluateJavascript(
             "(function(){var n=document.body;if(!n)return '';" +
-                // Descend through single-child wrappers (body>div>section>…) to the real block level.
                 "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
-                "var c=n.children,o=[];for(var i=0;i<c.length;i++){var r=c[i].getBoundingClientRect();" +
-                "o.push(Math.ceil(r.bottom+(window.pageYOffset||0)));}return o.join(',');})()",
+                "var cap=$capCssPx;" +
+                "var prev=n.querySelectorAll('[data-rfl-blk]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-rfl-blk');" +
+                "var flat=[];" +
+                // Record each block's structural child-index path from the descended root, so the
+                // sibling slice WebViews can stamp the SAME blocks (ContinuousStyleInjector.stampFlatBlocksJs)
+                // regardless of their own transient layout — index agreement across the separate
+                // per-slice documents is what the slice ranges rely on.
+                "function visit(el,path){var r=el.getBoundingClientRect();" +
+                "if(r.height<=cap||el.children.length===0){flat.push([el,path]);}" +
+                "else{for(var i=0;i<el.children.length;i++)visit(el.children[i],path+(path?'/':'')+i);}}" +
+                "for(var i=0;i<n.children.length;i++)visit(n.children[i],''+i);" +
+                "var o=[];for(var k=0;k<flat.length;k++){flat[k][0].setAttribute('data-rfl-blk',k);" +
+                "var rr=flat[k][0].getBoundingClientRect();" +
+                "o.push(Math.ceil(rr.bottom+(window.pageYOffset||0))+'|'+flat[k][1]);}" +
+                "return o.join(',');})()",
         ) { raw ->
-            val density = resources.displayMetrics.density
-            val cssPx = raw?.trim('"', ' ')
+            val entries = raw?.trim('"', ' ')
                 ?.split(',')
-                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
                 ?: emptyList()
-            callback(cssPx.map { (it * density).toInt() })
+            val offsets = entries.map { (it.substringBefore('|').toIntOrNull() ?: 0).let { px -> (px * density).toInt() } }
+            val paths = entries.map { it.substringAfter('|', "") }
+            callback(offsets, paths)
         }
     }
 
@@ -358,13 +427,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         // Gated on the device's memory class: the full-height tile pyramid it keeps resident is the
         // dominant continuous-mode GPU cost, so constrained devices leave it off (see
         // [ContinuousMemoryPolicy]).
-        applyOffscreenPreRaster(
-            com.riffle.feature.reader.ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
-                totalMemoryBytes = deviceTotalMemoryBytes(context),
-                isLowRamDevice = deviceIsLowRam(context),
-                isEmulator = deviceIsEmulator(),
-            ),
-        )
+        restoreDefaultOffscreenPreRaster()
         addJavascriptInterface(HeightBridge(), FigureTapScript.CONTINUOUS_BRIDGE_NAME)
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
@@ -558,6 +621,19 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
             },
         )
     }
+
+    /**
+     * Re-apply this device's default offscreen-pre-raster policy. Used at init and when a WebView is
+     * recycled after the slice raster-window ([ContinuousWindowController.syncChapterWindows]) turned
+     * pre-raster off to drop a far slice's tiles — a reused view must come back at the device default.
+     */
+    fun restoreDefaultOffscreenPreRaster() = applyOffscreenPreRaster(
+        com.riffle.feature.reader.ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
+            totalMemoryBytes = deviceTotalMemoryBytes(context),
+            isLowRamDevice = deviceIsLowRam(context),
+            isEmulator = deviceIsEmulator(),
+        ),
+    )
 
     fun applyOffscreenPreRaster(enabled: Boolean) {
         if (androidx.webkit.WebViewFeature.isFeatureSupported(

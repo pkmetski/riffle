@@ -2,17 +2,34 @@ package com.riffle.app.feature.reader
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-data class CachedChapterEntry(val xhtmlBytes: ByteArray, val heightPx: Int) {
+data class CachedChapterEntry(
+    val xhtmlBytes: ByteArray,
+    val heightPx: Int,
+    val blockOffsetsPx: List<Int> = emptyList(),
+    val blockPaths: List<String> = emptyList(),
+    val measuredWidthPx: Int = 0,
+) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is CachedChapterEntry) return false
-        return heightPx == other.heightPx && xhtmlBytes.contentEquals(other.xhtmlBytes)
+        return heightPx == other.heightPx &&
+            measuredWidthPx == other.measuredWidthPx &&
+            blockOffsetsPx == other.blockOffsetsPx &&
+            blockPaths == other.blockPaths &&
+            xhtmlBytes.contentEquals(other.xhtmlBytes)
     }
 
-    override fun hashCode(): Int = 31 * heightPx + xhtmlBytes.contentHashCode()
+    override fun hashCode(): Int {
+        var h = 31 * heightPx + xhtmlBytes.contentHashCode()
+        h = 31 * h + measuredWidthPx
+        h = 31 * h + blockOffsetsPx.hashCode()
+        h = 31 * h + blockPaths.hashCode()
+        return h
+    }
 }
 
 class ReaderChapterCache(private val cacheDir: File) {
@@ -28,6 +45,9 @@ class ReaderChapterCache(private val cacheDir: File) {
         prefsFingerprint: String,
         xhtmlBytes: ByteArray,
         heightPx: Int,
+        blockOffsetsPx: List<Int> = emptyList(),
+        blockPaths: List<String> = emptyList(),
+        measuredWidthPx: Int = 0,
     ) = withContext(Dispatchers.IO) {
         runCatching {
             dir.mkdirs()
@@ -38,6 +58,9 @@ class ReaderChapterCache(private val cacheDir: File) {
                 put("prefsFingerprint", prefsFingerprint)
                 put("heightPx", heightPx)
                 put("xhtmlSize", xhtmlBytes.size)
+                put("measuredWidthPx", measuredWidthPx)
+                put("blockOffsetsPx", JSONArray(blockOffsetsPx))
+                put("blockPaths", JSONArray(blockPaths))
             }
             metaTmpFile.writeText(meta.toString())
             check(metaTmpFile.renameTo(metaFile)) { "atomic rename failed" }
@@ -56,7 +79,16 @@ class ReaderChapterCache(private val cacheDir: File) {
             val heightPx = meta.getInt("heightPx")
             val bytes = bodyFile.readBytes()
             if (bytes.size != xhtmlSize) return null
-            CachedChapterEntry(bytes, heightPx)
+            CachedChapterEntry(
+                xhtmlBytes = bytes,
+                heightPx = heightPx,
+                blockOffsetsPx = meta.optJSONArray("blockOffsetsPx")?.toIntList() ?: emptyList(),
+                blockPaths = meta.optJSONArray("blockPaths")?.toStringList() ?: emptyList(),
+                measuredWidthPx = meta.optInt("measuredWidthPx", 0),
+            )
         }.getOrNull()
     }
+
+    private fun JSONArray.toIntList(): List<Int> = (0 until length()).map { getInt(it) }
+    private fun JSONArray.toStringList(): List<String> = (0 until length()).map { getString(it) }
 }

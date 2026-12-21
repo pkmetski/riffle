@@ -4031,7 +4031,13 @@ class EpubReaderViewModel constructor(
         }
     }
 
-    fun maybeSaveChapterCache(heightPx: Int, xhtmlBytes: ByteArray?) {
+    fun maybeSaveChapterCache(
+        heightPx: Int,
+        xhtmlBytes: ByteArray?,
+        blockOffsetsPx: List<Int> = emptyList(),
+        blockPaths: List<String> = emptyList(),
+        measuredWidthPx: Int = 0,
+    ) {
         viewModelScope.launch(dispatchers.io + NonCancellable) {
             val href = currentLocatorHref.value ?: return@launch
             val prefs = effectiveFormattingPreferences.value
@@ -4049,6 +4055,9 @@ class EpubReaderViewModel constructor(
                 prefsFingerprint = prefs.fingerprint(),
                 xhtmlBytes = bytes,
                 heightPx = heightPx,
+                blockOffsetsPx = blockOffsetsPx,
+                blockPaths = blockPaths,
+                measuredWidthPx = measuredWidthPx,
             )
         }
     }

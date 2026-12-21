@@ -13,6 +13,7 @@ import androidx.core.view.doOnNextLayout
 import androidx.core.widget.NestedScrollView
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.feature.reader.AnnotationHighlight
+import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.feature.reader.FigureLongPressPayload
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Publication
@@ -384,7 +385,12 @@ internal class ContinuousReaderView @JvmOverloads constructor(
      * the controller caps every chapter WebView below it.
      */
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (canvas.isHardwareAccelerated) controller.maxRenderableHeightPx = canvas.maximumBitmapHeight
+        if (canvas.isHardwareAccelerated) {
+            // A WebView laid out at exactly maximumBitmapHeight draws solid white, so keep a safety
+            // margin below the GPU max — see ContinuousPositionTracker.safeSliceCapPx.
+            controller.maxRenderableHeightPx =
+                ContinuousPositionTracker.safeSliceCapPx(canvas.maximumBitmapHeight)
+        }
         super.dispatchDraw(canvas)
     }
 
@@ -521,6 +527,10 @@ internal class ContinuousReaderView @JvmOverloads constructor(
     fun measuredHeightForHref(href: String): Int? = controller.measuredHeightForHref(href)
     fun getServedHtmlBytesForHref(href: String): ByteArray? = controller.getServedHtmlBytesForHref(href)
     fun setColdOpenEntry(href: String, bytes: ByteArray) = controller.setColdOpenEntry(href, bytes)
+    fun setColdOpenSliceOffsets(offsetsPx: List<Int>, paths: List<String>, widthPx: Int) =
+        controller.setColdOpenSliceOffsets(offsetsPx, paths, widthPx)
+    fun sliceOffsetsForHref(href: String): Triple<List<Int>, List<String>, Int>? =
+        controller.sliceOffsetsForHref(href)
 
     /**
      * Resolve the parent-viewport Y (in scrollY-space) of anchor [fragmentId] within [chapterHref].

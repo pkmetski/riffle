@@ -191,11 +191,34 @@ internal class ContinuousWindowController(
     // cachedChapterBytes before loadUrl fires, avoiding a race with shouldInterceptRequest.
     private var coldOpenHref: String? = null
     private var coldOpenBytes: ByteArray? = null
+    private var coldOpenOffsets: List<Int> = emptyList()
+    private var coldOpenPaths: List<String> = emptyList()
+    private var coldOpenWidthPx: Int = 0
 
     fun setColdOpenEntry(href: String, bytes: ByteArray) {
         coldOpenHref = href.substringBefore('#')
         coldOpenBytes = bytes
     }
+
+    /**
+     * Prime the cached slice block offsets for the cold-open target so [rebuildSlices] can tile the
+     * chapter instantly instead of re-measuring (which must wait for figure images to decode). Used
+     * only when [widthPx] matches the current render width — a different fold-state width would make
+     * the cached offsets wrong, so those fall back to a fresh measure.
+     */
+    fun setColdOpenSliceOffsets(offsetsPx: List<Int>, paths: List<String>, widthPx: Int) {
+        coldOpenOffsets = offsetsPx
+        coldOpenPaths = paths
+        coldOpenWidthPx = widthPx
+    }
+
+    // The slice block offsets most recently computed per chapter href (offsets device-px, structural
+    // paths, and the render width they were measured at), so the host can persist them with the
+    // chapter cache and prime a future cold open (see setColdOpenSliceOffsets).
+    private val computedSliceOffsets = mutableMapOf<String, Triple<List<Int>, List<String>, Int>>()
+
+    fun sliceOffsetsForHref(href: String): Triple<List<Int>, List<String>, Int>? =
+        computedSliceOffsets[href.substringBefore('#')]
 
     // onDetachedFromWindow fires before AndroidView.onRelease, so bytes are snapshotted here in
     // onDetach() and getServedHtmlBytesForHref falls back to this map after webViews is cleared.
@@ -605,8 +628,33 @@ internal class ContinuousWindowController(
             addView(wv, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, placeholder))
         }
 
-    /** Primary chapter WebView → its sibling slice WebViews (empty when the chapter fits one slice). */
-    private val sliceSiblings = mutableMapOf<ChapterWebView, MutableList<ChapterWebView>>()
+    /**
+     * Primary chapter WebView → its *currently materialised* sibling slice WebViews, keyed by slice
+     * index (1..N-1 into [sliceDefs]; index 0 is the primary's own slice). Sparse by design: a tall
+     * chapter slices into dozens of bands, but only the slices intersecting the viewport raster window
+     * ([ContinuousPositionTracker.materializedSliceIndices]) have a live WebView at any moment. Each
+     * slice WebView loads the FULL chapter document (then CSS-hides all but its band), so keeping all
+     * of them live put ~50 full-chapter documents in one renderer process and blew Chromium's shared
+     * tile budget (white gaps). [syncChapterWindows] loads a slice when it enters the window and
+     * recycles it when it leaves, bounding the live set regardless of chapter height.
+     */
+    private val sliceSiblings = mutableMapOf<ChapterWebView, MutableMap<Int, ChapterWebView>>()
+
+    /**
+     * A sliced primary's slice geometry (index 0 is the primary's own slice, 1..N the siblings in
+     * [sliceSiblings] order). Kept so [syncChapterWindows] can compute each slice's content-row span
+     * at scroll time and gate which slices stay rasterised. Mirrors [sliceSiblings]' lifecycle.
+     */
+    private val sliceDefs = mutableMapOf<ChapterWebView, List<ContinuousPositionTracker.ChapterSlice>>()
+
+    /**
+     * Structural child-index paths of a sliced primary's flat render blocks, as measured by
+     * [ChapterWebView.measureBlockOffsets]. Replayed on each sibling slice WebView via
+     * [ContinuousStyleInjector.stampFlatBlocksJs] so every per-slice document stamps the same blocks the
+     * slicer measured — without this a sibling has no `data-rfl-blk` stamps and [sliceHideJs] hides
+     * everything (blank). Mirrors [sliceSiblings]' lifecycle.
+     */
+    private val slicePaths = mutableMapOf<ChapterWebView, List<String>>()
 
     /** Content height a chapter's slices were last built for, to avoid rebuilding on every re-measure. */
     private val slicedAtHeight = mutableMapOf<ChapterWebView, Int>()
@@ -614,16 +662,18 @@ internal class ContinuousWindowController(
     /** A sliced primary's original height-measured handler, restored when the chapter is un-sliced. */
     private val savedHeightHandlers = mutableMapOf<ChapterWebView, (Int) -> Unit>()
 
-    /** Every live chapter WebView, primaries and their sibling slices, for broadcast loops. */
-    private fun allLoadedWebViews(): List<ChapterWebView> = webViews + sliceSiblings.values.flatten()
+    /** Every live chapter WebView, primaries and their materialised sibling slices, for broadcast loops. */
+    private fun allLoadedWebViews(): List<ChapterWebView> = webViews + sliceSiblings.values.flatMap { it.values }
 
     /** Destroy and forget every sibling slice WebView across all chapters (teardown paths only). */
     private fun destroyAllSliceSiblings() {
-        sliceSiblings.values.flatten().forEach { sib ->
+        sliceSiblings.values.flatMap { it.values }.forEach { sib ->
             (sib.parent as? android.view.ViewGroup)?.removeView(sib)
             sib.destroy()
         }
         sliceSiblings.clear()
+        sliceDefs.clear()
+        slicePaths.clear()
         slicedAtHeight.clear()
         savedHeightHandlers.clear()
     }
@@ -658,9 +708,14 @@ internal class ContinuousWindowController(
     /** Remove and recycle any sibling slice WebViews of [primary]. */
     private fun clearSlices(primary: ChapterWebView) {
         slicedAtHeight.remove(primary)
+        sliceDefs.remove(primary)
+        slicePaths.remove(primary)
         savedHeightHandlers.remove(primary)?.let { primary.onHeightMeasured = it }
+        // No longer sliced: the primary is one ordinary WebView again, so let it pre-raster normally.
+        // (rebuildSlices calls clearSlices first, then re-disables; recycle() also restores the policy.)
+        primary.restoreDefaultOffscreenPreRaster()
         val siblings = sliceSiblings.remove(primary) ?: return
-        for (sib in siblings) {
+        for (sib in siblings.values) {
             // Detach via the sibling's OWN parent, not primary.parent — removeTop() may already have
             // detached the primary from the slot, which would otherwise strand the siblings attached.
             (sib.parent as? android.view.ViewGroup)?.removeView(sib)
@@ -670,21 +725,23 @@ internal class ContinuousWindowController(
 
     /**
      * Split [primary]'s chapter (full height [contentPx]) into GPU-fit slices: [primary] keeps slice
-     * 0 (its other blocks hidden), one sibling WebView per further slice, each stacked below at its
-     * slice height and each at internal-scroll 0. Measures block offsets first (async).
+     * 0 (its other blocks hidden). Sibling WebViews for the further slices are NOT created here —
+     * [syncChapterWindows] materialises only the slices near the viewport (see [sliceSiblings]) so a
+     * tall chapter never holds dozens of full-chapter documents live at once. Measures block offsets
+     * first (async).
      */
     private fun rebuildSlices(primary: ChapterWebView, contentPx: Int) {
         slicedAtHeight[primary] = contentPx
-        primary.measureBlockOffsets { offsets ->
-            if (webViews.indexOf(primary) < 0 || slicedAtHeight[primary] != contentPx) return@measureBlockOffsets
+        val apply: (List<Int>, List<String>) -> Unit = apply@{ offsets, paths ->
+            if (webViews.indexOf(primary) < 0 || slicedAtHeight[primary] != contentPx) return@apply
+            computedSliceOffsets[primary.chapterHref.substringBefore('#')] = Triple(offsets, paths, primary.width)
             val slices = ContinuousPositionTracker.computeChapterSlices(offsets, contentPx, maxRenderableHeightPx)
             clearSlices(primary)
             slicedAtHeight[primary] = contentPx
             if (slices.size <= 1) {
                 primary.layoutParams = primary.layoutParams.also { it.height = contentPx.coerceAtMost(maxRenderableHeightPx) }
-                return@measureBlockOffsets
+                return@apply
             }
-            val slot = primary.parent as? android.view.ViewGroup ?: return@measureBlockOffsets
             // Slice 0 → the primary. Stop it reporting height (it now measures only its slice, but
             // the slot/geometry must stay at the full chapter height). Save the handler so un-slicing
             // (e.g. on a font change) can restore full-height measurement and re-slice from scratch.
@@ -692,18 +749,42 @@ internal class ContinuousWindowController(
                 primary.onHeightMeasured?.let { savedHeightHandlers[primary] = it }
             }
             primary.onHeightMeasured = null
+            // Match the siblings (see makeSliceSibling): once sliced, the primary must not pre-raster
+            // its whole slice off-screen or the live slices together blow the shared tile budget.
+            primary.applyOffscreenPreRaster(false)
             injectSliceCss(primary, slices[0])
             primary.translationY = 0f
             primary.layoutParams = primary.layoutParams.also { it.height = slices[0].heightPx }
-            var top = slices[0].heightPx
-            val siblings = mutableListOf<ChapterWebView>()
-            for (k in 1 until slices.size) {
-                val slice = slices[k]
-                val sib = makeSliceSibling(primary, slot, top, slice)
-                siblings.add(sib)
-                top += slice.heightPx
-            }
-            sliceSiblings[primary] = siblings
+            sliceSiblings[primary] = mutableMapOf()
+            sliceDefs[primary] = slices
+            slicePaths[primary] = paths
+            // Materialise only the slices inside the viewport raster window; the rest stay as empty
+            // slot space (geometry is carried by the full-height slot, not the siblings) until the
+            // reader scrolls near them. Keeping all slices live put ~50 full-chapter documents in one
+            // renderer and blew Chromium's shared tile budget (white gaps).
+            syncChapterWindows()
+        }
+        // Cold-open fast path: if this chapter's block offsets were cached from a previous session at
+        // the SAME render width, tile from them immediately. Measuring here instead would re-run
+        // measureBlockOffsets, which waits for every figure image to decode — the ~0.6 s that made the
+        // target content pop in and reflow on open. The primary's blocks still need the data-rfl-blk
+        // stamps that measureBlockOffsets would have set, so replay them from the cached paths first.
+        val primed = coldOpenOffsets.takeIf {
+            it.isNotEmpty() &&
+                coldOpenHref == primary.chapterHref.substringBefore('#') &&
+                coldOpenWidthPx == primary.width &&
+                primary.width > 0
+        }
+        if (primed != null) {
+            val offsets = coldOpenOffsets
+            val paths = coldOpenPaths
+            coldOpenOffsets = emptyList()
+            coldOpenPaths = emptyList()
+            coldOpenWidthPx = 0
+            primary.evaluateJavascript(ContinuousStyleInjector.stampFlatBlocksJs(paths), null as ((String?) -> Unit)?)
+            apply(offsets, paths)
+        } else {
+            primary.measureBlockOffsets(maxRenderableHeightPx) { offsets, paths -> apply(offsets, paths) }
         }
     }
 
@@ -717,7 +798,21 @@ internal class ContinuousWindowController(
         val sib = obtainWebView()
         publication?.let { sib.setPublication(it) }
         binder.bind(sib, annotationsAvailable = annotationsAvailable, readaloudAvailable = readaloudAvailable)
+        // A sliced chapter has several slice WebViews live at once; with offscreen pre-raster ON each
+        // would raster its WHOLE slice (not just the visible rows), and a few of those together still
+        // blow Chromium's shared tile budget so the VISIBLE tiles get dropped (blank). Off, each slice
+        // rasters only what is on screen; the viewport always paints, off-screen slice rows raster as
+        // they scroll in. See [rebuildSlices] which does the same for the primary.
+        sib.applyOffscreenPreRaster(false)
         sib.onPlayFromHere = { text, evalJs -> onPlayFromHereSelection?.invoke(sib.chapterHref, text, evalJs) }
+        // Replay the primary's block stamps on this document so sliceHideJs can address the same blocks
+        // the slicer measured — without it this sibling has no data-rfl-blk stamps and renders blank.
+        fun stampThenHide() {
+            slicePaths[primary]?.let { paths ->
+                sib.evaluateJavascript(ContinuousStyleInjector.stampFlatBlocksJs(paths), null as ((String?) -> Unit)?)
+            }
+            injectSliceCss(sib, slice)
+        }
         var styledAtDomReady = false
         sib.onDomReady = {
             if (!styledAtDomReady) {
@@ -726,13 +821,13 @@ internal class ContinuousWindowController(
                     ContinuousStyleInjector.buildStyleSetJs(formattingPrefs),
                     domReadyMeasure = true,
                 )
-                injectSliceCss(sib, slice)
+                stampThenHide()
             }
         }
         sib.onPageFinished = {
             val styleJs = ContinuousStyleInjector.buildStyleSetJs(formattingPrefs)
             if (styledAtDomReady) sib.remeasure() else sib.injectStylesAndMeasure(styleJs)
-            injectSliceCss(sib, slice)
+            stampThenHide()
             sib.evaluateJavascript(SELECTION_SPAN_TRACKER_JS, null as ((String?) -> Unit)?)
             decorations.onChapterLoaded(sib, onAnnotationsApplied = { onAnnotationHighlightsApplied(sib) })
         }
@@ -756,12 +851,69 @@ internal class ContinuousWindowController(
     }
 
     /**
-     * No-op since chapter slicing replaced internal-scroll windowing (the Chromium-drift source).
-     * Every chapter now renders at full height — one WebView if it fits the GPU limit, else stacked
-     * slice sub-WebViews positioned once in [rebuildSlices] — all at internal-scroll 0, so there is
-     * no render window to slide. Kept as a named seam because the scroll/measure paths still call it.
+     * Bound the number of simultaneously-live slice sub-WebViews to those near the viewport.
+     *
+     * A chapter taller than the GPU raster cap is split into stacked slices ([rebuildSlices]). Each
+     * slice is a WebView that loads the FULL chapter document and CSS-hides all but its band, so a very
+     * tall chapter (ch04 in the field repro: ~105 000 px → 26 slices) with the 3-chapter window put ~50
+     * full-chapter documents live in a single renderer process at once. That exceeds Chromium's shared
+     * tile budget (`tile_manager.cc "tile memory limits exceeded"`) and the over-budget tiles paint
+     * WHITE mid-chapter — and no view-visibility or laid-out-height trick frees them, because the
+     * documents stay loaded (verified: 50 live targets, blank persisting, with both INVISIBLE and 1-px
+     * collapse). So this materialises on demand: a slice inside [viewport ± margin]
+     * ([ContinuousPositionTracker.materializedSliceIndices]) gets a live WebView loaded for it; a slice
+     * that leaves the window is detached and recycled (its document released). The full-height slot
+     * carries the chapter geometry whether or not its slices are live, so the outer scroll is
+     * untouched. The primary (slice 0) is always live — it anchors the chapter's identity and the slot
+     * height, and chapter opens land on it.
+     *
+     * Driven by the scroll, initial-land and post-measure paths.
      */
-    private fun syncChapterWindows() = Unit
+    private fun syncChapterWindows() {
+        if (sliceSiblings.isEmpty()) return
+        val vh = port.viewportHeightPx
+        if (vh <= 0) return
+        val scrollY = port.currentScrollY
+        var slotTop = 0
+        for (i in webViews.indices) {
+            val primary = webViews[i]
+            val slices = sliceDefs[primary]
+            val live = sliceSiblings[primary]
+            if (slices != null && live != null && slices.size > 1) {
+                val inWindow = ContinuousPositionTracker.materializedSliceIndices(slices, slotTop, scrollY, vh)
+                val slot = primary.parent as? android.view.ViewGroup
+                for (k in 1 until slices.size) {
+                    val want = k in inWindow
+                    val have = live.containsKey(k)
+                    if (want && !have && slot != null) {
+                        val top = slices.take(k).sumOf { it.heightPx }
+                        live[k] = makeSliceSibling(primary, slot, top, slices[k])
+                    } else if (!want && have) {
+                        val sib = live.remove(k) ?: continue
+                        (sib.parent as? android.view.ViewGroup)?.removeView(sib)
+                        recycle(sib)
+                    }
+                }
+                // Each slice renders at internal-scroll 0, so Chromium treats its whole height as the
+                // viewport and rasters all of it. A loaded slice that isn't actually on screen (only in
+                // the materialise margin, or the primary's slice 0 while the reader is deep in the
+                // chapter) still full-rasters and, together, they exhaust the shared tile budget so the
+                // on-screen slice's rows get dropped (blank). Mark every live slice INVISIBLE unless it
+                // intersects the real viewport, so only the 1–2 visible slices compete for tiles.
+                var sTop = slotTop
+                for (k in slices.indices) {
+                    val wv = if (k == 0) primary else live[k]
+                    if (wv != null) {
+                        val onScreen = sTop < scrollY + vh && sTop + slices[k].heightPx > scrollY
+                        val target = if (onScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        if (wv.visibility != target) wv.visibility = target
+                    }
+                    sTop += slices[k].heightPx
+                }
+            }
+            slotTop += measuredHeights.getOrElse(i) { 0 }
+        }
+    }
 
     /**
      * Chromium moved a chapter WebView's own scroll offset. Applies
@@ -828,6 +980,8 @@ internal class ContinuousWindowController(
         wv.onInternalScroll = null
         wv.windowOffsetPx = 0
         wv.translationY = 0f
+        wv.visibility = android.view.View.VISIBLE
+        wv.restoreDefaultOffscreenPreRaster()
         wv.scrollTo(0, 0)
         // Release the WebView's DOM + rasterized tiles before pooling. Without this, a pooled view
         // keeps its previous chapter's full-height tile pyramid resident (setOffscreenPreRaster is
@@ -1407,7 +1561,12 @@ internal class ContinuousWindowController(
         query: (ChapterWebView, (Int?) -> Unit) -> Unit,
         callback: (Int?) -> Unit,
     ) {
-        val siblings = sliceSiblings[primary].orEmpty()
+        // Only the currently-materialised slices can resolve a DOM offset; a slice whose WebView isn't
+        // live (far from the viewport) has no DOM to query, and the primary CSS-hides out-of-band blocks
+        // (display:none → no layout box), so they can't be resolved there either. Callers fall back to
+        // progression/anchor geometry when this returns null, which lands close enough that the target
+        // slice then materialises for any follow-up interaction.
+        val siblings = sliceSiblings[primary]?.values?.toList().orEmpty()
         fun tryAt(i: Int) {
             if (i >= siblings.size) {
                 callback(null)
