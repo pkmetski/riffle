@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -1014,6 +1015,7 @@ internal fun AnnotatedBookTile(book: AnnotatedBook, token: String, onClick: () -
                 isAudiobook = false,
                 modifier = Modifier.fillMaxSize(),
                 instrumentationKey = book.itemId,
+                contentScale = ContentScale.Fit,
             )
             Box(
                 modifier = Modifier
@@ -1085,6 +1087,7 @@ private fun SeriesGridTile(series: Series, token: String, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 instrumentationKind = "series",
                 instrumentationKey = series.id,
+                contentScale = ContentScale.Fit,
             )
         }
         // Caption is outside the merge: iOS builds the label from contentDescription AND text,

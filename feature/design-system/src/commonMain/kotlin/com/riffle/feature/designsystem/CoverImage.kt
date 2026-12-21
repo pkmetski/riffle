@@ -3,6 +3,10 @@ package com.riffle.feature.designsystem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -65,9 +69,24 @@ fun CoverImage(
     // A Box, not two siblings: the artwork is drawn *over* the placeholder, so a caller that is
     // a Column or a Row would otherwise stack them instead of layering them.
     Box(modifier = modifier) {
-        DefaultCoverPlaceholder(isAudiobook = isAudiobook, modifier = Modifier.fillMaxSize())
+        // The gradient is a fallback for a missing/loading/failed cover, not a permanent backdrop.
+        // Once the cover resolves it is removed so a Fit-scaled cover's letterbox is transparent
+        // and flush with the library background instead of showing the gradient as side/top bands.
+        var loaded by remember(url) { mutableStateOf(false) }
+        if (!loaded) {
+            DefaultCoverPlaceholder(isAudiobook = isAudiobook, modifier = Modifier.fillMaxSize())
+        }
         if (!url.isNullOrBlank()) {
-            RemoteCover(url, token, contentDescription, instrumentationKind, instrumentationKey, contentScale, onImageSizeResolved)
+            RemoteCover(
+                url,
+                token,
+                contentDescription,
+                instrumentationKind,
+                instrumentationKey,
+                contentScale,
+                onImageSizeResolved,
+                onLoaded = { loaded = true },
+            )
         }
     }
 }
@@ -81,6 +100,7 @@ private fun RemoteCover(
     instrumentationKey: String?,
     contentScale: ContentScale,
     onImageSizeResolved: ((widthPx: Int, heightPx: Int) -> Unit)?,
+    onLoaded: () -> Unit,
 ) {
     val reporter = LocalCoverLoadReporter.current
     val header = token.asAuthHeader()
@@ -121,6 +141,7 @@ private fun RemoteCover(
         contentDescription = contentDescription,
         contentScale = contentScale,
         onSuccess = { state ->
+            onLoaded()
             val image = state.result.image
             if (image.width > 0 && image.height > 0) {
                 onImageSizeResolved?.invoke(image.width, image.height)
