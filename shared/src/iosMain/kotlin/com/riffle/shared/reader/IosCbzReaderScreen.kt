@@ -150,7 +150,7 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
 
     val coroutineScope = rememberCoroutineScope()
     var reportSheetOpen by remember { mutableStateOf(false) }
-    var reportData by remember { mutableStateOf<Pair<PanelBinaryMask, ByteArray>?>(null) }
+    var reportData by remember { mutableStateOf<Pair<PanelBinaryMask, ImageBitmap>?>(null) }
     val currentPagePanels by vm.currentPagePanels.collectAsState()
 
     val pageContent: @Composable (Modifier, Int) -> Unit = { modifier, page ->
@@ -186,11 +186,13 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
                         onClick = {
                             menuOpen = false
                             coroutineScope.launch(Dispatchers.IO) {
-                                val result = vm.generateMaskPng(currentPage)
-                                if (result != null) {
-                                    reportData = result
-                                    reportSheetOpen = true
-                                }
+                                val result = vm.generatePageReportData(currentPage) ?: return@launch
+                                val (mask, pageBytes) = result
+                                val pageBitmap = runCatching {
+                                    SkiaImage.makeFromEncoded(pageBytes).toComposeImageBitmap()
+                                }.getOrNull() ?: return@launch
+                                reportData = mask to pageBitmap
+                                reportSheetOpen = true
                             }
                         },
                     )
@@ -211,12 +213,9 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
 
     val data = reportData
     if (reportSheetOpen && data != null) {
-        val (mask, maskPng) = data
+        val (mask, pageBitmap) = data
         val selectFailureTypeMessage = stringResource(ReaderRes.string.error_select_failure_type)
         val markFalsePanelMessage = stringResource(ReaderRes.string.error_mark_false_panel)
-        val maskBitmap = remember(mask) {
-            SkiaImage.makeFromEncoded(maskPng).toComposeImageBitmap()
-        }
         val panelReportVm = remember(currentPage, selectFailureTypeMessage) {
             PanelReportViewModel(
                 bookId = vm.bookId,
@@ -235,7 +234,7 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
         }
         PanelReportSheet(
             viewModel = panelReportVm,
-            maskBitmap = maskBitmap,
+            pageBitmap = pageBitmap,
             maskWidth = mask.width,
             maskHeight = mask.height,
             onSubmit = { panelReportVm.submit() },

@@ -11,11 +11,9 @@ package com.riffle.core.domain.comic.panel
 interface PanelMaskService {
 
     /**
-     * Decode [rawImageBytes], binarize the page, and return the [PanelBinaryMask]
-     * together with its PNG-encoded bytes. Returns null if the page is a uniform
-     * solid (binarizer returns null) or on I/O error.
-     *
-     * Must be called off the main thread.
+     * Decode [rawImageBytes] and binarize the page into a [PanelBinaryMask], used for the
+     * report sheet's coordinate space. Returns null if the page is a uniform solid (binarizer
+     * returns null) or on I/O error. Must be called off the main thread.
      */
-    suspend fun generateMask(pageIndex: Int, rawImageBytes: ByteArray): Pair<PanelBinaryMask, ByteArray>?
+    suspend fun generateMask(pageIndex: Int, rawImageBytes: ByteArray): PanelBinaryMask?
 }

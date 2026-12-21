@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
@@ -47,7 +48,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.riffle.core.data.comic.panel.PanelMaskEncoder
 import com.riffle.core.domain.comic.ComicPageSource
 import com.riffle.core.domain.comic.panel.PanelBinaryMask
 import com.riffle.core.domain.comic.panel.PanelSource
@@ -132,7 +132,7 @@ fun CbzReaderScreen(
     val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
     val coroutineScope = rememberCoroutineScope()
     var reportSheetOpen by remember { mutableStateOf(false) }
-    var reportData by remember { mutableStateOf<Pair<PanelBinaryMask, ByteArray>?>(null) }
+    var reportData by remember { mutableStateOf<Pair<PanelBinaryMask, ImageBitmap>?>(null) }
 
     CbzReaderScreen(
         viewModel = viewModel,
@@ -180,11 +180,13 @@ fun CbzReaderScreen(
                         onClick = {
                             menuOpen = false
                             coroutineScope.launch(Dispatchers.IO) {
-                                val result = viewModel.generateMaskPng(currentPage)
-                                if (result != null) {
-                                    reportData = result
-                                    reportSheetOpen = true
-                                }
+                                val result = viewModel.generatePageReportData(currentPage) ?: return@launch
+                                val (mask, pageBytes) = result
+                                val pageBitmap = BitmapFactory
+                                    .decodeByteArray(pageBytes, 0, pageBytes.size)
+                                    ?.asImageBitmap() ?: return@launch
+                                reportData = mask to pageBitmap
+                                reportSheetOpen = true
                             }
                         },
                     )
@@ -196,14 +198,9 @@ fun CbzReaderScreen(
 
     val data = reportData
     if (reportSheetOpen && data != null) {
-        val (mask, _) = data
+        val (mask, pageBitmap) = data
         val selectFailureTypeMessage = stringResource(com.riffle.app.R.string.error_select_failure_type)
         val markFalsePanelMessage = stringResource(com.riffle.app.R.string.error_mark_false_panel)
-        val maskBitmap = remember(mask) {
-            val pixels = PanelMaskEncoder.toArgbPixels(mask)
-            android.graphics.Bitmap.createBitmap(pixels, mask.width, mask.height, android.graphics.Bitmap.Config.ARGB_8888)
-                .asImageBitmap()
-        }
         val rawPanels = viewModel.currentPagePanels.collectAsState().value
         val panelReportVm = remember(currentPage, selectFailureTypeMessage) {
             PanelReportViewModel(
@@ -223,7 +220,7 @@ fun CbzReaderScreen(
         }
         PanelReportSheet(
             viewModel = panelReportVm,
-            maskBitmap = maskBitmap,
+            pageBitmap = pageBitmap,
             maskWidth = mask.width,
             maskHeight = mask.height,
             onSubmit = { panelReportVm.submit() },
