@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class AbsApiClientTest {
 
     @Test
-    fun `login success returns user id and access token`() = runTest {
+    fun `login success returns user id and token`() = runTest {
         val (_, client) = mockAbsClient(
             """{"user":{"id":"user-123","username":"admin","accessToken":"tok-abc"}}""" to HttpStatusCode.OK,
         )
