@@ -47,7 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.riffle.core.data.comic.panel.PanelMaskEncoder
 import com.riffle.core.domain.comic.ComicPageSource
 import com.riffle.core.domain.comic.panel.PanelBinaryMask
 import com.riffle.core.domain.comic.panel.PanelSource
@@ -180,7 +179,7 @@ fun CbzReaderScreen(
                         onClick = {
                             menuOpen = false
                             coroutineScope.launch(Dispatchers.IO) {
-                                val result = viewModel.generateMaskPng(currentPage)
+                                val result = viewModel.generatePageReportData(currentPage)
                                 if (result != null) {
                                     reportData = result
                                     reportSheetOpen = true
@@ -196,13 +195,11 @@ fun CbzReaderScreen(
 
     val data = reportData
     if (reportSheetOpen && data != null) {
-        val (mask, _) = data
+        val (mask, pageBytes) = data
         val selectFailureTypeMessage = stringResource(com.riffle.app.R.string.error_select_failure_type)
         val markFalsePanelMessage = stringResource(com.riffle.app.R.string.error_mark_false_panel)
-        val maskBitmap = remember(mask) {
-            val pixels = PanelMaskEncoder.toArgbPixels(mask)
-            android.graphics.Bitmap.createBitmap(pixels, mask.width, mask.height, android.graphics.Bitmap.Config.ARGB_8888)
-                .asImageBitmap()
+        val pageBitmap = remember(pageBytes) {
+            BitmapFactory.decodeByteArray(pageBytes, 0, pageBytes.size).asImageBitmap()
         }
         val rawPanels = viewModel.currentPagePanels.collectAsState().value
         val panelReportVm = remember(currentPage, selectFailureTypeMessage) {
@@ -223,7 +220,7 @@ fun CbzReaderScreen(
         }
         PanelReportSheet(
             viewModel = panelReportVm,
-            maskBitmap = maskBitmap,
+            pageBitmap = pageBitmap,
             maskWidth = mask.width,
             maskHeight = mask.height,
             onSubmit = { panelReportVm.submit() },

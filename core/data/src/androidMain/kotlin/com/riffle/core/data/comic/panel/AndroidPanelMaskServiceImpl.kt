@@ -17,9 +17,8 @@ class AndroidPanelMaskServiceImpl constructor(
     override suspend fun generateMask(
         pageIndex: Int,
         rawImageBytes: ByteArray,
-    ): Pair<PanelBinaryMask, ByteArray>? = withContext(dispatchers.io) {
+    ): PanelBinaryMask? = withContext(dispatchers.io) {
         val decoded = decoder.decode(rawImageBytes) ?: return@withContext null
-        val mask = PanelMaskBinarizer(config).binarize(decoded.grid) ?: return@withContext null
-        mask to PanelMaskEncoder.encode(mask)
+        PanelMaskBinarizer(config).binarize(decoded.grid)
     }
 }

@@ -186,7 +186,7 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
                         onClick = {
                             menuOpen = false
                             coroutineScope.launch(Dispatchers.IO) {
-                                val result = vm.generateMaskPng(currentPage)
+                                val result = vm.generatePageReportData(currentPage)
                                 if (result != null) {
                                     reportData = result
                                     reportSheetOpen = true
@@ -211,11 +211,11 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
 
     val data = reportData
     if (reportSheetOpen && data != null) {
-        val (mask, maskPng) = data
+        val (mask, pageBytes) = data
         val selectFailureTypeMessage = stringResource(ReaderRes.string.error_select_failure_type)
         val markFalsePanelMessage = stringResource(ReaderRes.string.error_mark_false_panel)
-        val maskBitmap = remember(mask) {
-            SkiaImage.makeFromEncoded(maskPng).toComposeImageBitmap()
+        val pageBitmap = remember(pageBytes) {
+            SkiaImage.makeFromEncoded(pageBytes).toComposeImageBitmap()
         }
         val panelReportVm = remember(currentPage, selectFailureTypeMessage) {
             PanelReportViewModel(
@@ -235,7 +235,7 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
         }
         PanelReportSheet(
             viewModel = panelReportVm,
-            maskBitmap = maskBitmap,
+            pageBitmap = pageBitmap,
             maskWidth = mask.width,
             maskHeight = mask.height,
             onSubmit = { panelReportVm.submit() },

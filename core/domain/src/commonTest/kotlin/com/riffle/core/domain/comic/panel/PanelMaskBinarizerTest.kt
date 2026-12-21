@@ -74,7 +74,7 @@ class PanelMaskBinarizerTest {
         assertEquals(4, expected.panels.size, "ground truth must be 4 panels")
 
         val mask = PanelMaskBinarizer().binarize(original)!!
-        // Re-encode mask as a PixelGrid matching PanelMaskEncoder.encode(): content=0, gutter=255.
+        // Re-encode mask as a PixelGrid: content=0 (black), gutter=255 (white).
         val maskGrid = PixelGrid(mask.width, mask.height, ByteArray(mask.data.size) { i ->
             if (mask.data[i] == 1.toByte()) 0 else 255.toByte().toInt().toByte()
         })

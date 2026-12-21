@@ -92,7 +92,7 @@ fun PanelDetectionFailureType.localizedLabel(): String = stringResource(
 @Composable
 fun PanelReportSheet(
     viewModel: PanelReportViewModel,
-    maskBitmap: ImageBitmap,
+    pageBitmap: ImageBitmap,
     maskWidth: Int,
     maskHeight: Int,
     onSubmit: () -> Unit,
@@ -287,7 +287,7 @@ fun PanelReportSheet(
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     drawImage(
-                        image = maskBitmap,
+                        image = pageBitmap,
                         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                     )
 

@@ -242,18 +242,15 @@ class CbzReaderViewModel constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /**
-     * Produces the binarized mask for the report sheet via [PanelMaskService], which uses
-     * the same detection pipeline as the detector so the reported mask is byte-identical to
-     * what was used on-device. See [AndroidPanelMaskServiceImpl] for the invariant details
-     * (issues #783/#784/#786).
-     *
-     * Returns null if the page is a uniform solid or on I/O error.
+     * Returns the detection mask (for coordinate space) paired with the raw page bytes the report
+     * sheet renders as its background. Null when the page is a uniform solid (no mask) or on I/O error.
      */
-    suspend fun generateMaskPng(pageIndex: Int): Pair<PanelBinaryMask, ByteArray>? =
+    suspend fun generatePageReportData(pageIndex: Int): Pair<PanelBinaryMask, ByteArray>? =
         withContext(dispatchers.io) {
             val imageSource = (_state.value as? CbzReaderState.Ready)?.imageSource ?: return@withContext null
             val rawBytes = runCatching { imageSource.imageBytes(pageIndex) }.getOrNull() ?: return@withContext null
-            panelMaskService.generateMask(pageIndex, rawBytes)
+            val mask = panelMaskService.generateMask(pageIndex, rawBytes) ?: return@withContext null
+            mask to rawBytes
         }
 
     init {

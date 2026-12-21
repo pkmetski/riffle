@@ -8,7 +8,7 @@ import com.riffle.core.domain.comic.panel.PanelMaskBinarizer
 import com.riffle.core.domain.comic.panel.PanelMaskService
 import kotlinx.coroutines.withContext
 
-/** iOS counterpart to `AndroidPanelMaskServiceImpl` — same decode → binarize → encode pipeline. */
+/** iOS counterpart to `AndroidPanelMaskServiceImpl` — same decode → binarize pipeline. */
 class IosPanelMaskServiceImpl(
     private val config: PanelDetectionConfig,
     private val decoder: PageImageDecoder,
@@ -18,10 +18,8 @@ class IosPanelMaskServiceImpl(
     override suspend fun generateMask(
         pageIndex: Int,
         rawImageBytes: ByteArray,
-    ): Pair<PanelBinaryMask, ByteArray>? = withContext(dispatchers.io) {
+    ): PanelBinaryMask? = withContext(dispatchers.io) {
         val decoded = decoder.decode(rawImageBytes) ?: return@withContext null
-        val mask = PanelMaskBinarizer(config).binarize(decoded.grid) ?: return@withContext null
-        val png = IosPanelMaskEncoder.encode(mask) ?: return@withContext null
-        mask to png
+        PanelMaskBinarizer(config).binarize(decoded.grid)
     }
 }
