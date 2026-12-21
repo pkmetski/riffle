@@ -49,6 +49,18 @@ class KeystoreTokenStorage constructor(
     override suspend fun deletePassword(sourceId: String) =
         withContext(dispatchers.io) { prefs.edit().remove(passwordKey(sourceId)).apply() }
 
+    override suspend fun saveRefreshToken(sourceId: String, refreshToken: String) =
+        withContext(dispatchers.io) { prefs.edit().putString(refreshKey(sourceId), refreshToken).apply() }
+
+    override suspend fun getRefreshToken(sourceId: String): String? =
+        withContext(dispatchers.io) { prefs.getString(refreshKey(sourceId), null) }
+
+    override suspend fun deleteRefreshToken(sourceId: String) =
+        withContext(dispatchers.io) { prefs.edit().remove(refreshKey(sourceId)).apply() }
+
     /** Distinct key prefix so passwords never collide with the bare-sourceId token keys. */
     private fun passwordKey(sourceId: String): String = "password:$sourceId"
+
+    /** Distinct key prefix so refresh tokens never collide with the bare-sourceId access-token keys. */
+    private fun refreshKey(sourceId: String): String = "refresh:$sourceId"
 }

@@ -76,6 +76,7 @@ class CredentialedSourceInstaller constructor(
         // writes credentials-first closes the race so the first flow read already sees the token.
         tokenStorage.saveToken(id, pending.token)
         tokenStorage.savePassword(id, pending.password)
+        pending.refreshToken?.let { tokenStorage.saveRefreshToken(id, it) }
         // A Storyteller Source is a Settings-only readaloud backend (ADR 0032) — it must never
         // become the active browsable Source, not even as the first source added. Other
         // credentialed sources keep the "first source becomes active" convenience.

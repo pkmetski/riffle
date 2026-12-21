@@ -310,7 +310,10 @@ private fun iosLibraryModule(
     single<IosShareSheetPresenter> { shareSheetPresenter }
     single { createDefaultHttpClient() }
     single<HttpClient>(named("streamingHttpClient")) { createStreamingHttpClient() }
-    single { AbsApiClient(get()) }
+    single { AbsApiClient(get()) { get<com.riffle.core.network.AbsTokenRefresher>() } }
+    single<com.riffle.core.network.AbsTokenRefresher> {
+        com.riffle.core.data.AbsTokenRefresherImpl(get(), get(), get<AbsApiClient>())
+    }
     single<AbsApi> { get<AbsApiClient>() }
     single<AbsLibraryApi> { get<AbsApiClient>() }
     // Needed by AbsCommonCatalogFactory for Catalog.connectivityCheck.

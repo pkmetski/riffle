@@ -68,6 +68,7 @@ class IosSourceRepositoryImpl(
         // Save credentials before inserting the row so the first observer read already sees the token.
         tokenStorage.saveToken(id, pending.token)
         tokenStorage.savePassword(id, pending.password)
+        pending.refreshToken?.let { tokenStorage.saveRefreshToken(id, it) }
         return try {
             val entity = SourceEntity(
                 id = id,
@@ -88,6 +89,7 @@ class IosSourceRepositoryImpl(
         } catch (t: Throwable) {
             tokenStorage.deleteToken(id)
             tokenStorage.deletePassword(id)
+            tokenStorage.deleteRefreshToken(id)
             CommitSourceResult.Failure(t)
         }
     }
@@ -104,6 +106,7 @@ class IosSourceRepositoryImpl(
         dao.deleteSourceGraph(sourceId)
         tokenStorage.deleteToken(sourceId)
         tokenStorage.deletePassword(sourceId)
+        tokenStorage.deleteRefreshToken(sourceId)
         // The file stores live outside the database, so the graph delete above doesn't touch
         // them — purge the source's downloaded/cached files so they don't leak on disk (#1101).
         filesCleaner.deleteAllForSource(sourceId)
