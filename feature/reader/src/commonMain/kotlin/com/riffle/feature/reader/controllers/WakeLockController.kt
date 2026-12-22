@@ -1,4 +1,4 @@
-package com.riffle.app.feature.reader.controllers
+package com.riffle.feature.reader.controllers
 
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.autoscroll.AutoScrollState

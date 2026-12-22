@@ -3,6 +3,7 @@
 package com.riffle.app.feature.reader.session
 
 import com.riffle.feature.reader.PositionSaveCoordinator
+import com.riffle.feature.reader.session.ServerJumpCoordinator
 import com.riffle.app.feature.reader.computeTotalProgression
 import com.riffle.core.domain.ReadingPositionStore
 import kotlinx.coroutines.CoroutineScope
@@ -10,9 +11,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 import org.readium.r2.shared.publication.Locator
 
 /**
@@ -37,7 +40,8 @@ class PositionOrchestrator constructor(
     }
 
     val serverJump: ServerJumpCoordinator = ServerJumpCoordinator()
-    val resumeRestorer: ResumeRestorer = ResumeRestorer(refire = { serverJump.requestJump(it) })
+    val resumeRestorer: ResumeRestorer =
+        ResumeRestorer(refire = { serverJump.requestJump(it.toJSON().toString()) })
 
     /**
      * Serializes local position saves (dispatched from [onPositionChanged] via [scope.launch]) with
@@ -70,8 +74,10 @@ class PositionOrchestrator constructor(
     private val _currentLocatorTotalProgression = MutableStateFlow<Float?>(null)
     val currentLocatorTotalProgression: StateFlow<Float?> = _currentLocatorTotalProgression
 
-    /** Facade — see [ServerJumpCoordinator.serverLocatorEvents]. */
+    /** Facade — see [ServerJumpCoordinator.serverLocatorEvents]. Parses the shared [LocatorJson]
+     *  currency back to a Readium [Locator] at the Android host boundary. */
     val serverLocatorEvents: Flow<Locator> get() = serverJump.serverLocatorEvents
+        .mapNotNull { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
 
     // Private mutable backing; also exposed to the VM via snapshotLastLocator().
     @Volatile private var lastLocator: Locator? = null
@@ -186,7 +192,7 @@ class PositionOrchestrator constructor(
     // ---- Facade delegations preserved so the VM's call sites don't churn ---------------------
 
     /** @see ServerJumpCoordinator.requestJump */
-    fun requestServerJump(locator: Locator) = serverJump.requestJump(locator)
+    fun requestServerJump(locator: Locator) = serverJump.requestJump(locator.toJSON().toString())
 
     /**
      * @see ServerJumpCoordinator.requestJumpWithSuppressCheck. When the jump is honored, also
@@ -195,7 +201,7 @@ class PositionOrchestrator constructor(
      * push it back over the fresh server value on the next sync (#528).
      */
     fun requestServerJumpWithSuppressCheck(locator: Locator) {
-        if (serverJump.requestJumpWithSuppressCheck(locator)) {
+        if (serverJump.requestJumpWithSuppressCheck(locator.toJSON().toString())) {
             lastLocator = locator
         }
     }

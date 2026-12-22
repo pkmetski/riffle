@@ -1,49 +1,51 @@
-@file:OptIn(org.readium.r2.shared.ExperimentalReadiumApi::class)
+package com.riffle.feature.reader.session
 
-package com.riffle.app.feature.reader.session
-
+import com.riffle.feature.reader.LocatorJson
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
-import org.readium.r2.shared.publication.Locator
+import kotlin.concurrent.Volatile
 
 /**
- * Owns the server-win jump seam: the channel that carries remote-win Locators to the
- * EpubNavigatorFragment, the [suppressNextServerLocator] latch that lets an explicit openAtCfi
- * survive the first sync round, and the [pendingServerJumpStamp] that lets a resulting
- * onPositionChanged persist the adopted server timestamp instead of `now`.
+ * Owns the server-win jump seam: the channel that carries remote-win locators to the navigator,
+ * the [suppressNextServerLocator] latch that lets an explicit openAtCfi survive the first sync
+ * round, and the [pendingServerJumpStamp] that lets a resulting onPositionChanged persist the
+ * adopted server timestamp instead of `now`.
  *
  * Split out of [PositionOrchestrator] as part of #376 to separate remote-win jump policy from the
- * canonical position stream and from the resume-restore watcher.
+ * canonical position stream and from the resume-restore watcher. Lifted to commonMain (#1410);
+ * the currency is [LocatorJson] (Readium Locator serialised to JSON) so no platform types leak in.
  */
 class ServerJumpCoordinator {
 
     /**
      * Carries server-win jumps (sync cycle + Storyteller loop + background-return restore) to the
-     * EpubNavigatorFragment. A conflated channel so a request survives until the screen's collector
-     * receives it — a reopen can emit before the collector re-subscribes after a config change.
+     * navigator. A conflated channel so a request survives until the screen's collector receives
+     * it — a reopen can emit before the collector re-subscribes after a config change.
      */
-    private val channel = Channel<Locator>(Channel.CONFLATED)
-    val serverLocatorEvents: Flow<Locator> = channel.receiveAsFlow()
+    private val channel = Channel<LocatorJson>(Channel.CONFLATED)
+    val serverLocatorEvents: Flow<LocatorJson> = channel.receiveAsFlow()
 
     /**
      * True when this reader was opened with an explicit openAtCfi (e.g. a library annotation tap or
      * a search-result jump). Consumed (and cleared) by [requestJumpWithSuppressCheck].
      */
-    @Volatile private var suppressNextServerLocator: Boolean = false
+    @Volatile
+    private var suppressNextServerLocator: Boolean = false
 
     /**
      * Set to the winning server timestamp when the cycle drives a remote-win jump; consumed by the
      * jump's resulting onPositionChanged. That emission persists the CFI but keeps this server
      * timestamp instead of stamping `now`.
      */
-    @Volatile private var pendingServerJumpStamp: Long? = null
+    @Volatile
+    private var pendingServerJumpStamp: Long? = null
 
     /**
      * Send [locator] through the server-locator channel unconditionally. Used by sync cycles that
      * want to jump the reader to a remote-win position.
      */
-    fun requestJump(locator: Locator) {
+    fun requestJump(locator: LocatorJson) {
         channel.trySend(locator)
     }
 
@@ -54,7 +56,7 @@ class ServerJumpCoordinator {
      * locator into in-memory state so a fast reader-close doesn't save the stale pre-jump
      * position — #528); `false` when the jump was suppressed.
      */
-    fun requestJumpWithSuppressCheck(locator: Locator): Boolean {
+    fun requestJumpWithSuppressCheck(locator: LocatorJson): Boolean {
         if (suppressNextServerLocator) {
             suppressNextServerLocator = false
             return false
