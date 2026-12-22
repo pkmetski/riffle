@@ -384,6 +384,10 @@ class JsonPanelStore constructor(
          *      vertical gutter run (the open panel's reachable background read as gutter) is now split
          *      at the edge adjacent to the solid block (issue #1453). v46 caches hold the merged
          *      full-width panel; re-detect.
+         * v48: diagonally-adjacent panels whose axis-aligned bboxes overlap in a thin strip are now
+         *      clipped side-by-side instead of collapsing the whole page to Fallback when the strip
+         *      exceeds overlapRejectFraction. v47 caches of such pages hold a whole-page Fallback;
+         *      re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
