@@ -2424,38 +2424,43 @@ class PanelDetector(
                     val cyB = b.y + b.height / 2.0
                     val horizontalSeparation = kotlin.math.abs(cxA - cxB) >= kotlin.math.abs(cyA - cyB)
 
-                    val resolved: Pair<PanelRegion, PanelRegion>? = if (horizontalSeparation) {
+                    fun tryHorizontalCut(): Pair<PanelRegion, PanelRegion>? {
                         val stripW = ix1 - ix0
-                        if (stripW > minOf(a.width, b.width) / 2) null
-                        else {
-                            val cut = (ix0 + ix1) / 2
-                            val left = if (cxA <= cxB) a else b
-                            val right = if (cxA <= cxB) b else a
-                            val newLeftW = cut - left.x
-                            val newRightW = right.right - cut
-                            if (newLeftW < minWidth || newRightW < minWidth) null
-                            else {
-                                val nl = PanelRegion(left.x, left.y, newLeftW, left.height)
-                                val nr = PanelRegion(cut, right.y, newRightW, right.height)
-                                if (left === a) nl to nr else nr to nl
-                            }
-                        }
-                    } else {
+                        if (stripW > minOf(a.width, b.width) / 2) return null
+                        val cut = (ix0 + ix1) / 2
+                        val left = if (cxA <= cxB) a else b
+                        val right = if (cxA <= cxB) b else a
+                        val newLeftW = cut - left.x
+                        val newRightW = right.right - cut
+                        if (newLeftW < minWidth || newRightW < minWidth) return null
+                        val nl = PanelRegion(left.x, left.y, newLeftW, left.height)
+                        val nr = PanelRegion(cut, right.y, newRightW, right.height)
+                        return if (left === a) nl to nr else nr to nl
+                    }
+
+                    fun tryVerticalCut(): Pair<PanelRegion, PanelRegion>? {
                         val stripH = iy1 - iy0
-                        if (stripH > minOf(a.height, b.height) / 2) null
-                        else {
-                            val cut = (iy0 + iy1) / 2
-                            val top = if (cyA <= cyB) a else b
-                            val bot = if (cyA <= cyB) b else a
-                            val newTopH = cut - top.y
-                            val newBotH = bot.bottom - cut
-                            if (newTopH < minHeight || newBotH < minHeight) null
-                            else {
-                                val nt = PanelRegion(top.x, top.y, top.width, newTopH)
-                                val nb = PanelRegion(bot.x, cut, bot.width, newBotH)
-                                if (top === a) nt to nb else nb to nt
-                            }
-                        }
+                        if (stripH > minOf(a.height, b.height) / 2) return null
+                        val cut = (iy0 + iy1) / 2
+                        val top = if (cyA <= cyB) a else b
+                        val bot = if (cyA <= cyB) b else a
+                        val newTopH = cut - top.y
+                        val newBotH = bot.bottom - cut
+                        if (newTopH < minHeight || newBotH < minHeight) return null
+                        val nt = PanelRegion(top.x, top.y, top.width, newTopH)
+                        val nb = PanelRegion(bot.x, cut, bot.width, newBotH)
+                        return if (top === a) nt to nb else nb to nt
+                    }
+
+                    // Prefer the dominant-separation axis, but if its overlap strip is too fat to
+                    // cut, fall through to the perpendicular axis: a pair that is fat on one axis
+                    // and a thin sliver on the other is still resolvable, and giving up would send
+                    // the whole page to Fallback — the outcome this stage exists to prevent. A pair
+                    // that is fat on BOTH axes resolves on neither and is correctly left untouched.
+                    val resolved: Pair<PanelRegion, PanelRegion>? = if (horizontalSeparation) {
+                        tryHorizontalCut() ?: tryVerticalCut()
+                    } else {
+                        tryVerticalCut() ?: tryHorizontalCut()
                     }
                     if (resolved != null) {
                         result[i] = resolved.first
@@ -3368,11 +3373,14 @@ class PanelDetector(
         val h = cropped.height
         fun toCropX(orig: Int) = (orig / scaleX - cropped.offsetX).toInt()
         fun toCropY(orig: Int) = (orig / scaleY - cropped.offsetY).toInt()
+        // Scan the strict gutter interior [gapLeft, gapRight - 1]: gapRightOrig is panel b's first
+        // content column, so including it would dilute the gutter reading with a panel-edge column —
+        // and on a heavily downscaled narrow gutter it could leave the scan reading mostly border.
         val cxStart = toCropX(gapLeftOrig).coerceIn(0, w - 1)
-        val cxEnd = toCropX(gapRightOrig).coerceIn(0, w - 1)
+        val cxEnd = toCropX(gapRightOrig - 1).coerceIn(cxStart, w - 1)
         val cyStart = toCropY(bandTopOrig).coerceIn(0, h - 1)
         val cyEnd = toCropY(bandBottomOrig).coerceIn(0, h - 1)
-        if (cyEnd <= cyStart || cxEnd < cxStart) return false
+        if (cyEnd <= cyStart) return false
         var gutterRows = 0
         var totalRows = 0
         for (cy in cyStart..cyEnd) {

@@ -158,6 +158,26 @@ class Issue1476RegressionTest {
     }
 
     @Test
+    fun fatOnDominantAxisThinOnOtherIsClippedViaFallbackAxis() {
+        // Centers are separated mostly in x (so the dominant axis is horizontal), but the overlap
+        // is FAT in x and a thin sliver in y. The horizontal cut is too fat, so resolution must
+        // fall through to the vertical axis instead of giving up and collapsing to Fallback.
+        val a = PanelRegion(30, 60, 900, 340) // x30..930, y60..400
+        val b = PanelRegion(560, 320, 360, 300) // x560..920, y320..620 → overlap x560..930 (fat), y320..400 (thin)
+        val cxA = a.x + a.width / 2.0
+        val cxB = b.x + b.width / 2.0
+        val cyA = a.y + a.height / 2.0
+        val cyB = b.y + b.height / 2.0
+        assertTrue(abs(cxA - cxB) >= abs(cyA - cyB), "sanity: the dominant separation axis is horizontal")
+        assertTrue(a.overlapFraction(b) > 0.25, "sanity: the pair overlaps past the reject fraction before resolution")
+        val out = detector.resolveInterlockingOverlaps(listOf(a, b), pageW, pageH)
+        assertEquals(2, out.size, "both panels must survive via the perpendicular-axis cut; got $out")
+        val top = out.minByOrNull { it.y }!!
+        val btm = out.maxByOrNull { it.y }!!
+        assertTrue(top.y + top.height <= btm.y + 1, "the fallback vertical cut must remove the y overlap; got $top / $btm")
+    }
+
+    @Test
     fun fatBothAxisOverlapIsLeftForFallback() {
         // A fat overlap in BOTH axes (CC content merged across a real boundary into stacked blobs)
         // is not a thin strip on either axis, so it must be left untouched — the reject gate then
