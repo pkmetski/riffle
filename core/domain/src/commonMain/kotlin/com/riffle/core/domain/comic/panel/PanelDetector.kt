@@ -256,7 +256,7 @@ class PanelDetector(
             )
         }
 
-        val afterFalseGapMerge = mergeSharedBorderFalseGaps(regions, originalWidth)
+        val afterFalseGapMerge = mergeSharedBorderFalseGaps(regions, originalWidth, gutter, cropped, scaleX, scaleY)
         val meaningful = applyGlobalSanityChecks(afterFalseGapMerge, originalWidth, originalHeight)
         meaningful ?: return null
         return PagePanels(
@@ -2380,6 +2380,101 @@ class PanelDetector(
     }
 
     /**
+     * Clips thin-strip overlaps between side-by-side (or stacked) panels so diagonally-adjacent
+     * CCs stop overlapping. Two panels whose artwork is separated by a slanted gutter still produce
+     * axis-aligned bboxes that overlap in a narrow strip along the dividing axis; without this the
+     * strip trips [Config.overlapRejectFraction] and the whole page collapses to Fallback.
+     *
+     * A pair is resolved only when the intersection is a thin strip along the pair's separation
+     * axis (≤ half the thinner panel in that axis) AND both panels stay above the minimum panel
+     * dimension after the cut. A fat both-axis overlap — the signature of CC content merged across
+     * a real boundary into stacked blobs — is NOT thin and is left untouched so the reject gate
+     * still falls back on it.
+     */
+    internal fun resolveInterlockingOverlaps(
+        panels: List<PanelRegion>,
+        pageWidth: Int,
+        pageHeight: Int,
+    ): List<PanelRegion> {
+        if (panels.size < 2) return panels
+        val minWidth = (pageWidth * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
+        val minHeight = (pageHeight * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
+        val result = panels.toMutableList()
+        var iterations = 0
+        var changed = true
+        while (changed && iterations < result.size * result.size + 1) {
+            changed = false
+            iterations++
+            loop@ for (i in result.indices) {
+                for (j in i + 1 until result.indices.last + 1) {
+                    val a = result[i]
+                    val b = result[j]
+                    val ix0 = maxOf(a.x, b.x)
+                    val iy0 = maxOf(a.y, b.y)
+                    val ix1 = minOf(a.right, b.right)
+                    val iy1 = minOf(a.bottom, b.bottom)
+                    if (ix1 <= ix0 || iy1 <= iy0) continue
+                    val smaller = if (a.area() <= b.area()) a else b
+                    val overlap = (ix1 - ix0).toLong() * (iy1 - iy0).toLong()
+                    if (overlap.toDouble() / smaller.area().toDouble() <= config.overlapRejectFraction) continue
+
+                    val cxA = a.x + a.width / 2.0
+                    val cxB = b.x + b.width / 2.0
+                    val cyA = a.y + a.height / 2.0
+                    val cyB = b.y + b.height / 2.0
+                    val horizontalSeparation = kotlin.math.abs(cxA - cxB) >= kotlin.math.abs(cyA - cyB)
+
+                    fun tryHorizontalCut(): Pair<PanelRegion, PanelRegion>? {
+                        val stripW = ix1 - ix0
+                        if (stripW > minOf(a.width, b.width) / 2) return null
+                        val cut = (ix0 + ix1) / 2
+                        val left = if (cxA <= cxB) a else b
+                        val right = if (cxA <= cxB) b else a
+                        val newLeftW = cut - left.x
+                        val newRightW = right.right - cut
+                        if (newLeftW < minWidth || newRightW < minWidth) return null
+                        val nl = PanelRegion(left.x, left.y, newLeftW, left.height)
+                        val nr = PanelRegion(cut, right.y, newRightW, right.height)
+                        return if (left === a) nl to nr else nr to nl
+                    }
+
+                    fun tryVerticalCut(): Pair<PanelRegion, PanelRegion>? {
+                        val stripH = iy1 - iy0
+                        if (stripH > minOf(a.height, b.height) / 2) return null
+                        val cut = (iy0 + iy1) / 2
+                        val top = if (cyA <= cyB) a else b
+                        val bot = if (cyA <= cyB) b else a
+                        val newTopH = cut - top.y
+                        val newBotH = bot.bottom - cut
+                        if (newTopH < minHeight || newBotH < minHeight) return null
+                        val nt = PanelRegion(top.x, top.y, top.width, newTopH)
+                        val nb = PanelRegion(bot.x, cut, bot.width, newBotH)
+                        return if (top === a) nt to nb else nb to nt
+                    }
+
+                    // Prefer the dominant-separation axis, but if its overlap strip is too fat to
+                    // cut, fall through to the perpendicular axis: a pair that is fat on one axis
+                    // and a thin sliver on the other is still resolvable, and giving up would send
+                    // the whole page to Fallback — the outcome this stage exists to prevent. A pair
+                    // that is fat on BOTH axes resolves on neither and is correctly left untouched.
+                    val resolved: Pair<PanelRegion, PanelRegion>? = if (horizontalSeparation) {
+                        tryHorizontalCut() ?: tryVerticalCut()
+                    } else {
+                        tryVerticalCut() ?: tryHorizontalCut()
+                    }
+                    if (resolved != null) {
+                        result[i] = resolved.first
+                        result[j] = resolved.second
+                        changed = true
+                        break@loop
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /**
      * Post-detection sanity checks applied to BOTH the projection and CC paths:
      *  - drop panels smaller than [Config.minPanelDimensionFraction] of the page in both axes
      *    (noise islands that would make Panel View force blurry zooms into meaningless regions);
@@ -2428,13 +2523,21 @@ class PanelDetector(
         // once tight, once as part of the larger. Sort by area ascending and greedily keep
         // panels that don't heavily overlap any already-kept panel. The tight (smaller) ones
         // survive; merged big-bbox duplicates are dropped.
-        val meaningful = deduplicateOverlapping(filtered)
-        if (meaningful.isEmpty()) return null
+        val deduped = deduplicateOverlapping(filtered)
+        if (deduped.isEmpty()) return null
 
-        if (meaningful.size == 1) {
-            val fraction = meaningful[0].area().toDouble() / pageArea.toDouble()
+        if (deduped.size == 1) {
+            val fraction = deduped[0].area().toDouble() / pageArea.toDouble()
             if (fraction >= config.wholePagePanelThreshold) return null
         }
+
+        // Diagonally-adjacent panels (distinct CCs separated by a slanted gutter) have
+        // axis-aligned bboxes that overlap in a thin strip even though the artwork does not.
+        // Clip that strip at its midline so the pair becomes side-by-side, rather than discarding
+        // every panel on the page to a whole-page Fallback. A fat both-axis overlap (stacked
+        // blobs from CC merging across a boundary) is not a thin strip and is left untouched, so
+        // the reject gate below still falls back on genuinely confused detections.
+        val meaningful = resolveInterlockingOverlaps(deduped, originalWidth, originalHeight)
 
         for (i in meaningful.indices) {
             for (j in i + 1 until meaningful.size) {
@@ -3145,6 +3248,10 @@ class PanelDetector(
     internal fun mergeSharedBorderFalseGaps(
         panels: List<PanelRegion>,
         pageWidth: Int,
+        gutter: BooleanArray? = null,
+        cropped: CroppedMask? = null,
+        scaleX: Double = 1.0,
+        scaleY: Double = 1.0,
     ): List<PanelRegion> {
         val maxGapW = (pageWidth * 0.07).toInt()
         // Tolerance for "same row / at the boundary" comparisons: absorbs content-tightening
@@ -3220,6 +3327,19 @@ class PanelDetector(
                             other.width >= mergedW / 2
                     }
                     if (straddlingBelow < 2) continue
+                    // Gate 4 — Real-gutter veto: a false split is interior whitespace enclosed by
+                    // one panel's border, so it is NOT reachable from the page border. A genuine
+                    // inter-panel gutter IS border-reachable along the pair's whole height. If the
+                    // gap column is a border-reachable flood-fill channel, the two boxes are real
+                    // adjacent panels (e.g. a finer top-row subdivision over coarser rows below) —
+                    // do not merge them. Only runs when the gutter mask is supplied (projection path).
+                    if (gapIsBorderReachableGutter(
+                            gapLeft, gapRight, maxOf(a.y, b.y), minOf(aBottom, bBottom),
+                            gutter, cropped, scaleX, scaleY,
+                        )
+                    ) {
+                        continue
+                    }
                     // Merge a and b into one panel
                     val merged = PanelRegion(
                         x = a.x,
@@ -3236,6 +3356,45 @@ class PanelDetector(
             }
         }
         return result
+    }
+
+    private fun gapIsBorderReachableGutter(
+        gapLeftOrig: Int,
+        gapRightOrig: Int,
+        bandTopOrig: Int,
+        bandBottomOrig: Int,
+        gutter: BooleanArray?,
+        cropped: CroppedMask?,
+        scaleX: Double,
+        scaleY: Double,
+    ): Boolean {
+        if (gutter == null || cropped == null) return false
+        val w = cropped.width
+        val h = cropped.height
+        fun toCropX(orig: Int) = (orig / scaleX - cropped.offsetX).toInt()
+        fun toCropY(orig: Int) = (orig / scaleY - cropped.offsetY).toInt()
+        // Scan the strict gutter interior [gapLeft, gapRight - 1]: gapRightOrig is panel b's first
+        // content column, so including it would dilute the gutter reading with a panel-edge column —
+        // and on a heavily downscaled narrow gutter it could leave the scan reading mostly border.
+        val cxStart = toCropX(gapLeftOrig).coerceIn(0, w - 1)
+        val cxEnd = toCropX(gapRightOrig - 1).coerceIn(cxStart, w - 1)
+        val cyStart = toCropY(bandTopOrig).coerceIn(0, h - 1)
+        val cyEnd = toCropY(bandBottomOrig).coerceIn(0, h - 1)
+        if (cyEnd <= cyStart) return false
+        var gutterRows = 0
+        var totalRows = 0
+        for (cy in cyStart..cyEnd) {
+            totalRows++
+            var rowHasGutter = false
+            for (cx in cxStart..cxEnd) {
+                if (gutter[cy * w + cx]) {
+                    rowHasGutter = true
+                    break
+                }
+            }
+            if (rowHasGutter) gutterRows++
+        }
+        return totalRows > 0 && gutterRows.toDouble() / totalRows >= config.falseGapRealGutterRowFraction
     }
 
     private fun fitWhole(pageIndex: Int, w: Int, h: Int): PagePanels = PagePanels(
