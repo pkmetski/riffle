@@ -256,7 +256,7 @@ class PanelDetector(
             )
         }
 
-        val afterFalseGapMerge = mergeSharedBorderFalseGaps(regions, originalWidth)
+        val afterFalseGapMerge = mergeSharedBorderFalseGaps(regions, originalWidth, gutter, cropped, scaleX, scaleY)
         val meaningful = applyGlobalSanityChecks(afterFalseGapMerge, originalWidth, originalHeight)
         meaningful ?: return null
         return PagePanels(
@@ -3243,6 +3243,10 @@ class PanelDetector(
     internal fun mergeSharedBorderFalseGaps(
         panels: List<PanelRegion>,
         pageWidth: Int,
+        gutter: BooleanArray? = null,
+        cropped: CroppedMask? = null,
+        scaleX: Double = 1.0,
+        scaleY: Double = 1.0,
     ): List<PanelRegion> {
         val maxGapW = (pageWidth * 0.07).toInt()
         // Tolerance for "same row / at the boundary" comparisons: absorbs content-tightening
@@ -3318,6 +3322,19 @@ class PanelDetector(
                             other.width >= mergedW / 2
                     }
                     if (straddlingBelow < 2) continue
+                    // Gate 4 — Real-gutter veto: a false split is interior whitespace enclosed by
+                    // one panel's border, so it is NOT reachable from the page border. A genuine
+                    // inter-panel gutter IS border-reachable along the pair's whole height. If the
+                    // gap column is a border-reachable flood-fill channel, the two boxes are real
+                    // adjacent panels (e.g. a finer top-row subdivision over coarser rows below) —
+                    // do not merge them. Only runs when the gutter mask is supplied (projection path).
+                    if (gapIsBorderReachableGutter(
+                            gapLeft, gapRight, maxOf(a.y, b.y), minOf(aBottom, bBottom),
+                            gutter, cropped, scaleX, scaleY,
+                        )
+                    ) {
+                        continue
+                    }
                     // Merge a and b into one panel
                     val merged = PanelRegion(
                         x = a.x,
@@ -3334,6 +3351,42 @@ class PanelDetector(
             }
         }
         return result
+    }
+
+    private fun gapIsBorderReachableGutter(
+        gapLeftOrig: Int,
+        gapRightOrig: Int,
+        bandTopOrig: Int,
+        bandBottomOrig: Int,
+        gutter: BooleanArray?,
+        cropped: CroppedMask?,
+        scaleX: Double,
+        scaleY: Double,
+    ): Boolean {
+        if (gutter == null || cropped == null) return false
+        val w = cropped.width
+        val h = cropped.height
+        fun toCropX(orig: Int) = (orig / scaleX - cropped.offsetX).toInt()
+        fun toCropY(orig: Int) = (orig / scaleY - cropped.offsetY).toInt()
+        val cxStart = toCropX(gapLeftOrig).coerceIn(0, w - 1)
+        val cxEnd = toCropX(gapRightOrig).coerceIn(0, w - 1)
+        val cyStart = toCropY(bandTopOrig).coerceIn(0, h - 1)
+        val cyEnd = toCropY(bandBottomOrig).coerceIn(0, h - 1)
+        if (cyEnd <= cyStart || cxEnd < cxStart) return false
+        var gutterRows = 0
+        var totalRows = 0
+        for (cy in cyStart..cyEnd) {
+            totalRows++
+            var rowHasGutter = false
+            for (cx in cxStart..cxEnd) {
+                if (gutter[cy * w + cx]) {
+                    rowHasGutter = true
+                    break
+                }
+            }
+            if (rowHasGutter) gutterRows++
+        }
+        return totalRows > 0 && gutterRows.toDouble() / totalRows >= config.falseGapRealGutterRowFraction
     }
 
     private fun fitWhole(pageIndex: Int, w: Int, h: Int): PagePanels = PagePanels(

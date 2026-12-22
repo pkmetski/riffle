@@ -114,6 +114,15 @@ data class PanelDetectionConfig(
     val internalGutterFloodFillFraction: Double = 0.3,
 
     /**
+     * mergeSharedBorderFalseGaps veto: a shared-border pair is kept separate (not merged as a
+     * false split) when at least this fraction of the pair's shared-height rows have a
+     * border-reachable flood-fill gutter pixel in the gap column — i.e. the gap is a genuine
+     * inter-panel gutter, not interior whitespace. A false binarization split is interior to one
+     * panel and scores near 0; a real gutter runs the full height and scores ~1.
+     */
+    val falseGapRealGutterRowFraction: Double = 0.6,
+
+    /**
      * An internal gutter run thicker than this fraction of the bbox's perpendicular
      * dimension is rejected as a false gutter.
      */

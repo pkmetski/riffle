@@ -388,6 +388,10 @@ class JsonPanelStore constructor(
          *      clipped side-by-side instead of collapsing the whole page to Fallback when the strip
          *      exceeds overlapRejectFraction. v47 caches of such pages hold a whole-page Fallback;
          *      re-detect.
+         * v49: mergeSharedBorderFalseGaps no longer merges a top-row pair across a narrow gutter that
+         *      is a genuine border-reachable flood-fill channel — a finer top-row subdivision over
+         *      coarser rows below is kept as separate panels (issue #1476). v48 caches of such pages
+         *      hold the two leftmost top panels merged into one; re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
