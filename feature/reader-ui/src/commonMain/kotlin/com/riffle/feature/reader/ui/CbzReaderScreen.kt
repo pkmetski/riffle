@@ -81,10 +81,7 @@ fun CbzReaderScreen(
     onNavigateBack: () -> Unit,
     isImmersive: Boolean,
     onToggleImmersive: () -> Unit,
-    /**
-     * Enters immersive mode on page/panel navigation (host wires this to
-     * [com.riffle.feature.reader.ImmersiveModeState.dismissOverlay]), mirroring the epub reader.
-     */
+    // Enters immersive mode on each user page/panel move; host wires to ImmersiveModeState.dismissOverlay.
     onNavigate: () -> Unit,
     /**
      * Platform-specific page image content. Called with a [Modifier] that includes the
@@ -126,12 +123,9 @@ fun CbzReaderScreen(
         onDispose { viewModel.onReaderClosed() }
     }
 
-    ImmersiveOnComicNavigation(
-        isReady = state is CbzReaderState.Ready,
-        currentPage = currentPage,
-        currentPanelIndex = currentPanelIndex,
-        onNavigate = onNavigate,
-    )
+    LaunchedEffect(viewModel) {
+        viewModel.navigationEvents.collect { onNavigate() }
+    }
 
     val background = comicBackgroundTheme.readerPalette.background
 

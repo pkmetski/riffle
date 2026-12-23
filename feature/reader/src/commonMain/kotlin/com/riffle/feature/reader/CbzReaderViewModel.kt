@@ -40,7 +40,10 @@ import com.riffle.core.domain.comic.panel.PanelViewPreferencesStore
 import com.riffle.core.domain.developer.DeveloperOptionsRepository
 import com.riffle.core.domain.usecase.UpdateReadingProgress
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -231,6 +234,14 @@ class CbzReaderViewModel constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     val volumeNavEvents: SharedFlow<VolumeNavEvent> = volumeNavigationController.events
+
+    private val _navigationEvents = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Emits once per user-initiated page/panel move so the reader can re-enter immersive mode. */
+    val navigationEvents: SharedFlow<Unit> = _navigationEvents.asSharedFlow()
 
     val volumeKeyNavigationEnabled = volumeKeyDispatcher.volumeKeyNavigationEnabled
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -494,6 +505,7 @@ class CbzReaderViewModel constructor(
         _currentPanelIndex.value = 0
         _currentPagePanels.value = null
         onCurrentPageChanged(newPage)
+        _navigationEvents.tryEmit(Unit)
     }
 
     // --- Panel View (ADR 0055) ---
@@ -530,6 +542,7 @@ class CbzReaderViewModel constructor(
         val nextIndex = _currentPanelIndex.value + 1
         if (nextIndex < panels.size) {
             _currentPanelIndex.value = nextIndex
+            _navigationEvents.tryEmit(Unit)
         } else {
             nextPage()
         }
@@ -544,6 +557,7 @@ class CbzReaderViewModel constructor(
         val prevIndex = _currentPanelIndex.value - 1
         if (prevIndex >= 0) {
             _currentPanelIndex.value = prevIndex
+            _navigationEvents.tryEmit(Unit)
         } else {
             // Cross-page backwards: land on the last panel of the previous page.
             // gotoPage() cancels the current resolve; we start a new one on dispatchers.default
