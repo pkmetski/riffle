@@ -334,6 +334,49 @@ class ContinuousDecorationControllerTest {
         )
     }
 
+    // Slicing regression (#1428): a tall chapter is rendered as a primary WebView plus one or more
+    // sibling slice WebViews that ALL share the same chapterHref, each loading the full chapter DOM
+    // (ContinuousWindowController.allLoadedWebViews). Before the fix the dedup memo was keyed by href,
+    // so the primary's apply satisfied the guard for every sibling and a highlight whose text lives in
+    // a sibling slice's band never received its mark — created in continuous mode it stayed
+    // saved-but-invisible. The memo is now keyed per-WebView: every slice of the chapter must receive
+    // the apply JS. Flips red if the memo regresses to a per-href key.
+    @Test
+    fun `applyAnnotationHighlights applies to every sibling slice WebView sharing one href`() {
+        val port = FakePort()
+        val c = ContinuousDecorationController(port)
+        val href = "OEBPS/ch04.html"
+        // Primary + two sibling slices, all the same chapter (same href), as a sliced tall chapter.
+        val primary = FakeChapterWebView(chapterHref = href).also { port.loaded += it }
+        val slice1 = FakeChapterWebView(chapterHref = href).also { port.loaded += it }
+        val slice2 = FakeChapterWebView(chapterHref = href).also { port.loaded += it }
+        val marks = listOf(AnnotationHighlight("id1", "Limitations", "rgba(0,255,0,0.4)"))
+
+        c.applyAnnotationHighlights(mapOf(href to marks))
+
+        assertEquals("primary slice must receive the apply JS", 1, primary.evaluatedJsCount)
+        assertEquals("first sibling slice must receive the apply JS", 1, slice1.evaluatedJsCount)
+        assertEquals("second sibling slice must receive the apply JS", 1, slice2.evaluatedJsCount)
+    }
+
+    // Per-WebView dedup still holds: re-applying the identical mark list skips every slice that
+    // already has it, so the content-equality short-circuit survives the per-WebView keying.
+    @Test
+    fun `applyAnnotationHighlights dedups per sibling slice on content-equal re-apply`() {
+        val port = FakePort()
+        val c = ContinuousDecorationController(port)
+        val href = "OEBPS/ch04.html"
+        val primary = FakeChapterWebView(chapterHref = href).also { port.loaded += it }
+        val slice1 = FakeChapterWebView(chapterHref = href).also { port.loaded += it }
+        val marks = listOf(AnnotationHighlight("id1", "Limitations", "rgba(0,255,0,0.4)"))
+
+        c.applyAnnotationHighlights(mapOf(href to marks))
+        c.applyAnnotationHighlights(mapOf(href to marks.toList()))
+
+        assertEquals("primary slice deduped", 1, primary.evaluatedJsCount)
+        assertEquals("sibling slice deduped", 1, slice1.evaluatedJsCount)
+    }
+
     // Cross-path regression: `onChapterLoaded` and the LaunchedEffect-driven
     // `applyAnnotationHighlights` are both entry points for pushing marks into a chapter WebView.
     // If onChapterLoaded doesn't seed the dedup memo, the subsequent LaunchedEffect call with the
