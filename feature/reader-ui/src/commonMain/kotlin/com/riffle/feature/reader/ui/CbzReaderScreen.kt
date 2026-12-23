@@ -127,6 +127,7 @@ fun CbzReaderScreen(
     }
 
     ImmersiveOnComicNavigation(
+        isReady = state is CbzReaderState.Ready,
         currentPage = currentPage,
         currentPanelIndex = currentPanelIndex,
         onNavigate = onNavigate,
