@@ -43,23 +43,11 @@ internal class ContinuousDecorationController(
     internal var logger: Logger = NoopLogger
 
     private var currentAnnotationsByHref: Map<String, List<AnnotationHighlight>> = emptyMap()
-    // Per-WebView last-applied mark list. Serves two purposes:
-    //   1. `containsKey(wv)` = "this WebView has ever had marks applied" — used to skip a wasted
-    //      CLEAR_ANNOTATION_HIGHLIGHTS_JS eval on the cold-open path (chapters load and the
-    //      reader's LaunchedEffect fires applyAnnotationHighlights with an empty map before the
-    //      annotation Flow has loaded, so there's nothing in the DOM to scrub yet).
-    //   2. Content-equality dedup — the reader's LaunchedEffect keys on pageLoadGeneration /
-    //      reflowGeneration and re-fires per chapter-load bump; on cold-open with 3 initial-window
-    //      chapters that's 3+ identical apply calls per WebView, each a full DOM-rebuilding JS eval.
-    //      Skip when the mark list is content-equal to the last one applied to that WebView.
-    // Keyed by WebView, NOT href: a tall chapter slices into a primary + sibling slice WebViews that
-    // all share one chapterHref (ContinuousWindowController.allLoadedWebViews), each loading the full
-    // chapter DOM. A per-href key let the first (primary) slice's apply satisfy the dedup for every
-    // sibling, so a highlight whose text lives in a sibling slice's band never got its mark — created
-    // in continuous mode it stayed saved-but-invisible (#1428 chapter slicing exposed the pre-existing
-    // per-href dedup). A WeakHashMap drops entries when a slice WebView is recycled/destroyed.
-    // A transition to "no marks" AFTER an apply MUST still push the clear JS (so the DOM is
-    // scrubbed) and remove the entry so the never-applied guard can re-arm.
+    // Per-WebView last-applied mark list, keyed by WebView NOT href: a tall chapter slices into a
+    // primary + sibling slice WebViews that all share one chapterHref, so a per-href key let the
+    // primary's apply satisfy the dedup for every sibling and marks in a sibling's band never rendered
+    // (#1428 slicing exposed the pre-existing dedup). Key presence = "ever applied" (arms the clear
+    // skip); value equality skips redundant re-applies. WeakHashMap drops recycled slice WebViews.
     private val lastAppliedByWebView = java.util.WeakHashMap<ChapterWebViewLike, List<AnnotationHighlight>>()
     private var currentSearchHighlights: SearchHighlightsState? = null
     private var currentFigureCssRules: List<String> = emptyList()
