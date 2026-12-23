@@ -50,6 +50,11 @@ final class ComicsReaderTests: KomgaHarnessTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
 
+        // Paging enters immersive mode (comic immersive-on-navigation), hiding Back until a centre tap.
+        XCTAssertTrue(backButton.waitForNonExistence(timeout: 5), "Paging must hide Back (immersive on)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5), "Back must reappear after exiting immersive")
+
         tapBackToLibrary(backButton, in: app)
 
         let sameTile = app.buttons.matching(
