@@ -52,7 +52,7 @@ import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.EpubRepository
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.feature.reader.AnnotationSession
-import com.riffle.app.feature.reader.session.FormattingSession
+import com.riffle.feature.reader.session.FormattingSession
 import com.riffle.app.feature.reader.session.PositionOrchestrator
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.usecase.UpdateReadingProgress
@@ -348,7 +348,7 @@ class EpubReaderViewModel constructor(
     private val formattingSessionFactory: FormattingSession.Factory,
     private val bookmarksControllerFactory: com.riffle.app.feature.reader.controllers.BookmarksController.Factory,
     private val searchControllerFactory: com.riffle.app.feature.reader.controllers.SearchController.Factory,
-    private val wakeLockControllerFactory: com.riffle.app.feature.reader.controllers.WakeLockController.Factory,
+    private val wakeLockControllerFactory: com.riffle.feature.reader.controllers.WakeLockController.Factory,
     private val volumeKeyDispatcher: VolumeKeyDispatcher,
     private val cadenceController: com.riffle.feature.reader.cadence.CadenceController,
     private val positionOrchestratorFactory: PositionOrchestrator.Factory,
@@ -423,7 +423,7 @@ class EpubReaderViewModel constructor(
     // WakeLock controller — derives keepScreenOn from prefs + hands-free running states
     // (Auto-Scroll + Cadence, issue #403). Cadence's state is attached separately because
     // WakeLockController's factory takes only the AutoScroll flow.
-    private val wakeLock: com.riffle.app.feature.reader.controllers.WakeLockController =
+    private val wakeLock: com.riffle.feature.reader.controllers.WakeLockController =
         wakeLockControllerFactory.create(viewModelScope, formatting.autoScrollState).also {
             it.attachCadenceState(cadenceController.state)
         }

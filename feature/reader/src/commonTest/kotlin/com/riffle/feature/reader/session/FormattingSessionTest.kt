@@ -1,4 +1,4 @@
-package com.riffle.app.feature.reader.session
+package com.riffle.feature.reader.session
 
 import com.riffle.feature.reader.autoscroll.AutoScrollController
 import com.riffle.core.domain.BookFormattingOverrides
@@ -30,13 +30,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FormattingSessionTest {
@@ -307,9 +307,8 @@ class FormattingSessionTest {
 
             val after = autoScrollController.state.value
             assertTrue(
-                "user-pill park must survive a panel open/close cycle",
                 after is AutoScrollState.Paused,
-            )
+                "user-pill park must survive a panel open/close cycle")
             assertEquals(
                 com.riffle.core.domain.autoscroll.PauseCause.UserPausedPill,
                 (after as AutoScrollState.Paused).cause,
@@ -416,10 +415,9 @@ class FormattingSessionTest {
             assertEquals(AutoScrollSpeed.DEFAULT_WPM + AutoScrollSpeed.STEP_WPM, saved?.autoScrollWpm)
             assertEquals("test-src", bookStore.savedSourceIds.last())
             assertEquals(
-                "a nudge must not write the global pace",
                 AutoScrollSpeed.DEFAULT_WPM,
                 globalStore.preferences.first().autoScrollWpm,
-            )
+                "a nudge must not write the global pace")
         } finally {
             autoScrollController.release()
             scope.cancel()
@@ -545,16 +543,14 @@ class FormattingSessionTest {
             testScheduler.advanceTimeBy(FormattingSession.PILL_AUTO_HIDE_MS - 1)
             testScheduler.runCurrent()
             assertTrue(
-                "pill must still be up just before auto-hide",
                 autoScrollController.state.value is AutoScrollState.Paused,
-            )
+                "pill must still be up just before auto-hide")
 
             testScheduler.advanceTimeBy(2)
             testScheduler.runCurrent()
             assertTrue(
-                "session must auto-stop after PILL_AUTO_HIDE_MS",
                 autoScrollController.state.value is AutoScrollState.Idle,
-            )
+                "session must auto-stop after PILL_AUTO_HIDE_MS")
         } finally {
             autoScrollController.release()
             sessionScope.cancel()
@@ -586,10 +582,9 @@ class FormattingSessionTest {
         try {
             session.bindToBook("item1", sourceId = "test-src")
             assertEquals(
-                "Highlights bind must expose the global store's orientation",
                 ReaderOrientation.Continuous,
                 session.effectiveFormattingPreferences.value.orientation,
-            )
+                "Highlights bind must expose the global store's orientation")
         } finally {
             autoScrollController.release()
             sessionScope.cancel()
@@ -616,9 +611,8 @@ class FormattingSessionTest {
             session.updateFormatting("book-x", FormattingPreferences(fontSize = 1.75f))
 
             assertTrue(
-                "updateFormatting must persist to the shared per-book slot",
                 bookStore.saved.containsKey("book-x" to ScreenDimensionBucket.PhonePortrait),
-            )
+                "updateFormatting must persist to the shared per-book slot")
         } finally {
             autoScrollController.release()
             sessionScope.cancel()
@@ -734,7 +728,7 @@ class FormattingSessionTest {
             // activeDimension must reflect the last call's dimension so any subsequent
             // updateFormatting / resetToGlobalDefaults targets dimB, not dimA.
             val seededB = fakeBook.saved["book1" to dimB]
-            assertNotNull("dimB row must be seeded by the winning bindToBook call", seededB)
+            assertNotNull(seededB, "dimB row must be seeded by the winning bindToBook call")
         } finally {
             b.sessionScope.cancel()
         }
@@ -745,17 +739,16 @@ class FormattingSessionTest {
     // sourceId in bindToBook and the store always called sourceRepository.getActive(), which
     // could be null or a different source when the Riffle aggregate view was active.
     @Test
-    fun `bindToBook passes the provided sourceId to the store, not a hard-coded fallback`() = runTest {
+    fun `bindToBook passes the provided sourceId to the store not a hard-coded fallback`() = runTest {
         val fakeBook = FakeBookFormattingPreferencesStore().also { it.willReturn(null) }
         val b = makeEager(fakeBook = fakeBook)
         try {
             b.session.bindToBook("book1", ScreenDimensionBucket.PhonePortrait, "riffle-source-id")
 
             assertTrue(
-                "store must have been queried with the provided sourceId",
                 fakeBook.loadedSourceIds.contains("riffle-source-id") ||
                     fakeBook.savedSourceIds.contains("riffle-source-id"),
-            )
+                "store must have been queried with the provided sourceId")
         } finally {
             b.sessionScope.cancel()
         }
@@ -775,7 +768,7 @@ class FormattingSessionTest {
 
             val seeded = fakeBook.saved["book1" to ScreenDimensionBucket.PhonePortrait]
             assertNotNull(seeded)
-            assertNull("seed must not capture theme so Auto schedule can propagate later", seeded!!.theme)
+            assertNull(seeded!!.theme, "seed must not capture theme so Auto schedule can propagate later")
         } finally {
             b.sessionScope.cancel()
         }
@@ -810,10 +803,9 @@ class FormattingSessionTest {
             b.session.bindToBook("book1", ScreenDimensionBucket.PhonePortrait, "test-src")
 
             assertEquals(
-                "day-time schedule must apply to a first-opened book",
                 ReaderTheme.Sepia,
                 b.session.effectiveFormattingPreferences.value.theme,
-            )
+                "day-time schedule must apply to a first-opened book")
         } finally {
             b.sessionScope.cancel()
         }
@@ -828,10 +820,9 @@ class FormattingSessionTest {
             b.session.updateFormatting("book1", FormattingPreferences(fontSize = 1.5f))
 
             assertEquals(
-                "updateFormatting must use the sourceId from bindToBook",
                 "my-source",
                 fakeBook.savedSourceIds.last(),
-            )
+                "updateFormatting must use the sourceId from bindToBook")
         } finally {
             b.sessionScope.cancel()
         }
@@ -866,9 +857,8 @@ class FormattingSessionTest {
 
             session.resumeAutoScrollIfPausedBy(com.riffle.core.domain.autoscroll.PauseCause.ScreenOff)
             assertTrue(
-                "pill-parked scroll must not be resumed by a screen-on event",
                 autoScrollController.state.value is AutoScrollState.Paused,
-            )
+                "pill-parked scroll must not be resumed by a screen-on event")
         } finally {
             autoScrollController.release()
             scope.cancel()

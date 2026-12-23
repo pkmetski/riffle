@@ -3,6 +3,7 @@
 package com.riffle.app.feature.reader.session
 
 import com.riffle.feature.reader.PositionSaveCoordinator
+import com.riffle.feature.reader.session.ServerJumpCoordinator
 import com.riffle.app.feature.reader.computeTotalProgression
 import com.riffle.core.domain.ReadingPositionStore
 import kotlinx.coroutines.CoroutineScope
@@ -36,8 +37,9 @@ class PositionOrchestrator constructor(
         fun create(scope: CoroutineScope): PositionOrchestrator
     }
 
-    val serverJump: ServerJumpCoordinator = ServerJumpCoordinator()
-    val resumeRestorer: ResumeRestorer = ResumeRestorer(refire = { serverJump.requestJump(it) })
+    val serverJump: ServerJumpCoordinator<Locator> = ServerJumpCoordinator()
+    val resumeRestorer: ResumeRestorer =
+        ResumeRestorer(refire = { serverJump.requestJump(it) })
 
     /**
      * Serializes local position saves (dispatched from [onPositionChanged] via [scope.launch]) with

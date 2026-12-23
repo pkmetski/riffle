@@ -1,4 +1,4 @@
-package com.riffle.app.feature.reader.controllers
+package com.riffle.feature.reader.controllers
 
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.autoscroll.AutoScrollSpeed
@@ -6,11 +6,10 @@ import com.riffle.core.domain.autoscroll.AutoScrollState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class WakeLockControllerTest {
 
@@ -37,13 +36,11 @@ class WakeLockControllerTest {
     }
 
     @Test
-    fun `keepScreenOn true when autoScroll is running regardless of prefs`() {
+    fun `keepScreenOn true when autoScroll is running regardless of prefs`() = runTest {
         val prefs = FakeWakeLockPreferencesStore()
-        runBlocking {
-            prefs.setKeepScreenOn(false)
-        }
+        prefs.setKeepScreenOn(false)
         val autoScrollState = MutableStateFlow<AutoScrollState>(
-            AutoScrollState.Running(AutoScrollSpeed.Default)
+            AutoScrollState.Running(AutoScrollSpeed.Default),
         )
 
         val controller = WakeLockController(testScope, prefs, autoScrollState)

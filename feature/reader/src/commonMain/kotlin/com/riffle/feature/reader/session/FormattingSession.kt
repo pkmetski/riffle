@@ -1,6 +1,7 @@
-package com.riffle.app.feature.reader.session
+package com.riffle.feature.reader.session
 
 import com.riffle.feature.reader.autoscroll.AutoScrollController
+import kotlin.concurrent.Volatile
 import com.riffle.core.domain.BookFormattingOverrides
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.FormattingPreferences
@@ -105,13 +106,15 @@ class FormattingSession constructor(
     // Device pixel density for accurate layout context. Default = 1f (CSS-px fallback).
     // The VM sets this via [setDeviceDensity] in its init block, after constructing the session,
     // using application.resources.displayMetrics.density.
-    @Volatile private var deviceDensity: Float = 1f
+    @Volatile
+    private var deviceDensity: Float = 1f
 
     // Reader viewport width in device pixels. The screen pushes it via [setViewportWidthPx]
     // whenever the configuration width or density changes (orientation, foldable resize).
     // Until set, wordsPerLine collapses to zero and pxPerSecond returns zero, so the controller
     // simply doesn't advance — safer than guessing a width.
-    @Volatile private var viewportWidthPx: Int = 0
+    @Volatile
+    private var viewportWidthPx: Int = 0
 
     /**
      * Provides the device pixel density so the Auto-Scroll layout context produces correct

@@ -28,7 +28,7 @@ import com.riffle.feature.reader.cadence.CadenceController
 import com.riffle.app.feature.reader.controllers.BookmarksController
 import com.riffle.app.feature.reader.controllers.SearchController
 import com.riffle.feature.reader.VolumeKeyDispatcher
-import com.riffle.app.feature.reader.controllers.WakeLockController
+import com.riffle.feature.reader.controllers.WakeLockController
 import com.riffle.app.feature.reader.highlights.HighlightsPdfExporter
 import com.riffle.app.feature.reader.highlights.HighlightsPublicationFactory
 import com.riffle.app.feature.reader.FiguresInRangeResolver
@@ -44,7 +44,7 @@ import com.riffle.app.feature.reader.readaloud.ReadaloudOfflineDownloader
 import com.riffle.app.feature.reader.readaloud.ReadaloudOfflineDownloaderImpl
 import com.riffle.app.feature.reader.readaloud.ReadaloudStreamingSessionFactory
 import com.riffle.feature.reader.AnnotationSession
-import com.riffle.app.feature.reader.session.FormattingSession
+import com.riffle.feature.reader.session.FormattingSession
 import com.riffle.app.feature.reader.session.PositionOrchestrator
 import com.riffle.app.feature.reader.session.AndroidReadaloudPlayerController
 import com.riffle.app.feature.reader.session.AndroidReadaloudSidecarDelegate
