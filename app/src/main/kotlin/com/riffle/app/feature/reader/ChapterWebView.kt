@@ -628,12 +628,16 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         ),
     )
 
+    private var appliedOffscreenPreRaster: Boolean? = null
+
     fun applyOffscreenPreRaster(enabled: Boolean) {
+        if (appliedOffscreenPreRaster == enabled) return
         if (androidx.webkit.WebViewFeature.isFeatureSupported(
                 androidx.webkit.WebViewFeature.OFF_SCREEN_PRERASTER,
             )
         ) {
             androidx.webkit.WebSettingsCompat.setOffscreenPreRaster(settings, enabled)
+            appliedOffscreenPreRaster = enabled
         }
     }
 

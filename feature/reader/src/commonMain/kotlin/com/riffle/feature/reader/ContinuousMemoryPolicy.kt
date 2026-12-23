@@ -41,6 +41,33 @@ object ContinuousMemoryPolicy {
     ): Boolean =
         isEmulator || (!isLowRamDevice && totalMemoryBytes >= MIN_PRERASTER_TOTAL_MEM_BYTES)
 
+    /**
+     * A non-sliced chapter at or below this many viewports is "short" enough that keeping its full
+     * height pre-rastered at a boundary costs little GPU memory. Taller non-sliced chapters (up to the
+     * GPU raster cap) are left off even when they touch the viewport, so the full-height tile pyramid
+     * that [shouldEnableOffscreenPreRaster] guards against on constrained devices never returns.
+     */
+    const val PRERASTER_SHORT_CHAPTER_VIEWPORTS = 2
+
+    /**
+     * Whether a NON-sliced chapter WebView should keep offscreen pre-raster on. When the device's
+     * stable memory class keeps pre-raster on globally ([globalPreRasterEnabled]) every chapter does,
+     * as before. On a constrained device (global off) a SHORT chapter that intersects the viewport
+     * keeps pre-raster on so its trailing rows stay rastered as it scrolls out — restoring the
+     * chapter-boundary blank-flash fix for the common short-"subchapter" case — while tall or
+     * fully-off-screen chapters stay off, keeping the resident tile set bounded.
+     */
+    fun shouldPreRasterChapter(
+        globalPreRasterEnabled: Boolean,
+        intersectsViewport: Boolean,
+        chapterHeightPx: Int,
+        viewportHeightPx: Int,
+    ): Boolean {
+        if (globalPreRasterEnabled) return true
+        val shortCap = viewportHeightPx.coerceAtLeast(0) * PRERASTER_SHORT_CHAPTER_VIEWPORTS
+        return intersectsViewport && chapterHeightPx in 1..shortCap
+    }
+
     fun eviction(windowSize: Int, viewportWindowIndex: Int): Eviction {
         if (windowSize <= 1 || viewportWindowIndex !in 0 until windowSize) return Eviction(0, 0)
         return Eviction(top = viewportWindowIndex, bottom = windowSize - 1 - viewportWindowIndex)

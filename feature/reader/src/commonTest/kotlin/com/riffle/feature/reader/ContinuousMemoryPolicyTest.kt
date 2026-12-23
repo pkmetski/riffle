@@ -148,6 +148,62 @@ class ContinuousMemoryPolicyTest {
         )
     }
 
+    // Per-chapter pre-raster on a constrained device (global off): a short boundary chapter keeps
+    // pre-raster so its trailing text stays painted as it scrolls out, but tall / off-screen chapters
+    // stay off so the tile pyramid #1444 guards against never returns.
+
+    @Test
+    fun everyChapterPreRastersWhenGloballyOn() {
+        assertTrue(
+            ContinuousMemoryPolicy.shouldPreRasterChapter(
+                globalPreRasterEnabled = true,
+                intersectsViewport = false,
+                chapterHeightPx = 999_999,
+                viewportHeightPx = 2600,
+            ),
+            "global-on keeps every chapter pre-rastered regardless of size or position",
+        )
+    }
+
+    @Test
+    fun shortBoundaryChapterPreRastersWhenGloballyOff() {
+        // Intersects the viewport and is 1.5 viewports tall (within the 2-viewport short cap).
+        assertTrue(
+            ContinuousMemoryPolicy.shouldPreRasterChapter(
+                globalPreRasterEnabled = false,
+                intersectsViewport = true,
+                chapterHeightPx = 3900,
+                viewportHeightPx = 2600,
+            ),
+        )
+    }
+
+    @Test
+    fun tallChapterStaysOffEvenAtTheBoundaryWhenGloballyOff() {
+        // 10 viewports tall: pre-rastering its full off-screen height is exactly the pyramid #1444
+        // disabled, so it stays off even though it intersects the viewport.
+        assertFalse(
+            ContinuousMemoryPolicy.shouldPreRasterChapter(
+                globalPreRasterEnabled = false,
+                intersectsViewport = true,
+                chapterHeightPx = 26_000,
+                viewportHeightPx = 2600,
+            ),
+        )
+    }
+
+    @Test
+    fun offScreenShortChapterStaysOffWhenGloballyOff() {
+        assertFalse(
+            ContinuousMemoryPolicy.shouldPreRasterChapter(
+                globalPreRasterEnabled = false,
+                intersectsViewport = false,
+                chapterHeightPx = 2000,
+                viewportHeightPx = 2600,
+            ),
+        )
+    }
+
     @Test
     fun outOfRangeViewportIndexIsASafeNoOp() {
         assertEquals(

@@ -151,6 +151,61 @@ class ChapterSlicingTest {
         assertTrue(visible in 1..5, "expected a bounded resident slice set, got $visible")
     }
 
+    // Paint window: sliced WebViews run with offscreen pre-raster OFF, so a slice first made visible
+    // only once it touches the exact viewport shows a blank band until it re-rasters (chapter-boundary
+    // blank-flash). These pin that a slice is painted within viewport ± half a viewport, strictly
+    // inside the materialization window, so an entering slice is already rastered before it is shown.
+
+    @Test
+    fun `slice intersecting the viewport is painted`() {
+        assertTrue(
+            ContinuousPositionTracker.sliceVisibleForPaint(
+                sliceTopPx = 3000, sliceHeightPx = 2600, scrollY = 3000, viewportHeightPx = 2600,
+            ),
+        )
+    }
+
+    @Test
+    fun `slice just below the viewport is painted within the margin`() {
+        // sliceTop = scrollY + viewport + 1000, i.e. 1000px below the visible band with a 1300px
+        // (half-viewport) margin. The bare-viewport check this replaced would mark it INVISIBLE and
+        // the band would blank on reveal; the paint margin keeps it rastered. Reverting the fix to the
+        // old `sTop < scrollY + vh` test flips this assertion red.
+        assertTrue(
+            ContinuousPositionTracker.sliceVisibleForPaint(
+                sliceTopPx = 6600, sliceHeightPx = 2600, scrollY = 3000, viewportHeightPx = 2600,
+            ),
+            "a slice within half a viewport below the band must be pre-painted",
+        )
+    }
+
+    @Test
+    fun `slice beyond the paint margin is not painted`() {
+        // sliceTop = scrollY + viewport + 1400 (> half a viewport below) — stays INVISIBLE so its
+        // tiles are dropped and the on-screen slices keep the tile budget.
+        assertFalse(
+            ContinuousPositionTracker.sliceVisibleForPaint(
+                sliceTopPx = 7000, sliceHeightPx = 2600, scrollY = 3000, viewportHeightPx = 2600,
+            ),
+        )
+    }
+
+    @Test
+    fun `paint window is strictly inside the materialization window`() {
+        // A slice 2000px below the band: inside the ±1-viewport raster window (so it has a live
+        // WebView) but outside the ±half-viewport paint window (so it is not yet painted). Guarantees
+        // every painted slice is materialized — the visibility toggle never targets a null WebView.
+        val top = 7600
+        assertTrue(
+            ContinuousPositionTracker.sliceWithinRasterWindow(top, 2600, 3000, 2600),
+            "the slice must still be materialized",
+        )
+        assertFalse(
+            ContinuousPositionTracker.sliceVisibleForPaint(top, 2600, 3000, 2600),
+            "but it must not yet be painted",
+        )
+    }
+
     @Test
     fun `materialized set is bounded and excludes far slices for a tall chapter`() {
         val slices = (0 until 50).map { ContinuousPositionTracker.ChapterSlice(it, it, 2600) }
