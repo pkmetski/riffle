@@ -1,33 +1,31 @@
-@file:OptIn(org.readium.r2.shared.ExperimentalReadiumApi::class)
+package com.riffle.feature.reader.session
 
-package com.riffle.app.feature.reader.session
-
-import com.riffle.feature.reader.PositionSaveCoordinator
-import com.riffle.feature.reader.session.ServerJumpCoordinator
-import com.riffle.app.feature.reader.computeTotalProgression
 import com.riffle.core.domain.ReadingPositionStore
+import com.riffle.feature.reader.NavigatorPosition
+import com.riffle.feature.reader.PositionSaveCoordinator
+import com.riffle.feature.reader.computeTotalProgression
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.readium.r2.shared.publication.Locator
+import kotlin.concurrent.Volatile
 
 /**
  * Owns the canonical reading-position stream — the intake for onPositionChanged and the source of
- * truth for the current locator, its href, and the two progression coordinates.
+ * truth for the current position, its href, and the two progression coordinates.
  *
  * Composes two focused collaborators (extracted per #376):
  *   - [serverJump] — remote-win jump channel + suppress latch + pending server timestamp
  *   - [resumeRestorer] — background-return retry watcher + return anchor
  *
- * The pre-#376 public API is preserved as thin delegations so the ViewModel is not churned by the
- * split.
- *
- * MUST NOT import android.webkit.* or ContinuousReaderView.
+ * Lifted to `feature:reader` commonMain (#1410) over the platform-neutral [NavigatorPosition]
+ * currency so both hosts share one orchestrator. Android converts its Readium `Locator` at the
+ * ViewModel boundary (`Locator.toNavigatorPosition()` / `NavigatorPosition.toLocator()`); iOS
+ * already speaks [NavigatorPosition] and routes its navigator emissions straight through.
  */
 class PositionOrchestrator constructor(
     private val scope: CoroutineScope,
@@ -37,7 +35,7 @@ class PositionOrchestrator constructor(
         fun create(scope: CoroutineScope): PositionOrchestrator
     }
 
-    val serverJump: ServerJumpCoordinator<Locator> = ServerJumpCoordinator()
+    val serverJump: ServerJumpCoordinator<NavigatorPosition> = ServerJumpCoordinator()
     val resumeRestorer: ResumeRestorer =
         ResumeRestorer(refire = { serverJump.requestJump(it) })
 
@@ -46,7 +44,7 @@ class PositionOrchestrator constructor(
      * any read of `localUpdatedAt` that drives a sync-cycle dirty check ([withSaveLock]). Without
      * this, the periodic sync tick could read `localUpdatedAt` from the DB *before* an in-flight
      * save from the just-received scroll had landed, decide `serverLastUpdate > lastSyncedAt`, and
-     * yank the reader back to the pre-scroll locator via [ServerJumpCoordinator] — the "scroll
+     * yank the reader back to the pre-scroll position via [ServerJumpCoordinator] — the "scroll
      * snaps back" symptom. Kotlinx Mutex is fair (FIFO), so a save queued from `onPositionChanged`
      * always runs before the sync-tick coroutine that was launched afterwards.
      */
@@ -54,9 +52,9 @@ class PositionOrchestrator constructor(
 
     // ---- Per-book state (reset by bindBook) ----
 
-    /** The most-recently-reported Locator; null before the first onPositionChanged fires. */
-    private val _currentLocator = MutableStateFlow<Locator?>(null)
-    val currentLocator: StateFlow<Locator?> = _currentLocator
+    /** The most-recently-reported position; null before the first onPositionChanged fires. */
+    private val _currentLocator = MutableStateFlow<NavigatorPosition?>(null)
+    val currentLocator: StateFlow<NavigatorPosition?> = _currentLocator
 
     private val _currentLocatorHref = MutableStateFlow<String?>(null)
     val currentLocatorHref: StateFlow<String?> = _currentLocatorHref
@@ -73,21 +71,21 @@ class PositionOrchestrator constructor(
     val currentLocatorTotalProgression: StateFlow<Float?> = _currentLocatorTotalProgression
 
     /** Facade — see [ServerJumpCoordinator.serverLocatorEvents]. */
-    val serverLocatorEvents: Flow<Locator> get() = serverJump.serverLocatorEvents
+    val serverLocatorEvents: Flow<NavigatorPosition> get() = serverJump.serverLocatorEvents
 
-    // Private mutable backing; also exposed to the VM via snapshotLastLocator().
-    @Volatile private var lastLocator: Locator? = null
+    @Volatile
+    private var lastLocator: NavigatorPosition? = null
 
-    /** True after the navigator emits its first locator (the restored position on open). */
+    /** True after the navigator emits its first position (the restored position on open). */
     private var initialLocatorSeen = false
 
     // ---- Per-book dependencies (set by bindBook) ----
 
     private var itemId: String = ""
     private var sourceId: String = ""
-    private var positionSaveCoordinator: PositionSaveCoordinator<String>? = null
+    private var positionSaveCoordinator: PositionSaveCoordinator<NavigatorPosition>? = null
     private var readingPositionStore: ReadingPositionStore? = null
-    private var spineCountsJob: kotlinx.coroutines.Job? = null
+    private var spineCountsJob: Job? = null
 
     /**
      * Bind to a new book. Resets all ephemeral position state and wires the spine-counts backfill.
@@ -96,7 +94,7 @@ class PositionOrchestrator constructor(
     fun bindBook(
         itemId: String,
         sourceId: String,
-        positionSaveCoordinator: PositionSaveCoordinator<String>,
+        positionSaveCoordinator: PositionSaveCoordinator<NavigatorPosition>,
         readingPositionStore: ReadingPositionStore,
         spinePositionCounts: StateFlow<Pair<List<String>, List<Int>>>,
     ) {
@@ -105,7 +103,6 @@ class PositionOrchestrator constructor(
         this.positionSaveCoordinator = positionSaveCoordinator
         this.readingPositionStore = readingPositionStore
 
-        // Reset all per-book mutable state
         _currentLocator.value = null
         _currentLocatorHref.value = null
         _currentLocatorProgression.value = null
@@ -115,8 +112,8 @@ class PositionOrchestrator constructor(
         serverJump.reset()
         resumeRestorer.reset()
 
-        // Back-fill totalProgression when spine position counts arrive after the first position event.
-        // In continuous mode the initial scroll may fire before positions load, leaving
+        // Back-fill totalProgression when spine position counts arrive after the first position
+        // event. In continuous mode the initial scroll may fire before positions load, leaving
         // _currentLocatorTotalProgression null. When counts become non-empty, recompute from the
         // last known href + within-resource progression so time-remaining and rail cursor update
         // immediately.
@@ -134,43 +131,41 @@ class PositionOrchestrator constructor(
     }
 
     /**
-     * Hot path — called by the VM's [onPositionChanged] delegate (which first handles readaloud
+     * Hot path — called by the host's `onPositionChanged` delegate (which first handles readaloud
      * park-state, a Task 8 concern). Semantics are lifted verbatim from the VM; do NOT simplify.
      *
-     * The auto-memory [reference_continuous_annotation_focus_reflow_race.md] documents how
+     * The auto-memory `reference_continuous_annotation_focus_reflow_race.md` documents how
      * reflow-race fixes live in this path — all of that logic is preserved as-is.
      */
     fun onPositionChanged(
-        locator: Locator,
+        position: NavigatorPosition,
         spineHrefs: List<String> = emptyList(),
         spineCounts: List<Int> = emptyList(),
     ) {
-        resumeRestorer.onPositionEmitted(locator)
-        lastLocator = locator
-        _currentLocator.value = locator
-        _currentLocatorHref.value = locator.href.toString()
-        val cp = locator.locations.progression?.toFloat()
+        resumeRestorer.onPositionEmitted(position)
+        lastLocator = position
+        _currentLocator.value = position
+        _currentLocatorHref.value = position.href
+        val cp = position.progression
         _currentLocatorProgression.value = cp
-        // Prefer totalProgression from the locator (Readium sets it in paginated/vertical modes).
-        // In continuous mode the locator is built by buildContinuousLocator which derives it from
-        // the spine's per-resource position counts; if counts are empty at scroll time the field
-        // is absent. Fall back to an inline computation so the value is always populated when
-        // position counts are already available.
-        val tp = locator.locations.totalProgression?.toFloat()
-            ?: cp?.let { computeTotalProgression(locator.href.toString(), it, spineHrefs, spineCounts) }
+        // Prefer totalProgression from the position (Readium sets it in paginated/vertical modes).
+        // In continuous mode the host derives it from the spine's per-resource position counts; if
+        // counts are empty at scroll time the field is absent. Fall back to an inline computation
+        // so the value is always populated when position counts are already available.
+        val tp = position.totalProgression
+            ?: computeTotalProgression(position.href, cp, spineHrefs, spineCounts)
         tp?.let { _currentLocatorTotalProgression.value = it }
         if (!initialLocatorSeen) {
             initialLocatorSeen = true
             return
         }
         // If this emission is the reader settling onto a position the cycle jumped it to (a remote
-        // win), persist the CFI but restore the server timestamp the cycle adopted. A genuine user
-        // navigation leaves no pending stamp and we let PositionSaveCoordinator stamp `now`.
+        // win), persist the position but restore the server timestamp the cycle adopted. A genuine
+        // user navigation leaves no pending stamp and we let PositionSaveCoordinator stamp `now`.
         val serverJumpStamp = serverJump.consumePendingStamp()
         scope.launch {
             saveMutex.withLock {
-                val locatorJson = locator.toJSON().toString()
-                positionSaveCoordinator?.onChanged(locatorJson)
+                positionSaveCoordinator?.onChanged(position)
                 if (serverJumpStamp != null) {
                     readingPositionStore?.updateLocalTimestamp(sourceId, itemId, serverJumpStamp)
                 }
@@ -185,20 +180,20 @@ class PositionOrchestrator constructor(
      */
     suspend fun <T> withSaveLock(block: suspend () -> T): T = saveMutex.withLock { block() }
 
-    // ---- Facade delegations preserved so the VM's call sites don't churn ---------------------
+    // ---- Facade delegations preserved so the host's call sites don't churn -------------------
 
     /** @see ServerJumpCoordinator.requestJump */
-    fun requestServerJump(locator: Locator) = serverJump.requestJump(locator)
+    fun requestServerJump(position: NavigatorPosition) = serverJump.requestJump(position)
 
     /**
      * @see ServerJumpCoordinator.requestJumpWithSuppressCheck. When the jump is honored, also
-     * mirror the locator into [lastLocator] so a fast reader-close (before the UI-level
+     * mirror the position into [lastLocator] so a fast reader-close (before the UI-level
      * navigator.go completes) doesn't cause `onClose` to save the stale pre-jump position and
      * push it back over the fresh server value on the next sync (#528).
      */
-    fun requestServerJumpWithSuppressCheck(locator: Locator) {
-        if (serverJump.requestJumpWithSuppressCheck(locator)) {
-            lastLocator = locator
+    fun requestServerJumpWithSuppressCheck(position: NavigatorPosition) {
+        if (serverJump.requestJumpWithSuppressCheck(position)) {
+            lastLocator = position
         }
     }
 
@@ -208,41 +203,43 @@ class PositionOrchestrator constructor(
     /** @see ServerJumpCoordinator.setPendingStamp */
     fun setPendingServerJumpStamp(stamp: Long) = serverJump.setPendingStamp(stamp)
 
-    /** Returns the most-recently-reported locator without consuming it. */
-    fun snapshotLastLocator(): Locator? = lastLocator
+    /** Returns the most-recently-reported position without consuming it. */
+    fun snapshotLastLocator(): NavigatorPosition? = lastLocator
 
     /**
-     * Directly updates the in-memory last-locator snapshot WITHOUT triggering any persistence or
+     * Directly updates the in-memory last-position snapshot WITHOUT triggering any persistence or
      * state-update side effects. Used when a sync cycle jumps the reader and needs to update the
-     * snapshot so subsequent cycles use the jumped position (not the stale pre-jump position).
-     * The actual Readium [onPositionChanged] emission that follows the navigator jump is the one
-     * that carries the pending server-jump stamp and triggers persistence.
+     * snapshot so subsequent cycles use the jumped position (not the stale pre-jump position). The
+     * actual navigator [onPositionChanged] emission that follows the jump is the one that carries
+     * the pending server-jump stamp and triggers persistence.
      */
-    fun updateLastLocatorSnapshot(locator: Locator) {
-        lastLocator = locator
-        _currentLocator.value = locator
+    fun updateLastLocatorSnapshot(position: NavigatorPosition) {
+        lastLocator = position
+        _currentLocator.value = position
     }
 
     /** @see ResumeRestorer.setReturnAnchor */
-    fun setReturnAnchor(locator: Locator?) = resumeRestorer.setReturnAnchor(locator)
+    fun setReturnAnchor(position: NavigatorPosition?) = resumeRestorer.setReturnAnchor(position)
 
     /** @see ResumeRestorer.forceSetReturnAnchor */
-    fun forceSetReturnAnchor(locator: Locator?) = resumeRestorer.forceSetReturnAnchor(locator)
+    fun forceSetReturnAnchor(position: NavigatorPosition?) = resumeRestorer.forceSetReturnAnchor(position)
 
     /** @see ResumeRestorer.consumeReturnAnchor */
-    fun consumeReturnAnchor(): Locator? = resumeRestorer.consumeReturnAnchor()
+    fun consumeReturnAnchor(): NavigatorPosition? = resumeRestorer.consumeReturnAnchor()
 
     /** @see ResumeRestorer.peekReturnAnchor */
-    fun peekReturnAnchor(): Locator? = resumeRestorer.peekReturnAnchor()
+    fun peekReturnAnchor(): NavigatorPosition? = resumeRestorer.peekReturnAnchor()
 
     /** @see ResumeRestorer.armReturnRestore */
-    fun armReturnRestore(origin: Locator) = resumeRestorer.armReturnRestore(origin)
+    fun armReturnRestore(origin: NavigatorPosition) = resumeRestorer.armReturnRestore(origin)
 
     /** @see ResumeRestorer.onUserInteracted */
     fun onUserInteracted() = resumeRestorer.onUserInteracted()
 
-    /** Resets [initialLocatorSeen] — called when the reader is resumed so the first Readium
-     *  emission (the WebView restoration) is not treated as user progress. */
+    /**
+     * Resets [initialLocatorSeen] — called when the reader is resumed so the first navigator
+     * emission (the WebView restoration) is not treated as user progress.
+     */
     fun resetInitialLocatorSeen() {
         initialLocatorSeen = false
     }

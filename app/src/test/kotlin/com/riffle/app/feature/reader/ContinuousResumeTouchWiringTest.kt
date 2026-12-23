@@ -7,8 +7,8 @@ import java.io.File
 /**
  * Regression guard for the sleep-resume scroll-bounce bug in Continuous mode.
  *
- * The behavioral state machine is covered by [com.riffle.app.feature.reader.session.ResumeRestorerTest]:
- * after [com.riffle.app.feature.reader.session.ResumeRestorer.onUserInteracted], a backward locator
+ * The behavioral state machine is covered by [com.riffle.feature.reader.session.ResumeRestorerTest]:
+ * after [com.riffle.feature.reader.session.ResumeRestorer.onUserInteracted], a backward locator
  * must not be re-fired forward. This test pins the production wiring that Continuous used to miss:
  * the visible [ContinuousReaderView] must emit the same ACTION_DOWN user-touch signal as the
  * Readium-backed [ScrollBoundaryNavigationContainer].

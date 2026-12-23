@@ -32,7 +32,7 @@ import org.readium.r2.shared.util.Url
  * `Url(String)` funnels through `android.net.Uri.parse`, which is unmocked under the stock
  * (non-Robolectric) Android unit-test stub jar used by this module (same constraint documented on
  * [com.riffle.app.feature.reader.presenter.ReadiumPresenterTest] and
- * [com.riffle.app.feature.reader.session.PositionOrchestratorTest]). We build a [RelativeUrl] via
+ * [com.riffle.feature.reader.session.PositionOrchestratorTest]). We build a [RelativeUrl] via
  * `Unsafe.allocateInstance` + `android.net.FakeUri` instead, exactly like those tests' fixture
  * helpers, so the actual factory logic under test (spine filtering, HTML rendering, container
  * wiring, TOC titles) runs unmodified.

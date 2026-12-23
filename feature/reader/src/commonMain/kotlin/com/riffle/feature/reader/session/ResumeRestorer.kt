@@ -1,28 +1,28 @@
-@file:OptIn(org.readium.r2.shared.ExperimentalReadiumApi::class)
+package com.riffle.feature.reader.session
 
-package com.riffle.app.feature.reader.session
-
-import org.readium.r2.shared.publication.Locator
+import com.riffle.feature.reader.NavigatorPosition
 
 /**
  * Owns the background-return restore loop: the [pendingReturnLocator] anchor and its
  * [returnRestoreAttempts] retry budget. On each onPositionChanged the intake calls
  * [onPositionEmitted]; if a spurious chapter-top emission arrives while a restore is in flight,
- * the origin locator is re-fired through [refire] until either the reader settles at the origin,
+ * the origin position is re-fired through [refire] until either the reader settles at the origin,
  * the user navigates away, or the budget runs out.
  *
  * Split out of [PositionOrchestrator] as part of #376 to isolate the retry state machine from the
- * canonical position stream and from remote-win jump policy.
+ * canonical position stream and from remote-win jump policy. Lifted to commonMain (#1410) over the
+ * platform-neutral [NavigatorPosition] currency so both hosts share one retry watcher; each host
+ * converts its own navigator locator at the boundary.
  */
 class ResumeRestorer(
-    private val refire: (Locator) -> Unit,
+    private val refire: (NavigatorPosition) -> Unit,
 ) {
 
     /**
-     * The locator to restore on onReaderResumed. Armed in onReaderClosed from the last known
-     * locator; the footnote-popup URL-tap path pre-arms it earlier via [setReturnAnchor].
+     * The position to restore on onReaderResumed. Armed in onReaderClosed from the last known
+     * position; the footnote-popup URL-tap path pre-arms it earlier via [setReturnAnchor].
      */
-    private var pendingReturnLocator: Locator? = null
+    private var pendingReturnLocator: NavigatorPosition? = null
 
     /**
      * How many remaining onPositionChanged → chapter-top emissions to suppress while restoring
@@ -50,12 +50,9 @@ class ResumeRestorer(
      * AT origin means this round took, not that future emissions can't re-clobber us, so don't
      * clear pending on equality.
      */
-    fun onPositionEmitted(locator: Locator) {
+    fun onPositionEmitted(position: NavigatorPosition) {
         val remaining = returnRestoreAttempts
         if (remaining <= 0) return
-        // Once the user has touched the screen since the arm, any subsequent emission is user
-        // input (a scroll — possibly backward within the same chapter, which looks identical to a
-        // Readium clobber at the position-stream level). Do NOT fight it.
         if (userInteractedSinceArm) {
             returnRestoreAttempts = 0
             return
@@ -65,16 +62,16 @@ class ResumeRestorer(
             returnRestoreAttempts = 0
             return
         }
-        val originHref = pending.href.toString()
-        val originProg = pending.locations.progression ?: 0.0
-        val incomingHref = locator.href.toString()
-        val incomingProg = locator.locations.progression ?: 0.0
+        val originHref = pending.href
+        val originProg = pending.progression
+        val incomingHref = position.href
+        val incomingProg = position.progression
         when {
-            incomingHref == originHref && incomingProg < originProg - 0.01 -> {
+            incomingHref == originHref && incomingProg < originProg - 0.01f -> {
                 returnRestoreAttempts = remaining - 1
                 refire(pending)
             }
-            incomingHref != originHref || incomingProg > originProg + 0.01 -> {
+            incomingHref != originHref || incomingProg > originProg + 0.01f -> {
                 returnRestoreAttempts = 0
                 pendingReturnLocator = null
             }
@@ -86,33 +83,34 @@ class ResumeRestorer(
      * footnote-popup URL-tap path pre-arms with the pre-popup origin, and onReaderClosed must
      * not clobber that with the popup-nudged lastLocator.
      */
-    fun setReturnAnchor(locator: Locator?) {
-        if (pendingReturnLocator == null) pendingReturnLocator = locator
+    fun setReturnAnchor(position: NavigatorPosition?) {
+        if (pendingReturnLocator == null) pendingReturnLocator = position
     }
 
     /**
      * Forcibly overwrites the return anchor. Used by captureFootnotePopupLinkOrigin which
      * explicitly captures the pre-popup origin.
      */
-    fun forceSetReturnAnchor(locator: Locator?) {
-        pendingReturnLocator = locator
+    fun forceSetReturnAnchor(position: NavigatorPosition?) {
+        pendingReturnLocator = position
     }
 
     /** Consume the pending return anchor and clear it. Returns null if none was set. */
-    fun consumeReturnAnchor(): Locator? {
+    fun consumeReturnAnchor(): NavigatorPosition? {
         val current = pendingReturnLocator
         pendingReturnLocator = null
         return current
     }
 
     /** Read the pending return anchor without clearing it. */
-    fun peekReturnAnchor(): Locator? = pendingReturnLocator
+    fun peekReturnAnchor(): NavigatorPosition? = pendingReturnLocator
 
     /**
-     * Arms the resume restore: stores [origin] as the pending return locator (so [onPositionEmitted]
-     * can access it) and fires it through [refire] so the navigator jumps there. Budget = 5.
+     * Arms the resume restore: stores [origin] as the pending return position (so
+     * [onPositionEmitted] can access it) and fires it through [refire] so the navigator jumps
+     * there. Budget = 5.
      */
-    fun armReturnRestore(origin: Locator) {
+    fun armReturnRestore(origin: NavigatorPosition) {
         pendingReturnLocator = origin
         returnRestoreAttempts = 5
         userInteractedSinceArm = false
@@ -120,15 +118,14 @@ class ResumeRestorer(
     }
 
     /**
-     * Called when the user physically touches the reader surface (see
-     * [ScrollBoundaryNavigationContainer.dispatchTouchEvent]). Disarms the retry watcher for the
-     * rest of this resume cycle so a user's backward scroll — indistinguishable at the
+     * Called when the user physically touches the reader surface. Disarms the retry watcher for
+     * the rest of this resume cycle so a user's backward scroll — indistinguishable at the
      * position-stream level from a Readium chapter-top clobber — is never re-fired forward.
      *
      * Also clears [pendingReturnLocator]: once the user has taken over, the restore is fully done
-     * and the anchor must be freed so the next [ReaderSessionLifecycle]-driven
-     * [setReturnAnchor] (which honours a no-overwrite contract) can capture this session's
-     * fresh position instead of the now-stale arm target.
+     * and the anchor must be freed so the next [ReaderSessionLifecycle]-driven [setReturnAnchor]
+     * (which honours a no-overwrite contract) can capture this session's fresh position instead of
+     * the now-stale arm target.
      */
     fun onUserInteracted() {
         userInteractedSinceArm = true

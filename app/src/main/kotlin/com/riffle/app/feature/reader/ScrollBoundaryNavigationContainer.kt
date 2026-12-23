@@ -35,7 +35,7 @@ class ScrollBoundaryNavigationContainer(context: Context) : FrameLayout(context)
     /**
      * Fires on ACTION_DOWN for every touch on the reader surface, regardless of reader mode. Used
      * by the ViewModel to disarm the post-resume position-restore watcher — see
-     * [com.riffle.app.feature.reader.session.ResumeRestorer.onUserInteracted].
+     * [com.riffle.feature.reader.session.ResumeRestorer.onUserInteracted].
      */
     var onUserTouch: (() -> Unit)? = null
 
