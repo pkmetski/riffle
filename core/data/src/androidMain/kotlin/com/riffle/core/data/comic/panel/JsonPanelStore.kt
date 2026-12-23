@@ -392,6 +392,12 @@ class JsonPanelStore constructor(
          *      is a genuine border-reachable flood-fill channel — a finer top-row subdivision over
          *      coarser rows below is kept as separate panels (issue #1476). v48 caches of such pages
          *      hold the two leftmost top panels merged into one; re-detect.
+         * v50: mergeDiagonalSpanningPanels no longer fuses a row-1 left column down into a full-width
+         *      row-2 band when row 1 is already a CLEAN two-column row (the left column has a
+         *      gutter-separated right-neighbour spanning above the band's right portion) — that proves
+         *      row 2 is a genuine separate panel, not an unsplit diagonal continuation (issue #1487).
+         *      v49 caches of such pages hold a tall merged left panel plus a false mid-right panel;
+         *      re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
