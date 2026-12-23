@@ -112,6 +112,9 @@ tasks.withType<Test>().configureEach {
         // CbzProgressStatusBar: same constraint — runs on iOS sim; Android renders the comic
         // status bar on-device via CbzReaderScreen (harness coverage from existing CBZ flows).
         excludeTestsMatching("com.riffle.feature.reader.ui.CbzProgressStatusBarTest")
+        // ImmersiveOnComicNavigation: same constraint — runs on iOS sim; the shared comic reader
+        // enters immersive mode on page/panel navigation on-device via CbzReaderScreen.
+        excludeTestsMatching("com.riffle.feature.reader.ui.ImmersiveOnComicNavigationTest")
         isFailOnNoMatchingTests = false
     }
 }
