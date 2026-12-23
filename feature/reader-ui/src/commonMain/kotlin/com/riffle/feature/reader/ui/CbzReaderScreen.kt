@@ -82,6 +82,11 @@ fun CbzReaderScreen(
     isImmersive: Boolean,
     onToggleImmersive: () -> Unit,
     /**
+     * Enters immersive mode on page/panel navigation (host wires this to
+     * [com.riffle.feature.reader.ImmersiveModeState.dismissOverlay]), mirroring the epub reader.
+     */
+    onNavigate: () -> Unit,
+    /**
      * Platform-specific page image content. Called with a [Modifier] that includes the
      * graphicsLayer zoom transform (for the pager) or the panel crop transform (for panel view).
      * Must render a loading indicator while the image decodes, an error for unrecoverable failures,
@@ -120,6 +125,12 @@ fun CbzReaderScreen(
     DisposableEffect(viewModel) {
         onDispose { viewModel.onReaderClosed() }
     }
+
+    ImmersiveOnComicNavigation(
+        currentPage = currentPage,
+        currentPanelIndex = currentPanelIndex,
+        onNavigate = onNavigate,
+    )
 
     val background = comicBackgroundTheme.readerPalette.background
 

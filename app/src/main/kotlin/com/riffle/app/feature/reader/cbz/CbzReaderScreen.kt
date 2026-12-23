@@ -139,6 +139,7 @@ fun CbzReaderScreen(
         onNavigateBack = onNavigateBack,
         isImmersive = isImmersive,
         onToggleImmersive = immersiveState::toggle,
+        onNavigate = immersiveState::dismissOverlay,
         pageContent = { modifier, page ->
             if (ready != null) {
                 CbzAndroidPageContent(

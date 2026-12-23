@@ -172,6 +172,7 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
         onNavigateBack = onBack,
         isImmersive = isImmersive,
         onToggleImmersive = immersiveState::toggle,
+        onNavigate = immersiveState::dismissOverlay,
         pageContent = pageContent,
         thumbnailContent = thumbnailContent,
         extraTopBarActions = {
