@@ -483,6 +483,36 @@ object ContinuousPositionTracker {
     }
 
     /**
+     * Paint window half-margin, as a divisor of the viewport. A sliced WebView keeps its band painted
+     * while within `viewport ± viewport/[SLICE_PAINT_MARGIN_DIVISOR]`, so Chromium has rastered it
+     * before it scrolls into the visible band — slice WebViews run with offscreen pre-raster OFF, so a
+     * slice first marked visible only once it touches the exact viewport shows a blank band until it
+     * re-rasters (the chapter-boundary blank-flash). Kept strictly below the materialization window
+     * ([SLICE_RASTER_MARGIN_VIEWPORTS] = 1 viewport) so every slice in the paint window already has a
+     * live WebView, while slices further out still stay invisible and drop their tiles (tile budget).
+     */
+    const val SLICE_PAINT_MARGIN_DIVISOR = 2
+
+    /**
+     * Whether a slice spanning `[sliceTopPx, sliceTopPx + sliceHeightPx)` is within the paint window —
+     * the viewport expanded by `viewport / [SLICE_PAINT_MARGIN_DIVISOR]` on each side. Drives the
+     * VISIBLE/INVISIBLE decision in [ContinuousWindowController.syncChapterWindows]. All values are
+     * outer-scroll content pixels.
+     */
+    fun sliceVisibleForPaint(
+        sliceTopPx: Int,
+        sliceHeightPx: Int,
+        scrollY: Int,
+        viewportHeightPx: Int,
+    ): Boolean {
+        val margin = viewportHeightPx.coerceAtLeast(0) / SLICE_PAINT_MARGIN_DIVISOR
+        val bandTop = scrollY - margin
+        val bandBottom = scrollY + viewportHeightPx + margin
+        val sliceBottom = sliceTopPx + sliceHeightPx
+        return sliceBottom > bandTop && sliceTopPx < bandBottom
+    }
+
+    /**
      * Indices of [slices] that should stay rasterised for the given scroll, i.e. those inside the
      * raster window ([sliceWithinRasterWindow]). [slotTopPx] is the chapter slot's top in outer-scroll
      * content pixels; slice tops accumulate from [ChapterSlice.heightPx]. The complement is hidden so

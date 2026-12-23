@@ -855,6 +855,7 @@ internal class ContinuousWindowController(
      * Driven by the scroll, initial-land and post-measure paths.
      */
     private fun syncChapterWindows() {
+        syncChapterPreRaster()
         if (sliceSiblings.isEmpty()) return
         val vh = port.viewportHeightPx
         if (vh <= 0) return
@@ -886,7 +887,10 @@ internal class ContinuousWindowController(
                 for (k in slices.indices) {
                     val wv = if (k == 0) primary else live[k]
                     if (wv != null) {
-                        val onScreen = sTop < scrollY + vh && sTop + slices[k].heightPx > scrollY
+                        // Paint-window (not bare-viewport) so an entering slice is rastered before it
+                        // is shown: pre-raster is off on slices, so a bare-viewport flip blanks the
+                        // band until it re-rasters (chapter-boundary blank-flash).
+                        val onScreen = ContinuousPositionTracker.sliceVisibleForPaint(sTop, slices[k].heightPx, scrollY, vh)
                         val target = if (onScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                         if (wv.visibility != target) wv.visibility = target
                     }
@@ -894,6 +898,51 @@ internal class ContinuousWindowController(
                 }
             }
             slotTop += measuredHeights.getOrElse(i) { 0 }
+        }
+    }
+
+    /**
+     * Device's stable offscreen-pre-raster decision, computed once. On a high-memory device every
+     * chapter keeps pre-raster on (the original blank-flash fix); on a constrained/e-ink device it is
+     * off globally and [syncChapterPreRaster] re-enables it only for short boundary chapters.
+     */
+    private val globalPreRasterEnabled: Boolean by lazy {
+        ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
+            totalMemoryBytes = deviceTotalMemoryBytes(context),
+            isLowRamDevice = deviceIsLowRam(context),
+            isEmulator = deviceIsEmulator(),
+        )
+    }
+
+    /**
+     * On a constrained device (pre-raster globally off) keep offscreen pre-raster on for a SHORT
+     * non-sliced chapter that intersects the viewport, so its trailing text stays rastered as it
+     * scrolls out instead of de-rastering to a blank band (the chapter-boundary blank-flash the
+     * original unconditional pre-raster cured, which #1444's memory gate turned off). Tall or
+     * off-screen chapters stay off so the resident tile pyramid stays bounded. No-op when pre-raster
+     * is globally on (every chapter already has it) and for sliced chapters (they force it off).
+     */
+    private fun syncChapterPreRaster() {
+        if (globalPreRasterEnabled) return
+        val vh = port.viewportHeightPx
+        if (vh <= 0) return
+        val scrollY = port.currentScrollY
+        var slotTop = 0
+        for (i in webViews.indices) {
+            val wv = webViews[i]
+            val h = measuredHeights.getOrElse(i) { 0 }
+            if (!sliceDefs.containsKey(wv)) {
+                val intersects = slotTop < scrollY + vh && slotTop + h > scrollY
+                wv.applyOffscreenPreRaster(
+                    ContinuousMemoryPolicy.shouldPreRasterChapter(
+                        globalPreRasterEnabled = false,
+                        intersectsViewport = intersects,
+                        chapterHeightPx = h,
+                        viewportHeightPx = vh,
+                    ),
+                )
+            }
+            slotTop += h
         }
     }
 
