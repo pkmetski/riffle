@@ -1,6 +1,5 @@
 package com.riffle.feature.reader.session
 
-import com.riffle.feature.reader.LocatorJson
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -12,19 +11,21 @@ import kotlin.concurrent.Volatile
  * round, and the [pendingServerJumpStamp] that lets a resulting onPositionChanged persist the
  * adopted server timestamp instead of `now`.
  *
- * Split out of [PositionOrchestrator] as part of #376 to separate remote-win jump policy from the
- * canonical position stream and from the resume-restore watcher. Lifted to commonMain (#1410);
- * the currency is [LocatorJson] (Readium Locator serialised to JSON) so no platform types leak in.
+ * Split out of `PositionOrchestrator` as part of #376 to separate remote-win jump policy from the
+ * canonical position stream and from the resume-restore watcher. Lifted to commonMain (#1410) over
+ * a type parameter [T] for the locator currency, so each host carries its own navigator position
+ * type (Android `Locator`, iOS `LocatorJson`) through this coordinator with no platform type leaking
+ * into commonMain and no lossy serialisation round-trip.
  */
-class ServerJumpCoordinator {
+class ServerJumpCoordinator<T> {
 
     /**
      * Carries server-win jumps (sync cycle + Storyteller loop + background-return restore) to the
      * navigator. A conflated channel so a request survives until the screen's collector receives
      * it — a reopen can emit before the collector re-subscribes after a config change.
      */
-    private val channel = Channel<LocatorJson>(Channel.CONFLATED)
-    val serverLocatorEvents: Flow<LocatorJson> = channel.receiveAsFlow()
+    private val channel = Channel<T>(Channel.CONFLATED)
+    val serverLocatorEvents: Flow<T> = channel.receiveAsFlow()
 
     /**
      * True when this reader was opened with an explicit openAtCfi (e.g. a library annotation tap or
@@ -45,7 +46,7 @@ class ServerJumpCoordinator {
      * Send [locator] through the server-locator channel unconditionally. Used by sync cycles that
      * want to jump the reader to a remote-win position.
      */
-    fun requestJump(locator: LocatorJson) {
+    fun requestJump(locator: T) {
         channel.trySend(locator)
     }
 
@@ -56,7 +57,7 @@ class ServerJumpCoordinator {
      * locator into in-memory state so a fast reader-close doesn't save the stale pre-jump
      * position — #528); `false` when the jump was suppressed.
      */
-    fun requestJumpWithSuppressCheck(locator: LocatorJson): Boolean {
+    fun requestJumpWithSuppressCheck(locator: T): Boolean {
         if (suppressNextServerLocator) {
             suppressNextServerLocator = false
             return false

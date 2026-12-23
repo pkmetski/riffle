@@ -17,7 +17,7 @@ class ServerJumpCoordinatorTest {
 
     @Test
     fun `requestJump emits to serverLocatorEvents`() = runTest(UnconfinedTestDispatcher()) {
-        val sjc = ServerJumpCoordinator()
+        val sjc = ServerJumpCoordinator<LocatorJson>()
         val received = mutableListOf<LocatorJson>()
         val job = launch { sjc.serverLocatorEvents.collect { received.add(it) } }
         sjc.requestJump(locatorJson("a.html", 0.1))
@@ -28,7 +28,7 @@ class ServerJumpCoordinatorTest {
 
     @Test
     fun `markSuppressNext drops next requestJumpWithSuppressCheck exactly once`() = runTest(UnconfinedTestDispatcher()) {
-        val sjc = ServerJumpCoordinator()
+        val sjc = ServerJumpCoordinator<LocatorJson>()
         val received = mutableListOf<LocatorJson>()
         val job = launch { sjc.serverLocatorEvents.collect { received.add(it) } }
         sjc.markSuppressNext()
@@ -41,7 +41,7 @@ class ServerJumpCoordinatorTest {
 
     @Test
     fun `requestJump ignores suppress latch`() = runTest(UnconfinedTestDispatcher()) {
-        val sjc = ServerJumpCoordinator()
+        val sjc = ServerJumpCoordinator<LocatorJson>()
         val received = mutableListOf<LocatorJson>()
         val job = launch { sjc.serverLocatorEvents.collect { received.add(it) } }
         sjc.markSuppressNext()
@@ -52,7 +52,7 @@ class ServerJumpCoordinatorTest {
 
     @Test
     fun `consumePendingStamp returns then clears`() {
-        val sjc = ServerJumpCoordinator()
+        val sjc = ServerJumpCoordinator<LocatorJson>()
         assertNull(sjc.consumePendingStamp())
         sjc.setPendingStamp(42L)
         assertEquals(42L, sjc.consumePendingStamp())
@@ -61,7 +61,7 @@ class ServerJumpCoordinatorTest {
 
     @Test
     fun `reset clears suppress and pending stamp`() = runTest(UnconfinedTestDispatcher()) {
-        val sjc = ServerJumpCoordinator()
+        val sjc = ServerJumpCoordinator<LocatorJson>()
         sjc.markSuppressNext()
         sjc.setPendingStamp(7L)
         sjc.reset()
