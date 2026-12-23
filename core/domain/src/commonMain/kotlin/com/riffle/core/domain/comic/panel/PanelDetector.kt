@@ -779,6 +779,24 @@ class PanelDetector(
         // The top piece must be a genuine column panel — no wider than 65% of the page. A
         // full-width banner (~90%+) never qualifies.
         val maxTopWidth = (downscaledWidth * 0.65).toInt()
+        val rowYTolerance = (downscaledHeight * 0.02).toInt().coerceAtLeast(8)
+        val rightNeighbourSpanSlack = (downscaledWidth * 0.15).toInt()
+
+        // A CLEAN two-column top row means [bot] is a genuine full-width row below it, not an
+        // unsplit band that needs the column merged upward. When [top] has a right-neighbour in
+        // its own row that is cleanly gutter-separated (no x-overlap) and spans above the band's
+        // right portion, row 1 is already properly split into columns and merging would fuse the
+        // row-1 left panel with the row-2 panel (issue #1487). The #784 band is unsplit precisely
+        // because ITS row-1 right panel OVERLAPS the column (diagonal boundary, right.minX ≤
+        // top.maxX), so that case — and the geometric unit tests — are unaffected.
+        fun hasCleanRightNeighbourInRow(top: Bbox, bot: Bbox): Boolean =
+            ordered.any { r ->
+                r !== top && r !== bot &&
+                    r.minX > top.maxX &&
+                    kotlin.math.abs(r.minY - top.minY) <= rowYTolerance &&
+                    kotlin.math.abs(r.maxY - top.maxY) <= rowYTolerance &&
+                    bot.maxX - r.maxX <= rightNeighbourSpanSlack
+            }
 
         val result = mutableListOf<Bbox>()
         val consumed = BooleanArray(ordered.size)
@@ -804,7 +822,8 @@ class PanelDetector(
                 val topIsColumn = top.maxX - top.minX + 1 <= maxTopWidth
                 val botIsFullWidthBand = bot.maxX - bot.minX + 1 >= minBotWidth
                 if (sameLeft && edgeDiff >= minEdgeDiff && topIsColumn && botIsFullWidthBand &&
-                    boundaryContinuesThroughColumn(top, bot, cropped)
+                    boundaryContinuesThroughColumn(top, bot, cropped) &&
+                    !hasCleanRightNeighbourInRow(top, bot)
                 ) {
                     bestJ = j
                     break
