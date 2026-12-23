@@ -887,9 +887,7 @@ internal class ContinuousWindowController(
                 for (k in slices.indices) {
                     val wv = if (k == 0) primary else live[k]
                     if (wv != null) {
-                        // Paint-window (not bare-viewport) so an entering slice is rastered before it
-                        // is shown: pre-raster is off on slices, so a bare-viewport flip blanks the
-                        // band until it re-rasters (chapter-boundary blank-flash).
+                        // Paint-window margin, not bare viewport: slices have pre-raster off, so a bare-viewport flip blanks the band until it re-rasters (chapter-boundary blank-flash).
                         val onScreen = ContinuousPositionTracker.sliceVisibleForPaint(sTop, slices[k].heightPx, scrollY, vh)
                         val target = if (onScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                         if (wv.visibility != target) wv.visibility = target
