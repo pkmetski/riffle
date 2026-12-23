@@ -53,7 +53,9 @@ import com.riffle.core.domain.EpubRepository
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.feature.reader.AnnotationSession
 import com.riffle.feature.reader.session.FormattingSession
-import com.riffle.app.feature.reader.session.PositionOrchestrator
+import com.riffle.feature.reader.NavigatorPosition
+import com.riffle.feature.reader.computeTotalProgression
+import com.riffle.feature.reader.session.PositionOrchestrator
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.usecase.UpdateReadingProgress
 import com.riffle.core.domain.ReadaloudAudioRepository
@@ -577,8 +579,9 @@ class EpubReaderViewModel constructor(
         enabled = { readingSessionsEnabled.get() },
     )
 
-    private val positionSaveCoordinator = PositionSaveCoordinator<String>(
-        savePosition = { cfi ->
+    private val positionSaveCoordinator = PositionSaveCoordinator<NavigatorPosition>(
+        savePosition = { pos ->
+            val cfi = pos.locatorJson
             val sid = navServerId ?: sourceRepository.getActive()?.id
             if (sid != null) epubRepository.saveReadingPosition(sid, itemId, cfi)
             // Matched book: reading is also listening — persist the translated audiobook position
@@ -594,11 +597,11 @@ class EpubReaderViewModel constructor(
 
     // ---- PositionOrchestrator delegations ---------------------------------------------------
 
-    val serverLocatorEvents: Flow<Locator> = position.serverLocatorEvents
+    val serverLocatorEvents: Flow<Locator> = position.serverLocatorEvents.mapNotNull { it.toLocator() }
     val currentLocatorHref: StateFlow<String?> = position.currentLocatorHref
     val currentLocatorProgression: StateFlow<Float?> = position.currentLocatorProgression
     val currentLocatorTotalProgression: StateFlow<Float?> = position.currentLocatorTotalProgression
-    val latestLocator: Locator? get() = position.snapshotLastLocator()
+    val latestLocator: Locator? get() = position.snapshotLastLocator()?.toLocator()
 
     // The full href — possibly including a #fragment — of the last TOC entry the user
     // explicitly tapped. Readium's locator never carries fragments, so the TOC panel would
@@ -1159,7 +1162,7 @@ class EpubReaderViewModel constructor(
         readaloud.storytellerServerLocatorCallback = { locatorJson ->
             try {
                 val locator = org.readium.r2.shared.publication.Locator.fromJSON(org.json.JSONObject(locatorJson))
-                if (locator != null) position.requestServerJump(locator)
+                if (locator != null) position.requestServerJump(locator.toNavigatorPosition())
             } catch (_: Exception) { }
         }
         // Issue #439: ReadingSessionCoordinator no-ops until the active Source is confirmed to
@@ -1236,7 +1239,7 @@ class EpubReaderViewModel constructor(
                 // sync on first open — otherwise ABS's last-read position races in and yanks the
                 // reader away from the annotation to wherever the user was reading last.
                 // Suppress/emit logic delegated to the orchestrator.
-                position.requestServerJumpWithSuppressCheck(locator)
+                position.requestServerJumpWithSuppressCheck(locator.toNavigatorPosition())
             }
         }
         // Highlights mode only (Task 10, ADR 0048): persist the highlight the reader is currently
@@ -1245,7 +1248,7 @@ class EpubReaderViewModel constructor(
         // per-highlight href isn't available.
         viewModelScope.launch {
             if (source != ReaderSource.Highlights) return@launch
-            highlightsResumeHrefUpdates(position.currentLocator.mapNotNull { it?.href?.toString() })
+            highlightsResumeHrefUpdates(position.currentLocator.mapNotNull { it?.href })
                 .collect { href ->
                     val sourceId = highlightsResumeServerId ?: return@collect
                     val chapters = highlightsResumeChapters ?: return@collect
@@ -1525,7 +1528,9 @@ class EpubReaderViewModel constructor(
             bookmarks.bind(
                 sourceId = bookSourceId,
                 itemId = itemId,
-                currentLocator = position.currentLocator,
+                currentLocator = position.currentLocator
+                    .map { it?.toLocator() }
+                    .stateIn(viewModelScope, SharingStarted.Eagerly, null),
                 spinePositionCounts = spinePositionCounts,
                 viewportFractionByHref = viewportFractionByHref,
             )
@@ -1709,7 +1714,7 @@ class EpubReaderViewModel constructor(
 
     private fun syncCurrentPosition() {
         if (!shouldRunReadingSideEffects(source)) return
-        val locator = position.snapshotLastLocator() ?: return
+        val locator = position.snapshotLastLocator()?.toLocator() ?: return
         viewModelScope.launch {
             // Gate the dirty-check `loadLocalUpdatedAt` on any pending onPositionChanged save.
             // Without this the tick can read a stale localUpdatedAt while the fresh save is still
@@ -1739,7 +1744,7 @@ class EpubReaderViewModel constructor(
         val ms = lifecycle.matchedSync.value ?: return
         val coordinator = ms.readerSync ?: return
         val sourceId = ms.sourceId ?: return
-        val locJson = (locator ?: position.snapshotLastLocator())?.toJSON()?.toString()
+        val locJson = locator?.toJSON()?.toString() ?: position.snapshotLastLocator()?.locatorJson
         if (locJson != null) {
             val localUpdatedAt = readingPositionStore.loadLocalUpdatedAt(sourceId, itemId)
             // While parked on the sentence readaloud stopped on, readaloud already wrote the precise
@@ -1750,7 +1755,7 @@ class EpubReaderViewModel constructor(
             if (result != null) {
                 result.jumpLocatorJson?.let { json ->
                     runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull()?.let { loc ->
-                        position.requestServerJump(loc)
+                        position.requestServerJump(loc.toNavigatorPosition())
                         // A server sync (e.g. a newer audiobook listen) moved the reader. Make the synced
                         // position the reader's position for EVERY readaloud-start input, not just the
                         // persisted resume row: the tracked locator, and the in-memory close/resume state
@@ -1759,7 +1764,7 @@ class EpubReaderViewModel constructor(
                         // (and the synced ebook+audiobook) back to the old position — the erase.
                         // Update the in-memory snapshot so subsequent sync cycles use the jumped position;
                         // the real onPositionChanged from Readium (below) will handle persistence.
-                        position.updateLastLocatorSnapshot(loc)
+                        position.updateLastLocatorSnapshot(loc.toNavigatorPosition())
                         readaloud.clearCloseAndResumeForServerJump()
                         // The jump's own onPositionChanged must keep this adopted server time, not
                         // stamp `now` — else our own sync-move reads back next cycle as a newer local
@@ -1806,7 +1811,7 @@ class EpubReaderViewModel constructor(
     fun showFootnotePopup(content: FootnoteContent) {
         // Snapshot the user's reading position before the popup is mounted: this is the value we want
         // to restore them to after they tap an external URL inside the popup and return.
-        footnotePopupOriginLocator = position.snapshotLastLocator()
+        footnotePopupOriginLocator = position.snapshotLastLocator()?.toLocator()
         _footnotePopup.value = FootnotePopupState(content)
     }
 
@@ -1819,7 +1824,9 @@ class EpubReaderViewModel constructor(
 
     /** Snapshot the popup's origin position before the URL tap launches the external browser. */
     fun captureFootnotePopupLinkOrigin() {
-        position.forceSetReturnAnchor(footnotePopupOriginLocator ?: position.snapshotLastLocator())
+        position.forceSetReturnAnchor(
+            footnotePopupOriginLocator?.toNavigatorPosition() ?: position.snapshotLastLocator(),
+        )
     }
 
     // Return-to-position: when tapping an internal link (an in-document cross-reference like "Figure
@@ -1858,7 +1865,7 @@ class EpubReaderViewModel constructor(
         readaloud.onPositionBeforeForward(locator.toReadaloudPosition())
         // All hot-path position state is managed by PositionOrchestrator.
         val (spineHrefs, counts) = spinePositionCounts.value
-        position.onPositionChanged(locator, spineHrefs = spineHrefs, spineCounts = counts)
+        position.onPositionChanged(locator.toNavigatorPosition(), spineHrefs = spineHrefs, spineCounts = counts)
     }
 
     fun onReaderResumed() {
@@ -1923,7 +1930,7 @@ class EpubReaderViewModel constructor(
         // resumes there. (Pressing X already persisted via closeReadaloud, which closes the player.)
         // Below the closeSyncDone guard so the ON_STOP + onDispose pair doesn't double-write.
         if (readaloud.readaloudOpen.value) {
-            persistReadaloudResumePosition(position.snapshotLastLocator(), playerCoordinator.activeFragmentRef.value)
+            persistReadaloudResumePosition(position.snapshotLastLocator()?.toLocator(), playerCoordinator.activeFragmentRef.value)
         }
         if (!shouldRunReadingSideEffects(source)) return
         val locator = position.snapshotLastLocator() ?: return
@@ -1934,7 +1941,7 @@ class EpubReaderViewModel constructor(
         // local position row can stay stale, and a subsequent pullItem() on reopen finds InSync
         // (nothing changed since last server sync) and opens the book at the old server position
         // instead of the page the user was actually on. ADR 0036 / ProgressFlushScope.
-        val locatorJson = locator.toJSON().toString()
+        val locatorJson = locator.locatorJson
         val capturedNavServerId = navServerId
         // The close fraction (book-wide totalProgression) drives library_items.readingProgress.
         // Computed here — identical to Locator.toPayload()'s ebookProgress — so it can be persisted
@@ -1943,8 +1950,8 @@ class EpubReaderViewModel constructor(
         // totalProgression=1 in paginated/vertical mode (last page starts at (N-1)/N), so without
         // the clamp a completed book syncs to ABS as 99% rather than 100%.
         val closeFraction = com.riffle.core.domain.finishAwareEbookProgress(
-            totalProgression = locator.locations.totalProgression?.toFloat(),
-            progression = locator.locations.progression?.toFloat() ?: 0f,
+            totalProgression = locator.totalProgression,
+            progression = locator.progression,
             positionCounts = spinePositionCounts.value.second,
         )
         progressFlushScope.flush {
@@ -1963,9 +1970,9 @@ class EpubReaderViewModel constructor(
         // thread while the screen is alive — it is not safe to relocate to a background flush scope.
         // The durable reading-position write survives a reopen/the offline sweep (ADR 0036).
         viewModelScope.launch {
-            val payload = locator.toPayload()
-            if (lifecycle.matchedSync.value?.readerSync != null) runReaderSyncCycle(locator)
-            else syncSession.sync(payload, syncSourceId)
+            val closeLocator = locator.toLocator() ?: return@launch
+            if (lifecycle.matchedSync.value?.readerSync != null) runReaderSyncCycle(closeLocator)
+            else syncSession.sync(closeLocator.toPayload(), syncSourceId)
         }
     }
 
@@ -2735,7 +2742,7 @@ class EpubReaderViewModel constructor(
         if (source == ReaderSource.Highlights) return
         val sourceId = annotationServerId ?: return
         viewModelScope.launch {
-            val locator = position.snapshotLastLocator() ?: return@launch
+            val locator = position.snapshotLastLocator()?.toLocator() ?: return@launch
             val href = locator.href.toString()
             val hrefNorm = normalizeEpubHref(href)
             val prog = locator.locations.progression ?: 0.0
@@ -2808,7 +2815,7 @@ class EpubReaderViewModel constructor(
         if (source == ReaderSource.Highlights) return
         val sourceId = annotationServerId ?: return
         val pub = lifecycle.publication.value ?: return
-        val locator = position.snapshotLastLocator() ?: return
+        val locator = position.snapshotLastLocator()?.toLocator() ?: return
         val href = locator.href.toString()
 
         val existing = annotationStore.findImageAnnotationForFigure(

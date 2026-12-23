@@ -45,7 +45,7 @@ import com.riffle.app.feature.reader.readaloud.ReadaloudOfflineDownloaderImpl
 import com.riffle.app.feature.reader.readaloud.ReadaloudStreamingSessionFactory
 import com.riffle.feature.reader.AnnotationSession
 import com.riffle.feature.reader.session.FormattingSession
-import com.riffle.app.feature.reader.session.PositionOrchestrator
+import com.riffle.feature.reader.session.PositionOrchestrator
 import com.riffle.app.feature.reader.session.AndroidReadaloudPlayerController
 import com.riffle.app.feature.reader.session.AndroidReadaloudSidecarDelegate
 import com.riffle.app.feature.reader.session.AndroidStorytellerSyncDelegate

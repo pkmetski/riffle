@@ -2,30 +2,32 @@ package com.riffle.shared.reader
 
 import com.riffle.core.catalog.LazyPublicationShape
 import com.riffle.feature.reader.NavigatorPosition
-import com.riffle.feature.reader.PositionSaveCoordinator
+import com.riffle.feature.reader.session.PositionOrchestrator
 import kotlinx.coroutines.flow.Flow
 
 /**
  * What the iOS EPUB reader does with every position the navigator emits.
  *
  * Lives outside the composable so the policy is testable: the composable only supplies the flow,
- * the coordinator and the lazy-publication accessors.
+ * the orchestrator and the lazy-publication accessors.
  *
- * iOS used to persist nothing while reading — it wrote the locator once, from `onDispose`. A
- * force-quit or a crash mid-book therefore lost the entire session, and a background kill (which
- * iOS does routinely) never runs `onDispose` at all. Android has always saved on the hot path via
- * [PositionSaveCoordinator]; this routes iOS through the same coordinator so both platforms share
- * one policy: **locator on every change, `readingProgress` only on close** (see the coordinator's
- * KDoc for why the float must stay off the hot path and the locator off the cold one).
+ * Every position is fed into the shared [PositionOrchestrator] (#1488) — the same canonical stream
+ * Android drives from its ViewModel. The orchestrator owns the hot-path save (locator on every
+ * change, via the bound `PositionSaveCoordinator`), gates the initial restore emission out of the
+ * save so the just-restored position is not needlessly re-written, and serialises saves against
+ * sync-cycle reads. iOS used to persist nothing while reading — it wrote the locator once from
+ * `onDispose`, so a force-quit or a background kill lost the whole session.
  */
 internal suspend fun observeReaderPositions(
     positions: Flow<NavigatorPosition>,
-    positionSaver: PositionSaveCoordinator<NavigatorPosition>,
+    orchestrator: PositionOrchestrator,
+    spineCounts: () -> Pair<List<String>, List<Int>>,
     lazyShape: () -> LazyPublicationShape?,
     prefetchNext: (Int) -> Unit,
 ) {
     positions.collect { position ->
-        positionSaver.onChanged(position)
+        val (hrefs, counts) = spineCounts()
+        orchestrator.onPositionChanged(position, spineHrefs = hrefs, spineCounts = counts)
 
         val shape = lazyShape() ?: return@collect
         val currentIndex = shape.spine.indexOfFirst { it.fullPath == position.href }

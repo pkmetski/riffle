@@ -166,6 +166,7 @@ import com.riffle.feature.reader.highlights.shouldShowShareHighlights
 import com.riffle.feature.reader.readaloudDecoration
 import com.riffle.feature.reader.readiumFontFamilyName
 import com.riffle.feature.reader.resolveAnnotationSheetColor
+import com.riffle.feature.reader.session.PositionOrchestrator
 import com.riffle.feature.reader.spineIndexOfHref
 import com.riffle.feature.reader.toCssRgba
 import com.riffle.feature.reader.toReadiumTextStyling
@@ -204,11 +205,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -1091,11 +1094,27 @@ fun EpubReaderScreen(
         )
     }
 
+    // Both platforms route every navigator position through the shared PositionOrchestrator
+    // (#1488): it owns the canonical position stream, gates the initial restore emission out of the
+    // hot-path save, and serialises saves against sync-cycle reads. Android converts its Readium
+    // Locator at the ViewModel boundary; iOS already speaks NavigatorPosition and feeds the flow in
+    // directly. Built on the survivable [sessionCoordinatorScope] so in-flight saves outlive teardown.
+    val positionOrchestrator = remember(item.id) { PositionOrchestrator(sessionCoordinatorScope) }
+
     LaunchedEffect(item.id) {
         if (source == ReaderSource.Highlights) return@LaunchedEffect
+        positionOrchestrator.bindBook(
+            itemId = item.id,
+            sourceId = item.sourceId,
+            positionSaveCoordinator = positionSaver,
+            readingPositionStore = positionStore,
+            spinePositionCounts = snapshotFlow { spineRef.value.hrefs to spineRef.value.positionCounts }
+                .stateIn(this, SharingStarted.Eagerly, emptyList<String>() to emptyList()),
+        )
         observeReaderPositions(
             positions = navigator.positionFlow,
-            positionSaver = positionSaver,
+            orchestrator = positionOrchestrator,
+            spineCounts = { spineRef.value.hrefs to spineRef.value.positionCounts },
             lazyShape = { if (lazyFetcher != null) lazyShape else null },
             prefetchNext = { index -> lazyFetcher?.prefetchNext(index) },
         )
@@ -1570,8 +1589,14 @@ fun EpubReaderScreen(
                 // independent scope so the position write and sync survive past onDispose.
                 CoroutineScope(SupervisorJob()).launch {
                     runCatching {
-                        // The locator was already written by the last onChanged; on close we
-                        // persist only the progress float, per PositionSaveCoordinator's contract.
+                        // Flush the final locator durably. The hot-path save runs through the
+                        // PositionOrchestrator on [sessionCoordinatorScope], which is cancelled on
+                        // teardown — a scroll landing just before close could otherwise lose its
+                        // save. Re-persisting the snapshot here (mirrors Android's progressFlushScope)
+                        // guarantees the on-disk position matches what the user last saw (#1488).
+                        positionStore.save(item.sourceId, item.id, position.locatorJson)
+                        // On close we also persist the progress float, per PositionSaveCoordinator's
+                        // contract (the hot path never writes it).
                         // finishAwareEbookProgress clamps to 1.0 when on the last page: Readium
                         // never emits totalProgression=1 in paginated/vertical mode because
                         // positions mark page starts ((N-1)/N for the last of N pages), so without
