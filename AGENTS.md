@@ -314,6 +314,12 @@ When a visual or UX decision requires a prototype, build it as a localhost HTML/
 
 ## Agent skills
 
+### Skill location — repo-specific skills are versioned under `.claude/skills/`
+
+Skills that are tuned to this repo — its CI gates, iOS/Android parity rules, test servers, or comic-panel detectors — live in `.claude/skills/` **in the repository**, committed and reviewed like any other source file. A fresh clone and parallel agent sessions inherit them automatically; Claude Code resolves `.claude/skills/` alongside the global `~/.claude/skills/` path, so invocation is unchanged. The currently versioned set: `finalize`, `work-on`, `next-multi-platform`, `all-multi-platform`, `address-panel-detection-issues`, `check-storyteller-bundles`, `dependabot-merge`, `release`.
+
+**Never write or edit a repo-specific skill in the machine-local `~/.claude/skills/` path.** Doing so forks the skill — the global copy and the committed copy drift silently, and only your machine sees the change. When creating or modifying one of the skills above (or adding a new skill that references this repo's CI, parity rules, servers, or detectors), edit it in `.claude/skills/` and commit it. Generic engineering or personal skills (`diagnose`, `tdd`, `to-issues`, `to-prd`, `write-a-skill`, etc.) stay global and are not versioned here.
+
 ### Issue tracker
 
 Issues live in GitHub Issues (`github.com/pkmetski/riffle`). See `docs/agents/issue-tracker.md`.
