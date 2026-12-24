@@ -167,7 +167,7 @@ import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.AbsoluteUrl
 import java.net.URLEncoder
-import com.riffle.app.feature.reader.session.withAnnotationNavigationAnchor
+import com.riffle.feature.reader.withAnnotationNavigationAnchor
 import com.riffle.feature.reader.AnnotationSession
 import com.riffle.feature.reader.HighlightEditTarget
 import com.riffle.feature.reader.HighlightRender
@@ -2361,8 +2361,8 @@ private fun EpubNavigatorView(
         effectiveOrientation,
     ) {
         annotationNavigationEvents.collect { event ->
-            val rawLocator = Locator.fromJSON(JSONObject(event.locatorJson)) ?: return@collect
-            val enrichedLocator = rawLocator.withAnnotationNavigationAnchor(event.annotation)
+            val enrichedJson = event.locatorJson.withAnnotationNavigationAnchor(event.annotation)
+            val enrichedLocator = Locator.fromJSON(JSONObject(enrichedJson)) ?: return@collect
             val view = continuousViewRef.value
             if (isContinuous && !event.isBookmark && event.annotationId != null && view != null) {
                 val locations = enrichedLocator.locations

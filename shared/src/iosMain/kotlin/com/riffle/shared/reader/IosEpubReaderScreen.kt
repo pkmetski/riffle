@@ -193,6 +193,7 @@ import com.riffle.feature.reader.ui.readerSwatchBackdropColor
 import com.riffle.feature.reader.ui.speedHudLabels
 import com.riffle.feature.reader.weightedRailCursorPosition
 import com.riffle.feature.settings.ui.readersettings.TocPanel
+import com.riffle.feature.reader.BookmarksController
 import com.riffle.feature.source.ui.CornerBookmarkIndicator
 import com.riffle.shared.generated.resources.Res
 import com.riffle.shared.generated.resources.ui_could_not_download_book
@@ -371,6 +372,24 @@ fun EpubReaderScreen(
     val orientationRef = remember { mutableStateOf(ReaderOrientation.Horizontal) }
     val viewportFractionRef = remember { mutableStateOf(emptyMap<String, Double>()) }
     val tocEntriesRef = remember { mutableStateOf<List<TocEntry>>(emptyList()) }
+
+    // Bookmark detection goes through the same shared controller the Android host uses, so the
+    // "already bookmarked?" eps and the corner ribbon match Android exactly.
+    val bookmarksController = remember {
+        BookmarksController(scope = scope, annotationStore = annotationStore, onScheduleSync = {})
+    }
+    LaunchedEffect(bookmarksController, item.sourceId, item.id) {
+        bookmarksController.bind(
+            sourceId = item.sourceId,
+            itemId = item.id,
+            currentLocator = MutableStateFlow(null),
+            spinePositionCounts = snapshotFlow { spineRef.value.hrefs to spineRef.value.positionCounts }
+                .stateIn(scope, SharingStarted.Eagerly, emptyList<String>() to emptyList()),
+            viewportFractionByHref = snapshotFlow { viewportFractionRef.value }
+                .stateIn(scope, SharingStarted.Eagerly, emptyMap()),
+        )
+        snapshotFlow { orientationRef.value }.collect { bookmarksController.onOrientationChanged(it) }
+    }
     // selectionFlow is collected in the overlay Box below (not here) so that only the small
     // overlay subtree recomposes on every selection drag event, not the entire reader screen.
     val readerSyncRef = remember(item.sourceId, item.id) {
@@ -477,7 +496,7 @@ fun EpubReaderScreen(
     var searchResultIndex by remember { mutableStateOf(0) }
     var footnotePopupState by remember { mutableStateOf<com.riffle.feature.reader.FootnotePopupState?>(null) }
     var returnToPositionTarget by remember { mutableStateOf<String?>(null) }
-    var currentBookmark by remember { mutableStateOf<Annotation?>(null) }
+    var currentBookmark by remember { mutableStateOf<BookmarksController.BookmarkPosition?>(null) }
     // Styles picked on a selection before it is persisted. Applied by `createHighlight`.
     var pendingStyles by remember { mutableStateOf(emptySet<EmphasisStyle>()) }
     // Retained so DisposableEffect can cancel in-flight fetches on close.
@@ -1029,9 +1048,9 @@ fun EpubReaderScreen(
     // Keep the corner ribbon in step with the page. Recomputed on every position change and
     // whenever the annotation set changes, because both can flip the answer.
     LaunchedEffect(navigator, annotations) {
-        currentBookmark = bookmarkOnCurrentPage(navigator, annotations, orientationRef, spineRef, viewportFractionRef)
+        currentBookmark = bookmarkOnCurrentPage(navigator, bookmarksController)
         navigator.positionFlow.collect {
-            currentBookmark = bookmarkOnCurrentPage(navigator, annotations, orientationRef, spineRef, viewportFractionRef)
+            currentBookmark = bookmarkOnCurrentPage(navigator, bookmarksController)
         }
     }
 
@@ -1685,13 +1704,10 @@ fun EpubReaderScreen(
                             toggleBookmark(
                                 navigator = navigator,
                                 annotationStore = annotationStore,
-                                annotationSession = annotationSession,
-                                annotations = annotationSession.annotations.value,
+                                bookmarksController = bookmarksController,
                                 sourceId = item.sourceId,
                                 itemId = item.id,
                                 spineRef = spineRef,
-                                orientationRef = orientationRef,
-                                viewportFractionRef = viewportFractionRef,
                                 tocEntriesRef = tocEntriesRef,
                             )
                         }
@@ -2700,39 +2716,22 @@ internal suspend fun toggleIosEmphasis(
 
 internal fun bookmarkOnCurrentPage(
     navigator: ReadiumSwiftNavigator,
-    annotations: List<com.riffle.core.models.Annotation>,
-    orientationRef: androidx.compose.runtime.MutableState<com.riffle.core.domain.ReaderOrientation>,
-    spineRef: androidx.compose.runtime.MutableState<SpinePositions>,
-    viewportFractionRef: androidx.compose.runtime.MutableState<Map<String, Double>>,
-): com.riffle.core.models.Annotation? {
+    bookmarksController: BookmarksController,
+): BookmarksController.BookmarkPosition? {
     val position = navigator.snapshotPosition() ?: return null
-    val hrefNorm = com.riffle.core.domain.normalizeEpubHref(position.href)
-    val eps = com.riffle.feature.reader.bookmarkEpsFor(
-        orientation = orientationRef.value,
-        spineCounts = spineRef.value.hrefs to spineRef.value.positionCounts,
-        viewportFractionByHref = viewportFractionRef.value,
-        chapterHref = hrefNorm,
-    )
-    return annotations.firstOrNull { a ->
-        a.type == com.riffle.core.database.AnnotationEntity.TYPE_BOOKMARK &&
-            com.riffle.core.domain.normalizeEpubHref(a.chapterHref) == hrefNorm &&
-            kotlin.math.abs(a.progression - position.progression) <= eps
-    }
+    return bookmarksController.existingBookmarkOnPage(position.href, position.progression.toDouble())
 }
 
 internal suspend fun toggleBookmark(
     navigator: ReadiumSwiftNavigator,
     annotationStore: com.riffle.core.domain.AnnotationStore,
-    annotationSession: com.riffle.feature.reader.AnnotationSession,
-    annotations: List<com.riffle.core.models.Annotation>,
+    bookmarksController: BookmarksController,
     sourceId: String,
     itemId: String,
     spineRef: androidx.compose.runtime.MutableState<SpinePositions>,
-    orientationRef: androidx.compose.runtime.MutableState<com.riffle.core.domain.ReaderOrientation>,
-    viewportFractionRef: androidx.compose.runtime.MutableState<Map<String, Double>>,
     tocEntriesRef: androidx.compose.runtime.MutableState<List<com.riffle.core.models.TocEntry>>,
 ): Boolean {
-    val existing = bookmarkOnCurrentPage(navigator, annotations, orientationRef, spineRef, viewportFractionRef)
+    val existing = bookmarkOnCurrentPage(navigator, bookmarksController)
     if (existing != null) {
         annotationStore.delete(existing.id)
         return false

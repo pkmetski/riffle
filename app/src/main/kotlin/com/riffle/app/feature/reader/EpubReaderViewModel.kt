@@ -348,7 +348,7 @@ class EpubReaderViewModel constructor(
     private val audiobookHandoffState: AudiobookHandoffState,
     private val sidecarStore: com.riffle.core.data.ReadaloudSidecarStore,
     private val formattingSessionFactory: FormattingSession.Factory,
-    private val bookmarksControllerFactory: com.riffle.app.feature.reader.controllers.BookmarksController.Factory,
+    private val bookmarksControllerFactory: com.riffle.feature.reader.BookmarksController.Factory,
     private val searchControllerFactory: com.riffle.app.feature.reader.controllers.SearchController.Factory,
     private val wakeLockControllerFactory: com.riffle.feature.reader.controllers.WakeLockController.Factory,
     private val volumeKeyDispatcher: VolumeKeyDispatcher,
@@ -432,7 +432,7 @@ class EpubReaderViewModel constructor(
 
     // Bookmark observation + page-bookmarked detection. onScheduleSync delegates to
     // scheduleAnnotationSync() which is resolved lazily at call time.
-    private val bookmarks: com.riffle.app.feature.reader.controllers.BookmarksController =
+    private val bookmarks: com.riffle.feature.reader.BookmarksController =
         bookmarksControllerFactory.create(viewModelScope, onScheduleSync = { scheduleAnnotationSync() })
 
     // Search execution, debounce, result navigation. Bound to the Publication once the book opens.
@@ -1529,7 +1529,7 @@ class EpubReaderViewModel constructor(
                 sourceId = bookSourceId,
                 itemId = itemId,
                 currentLocator = position.currentLocator
-                    .map { it?.toLocator() }
+                    .map { it?.toLocator()?.toJSON()?.toString() }
                     .stateIn(viewModelScope, SharingStarted.Eagerly, null),
                 spinePositionCounts = spinePositionCounts,
                 viewportFractionByHref = viewportFractionByHref,
@@ -2749,10 +2749,7 @@ class EpubReaderViewModel constructor(
             // Reuse the indicator's eps so "am I already bookmarked?" matches "is the indicator
             // lit?". A wider eps here would delete a nearby bookmark instead of creating a new
             // one on this specific page.
-            val eps = bookmarks.bookmarkEpsFor(href)
-            val existing = bookmarks.bookmarkPositions.value.firstOrNull { bm ->
-                bm.chapterHref == hrefNorm && kotlin.math.abs(bm.progression - prog) <= eps
-            }
+            val existing = bookmarks.existingBookmarkOnPage(hrefNorm, prog)
             if (existing != null) {
                 annotationStore.delete(existing.id)
                 scheduleAnnotationSync()
