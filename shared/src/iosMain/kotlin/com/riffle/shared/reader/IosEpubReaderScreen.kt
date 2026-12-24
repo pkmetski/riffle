@@ -374,22 +374,33 @@ fun EpubReaderScreen(
     val tocEntriesRef = remember { mutableStateOf<List<TocEntry>>(emptyList()) }
 
     // Bookmark detection goes through the same shared controller the Android host uses, so the
-    // "already bookmarked?" eps and the corner ribbon match Android exactly.
+    // "already bookmarked?" eps and the corner ribbon match Android exactly. The flows are
+    // hoisted into `remember` so a mid-session rebind reuses them instead of leaking a new
+    // eager collector each time.
     val bookmarksController = remember {
         BookmarksController(scope = scope, annotationStore = annotationStore, onScheduleSync = {})
     }
-    LaunchedEffect(bookmarksController, item.sourceId, item.id) {
+    val bookmarkSpineCountsFlow = remember {
+        snapshotFlow { spineRef.value.hrefs to spineRef.value.positionCounts }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList<String>() to emptyList())
+    }
+    val bookmarkViewportFractionFlow = remember {
+        snapshotFlow { viewportFractionRef.value }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    }
+    val bookmarkCurrentLocatorFlow = remember(navigator) {
+        navigator.positionFlow.map { it.locatorJson }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
+    LaunchedEffect(bookmarksController, navigator, item.sourceId, item.id) {
         bookmarksController.bind(
             sourceId = item.sourceId,
             itemId = item.id,
-            currentLocator = MutableStateFlow(null),
-            spinePositionCounts = snapshotFlow { spineRef.value.hrefs to spineRef.value.positionCounts }
-                .stateIn(scope, SharingStarted.Eagerly, emptyList<String>() to emptyList()),
-            viewportFractionByHref = snapshotFlow { viewportFractionRef.value }
-                .stateIn(scope, SharingStarted.Eagerly, emptyMap()),
+            currentLocator = bookmarkCurrentLocatorFlow,
+            spinePositionCounts = bookmarkSpineCountsFlow,
+            viewportFractionByHref = bookmarkViewportFractionFlow,
         )
         snapshotFlow { orientationRef.value }.collect { bookmarksController.onOrientationChanged(it) }
     }
+    val isCurrentPageBookmarked by bookmarksController.isCurrentPageBookmarked.collectAsState()
     // selectionFlow is collected in the overlay Box below (not here) so that only the small
     // overlay subtree recomposes on every selection drag event, not the entire reader screen.
     val readerSyncRef = remember(item.sourceId, item.id) {
@@ -496,7 +507,6 @@ fun EpubReaderScreen(
     var searchResultIndex by remember { mutableStateOf(0) }
     var footnotePopupState by remember { mutableStateOf<com.riffle.feature.reader.FootnotePopupState?>(null) }
     var returnToPositionTarget by remember { mutableStateOf<String?>(null) }
-    var currentBookmark by remember { mutableStateOf<BookmarksController.BookmarkPosition?>(null) }
     // Styles picked on a selection before it is persisted. Applied by `createHighlight`.
     var pendingStyles by remember { mutableStateOf(emptySet<EmphasisStyle>()) }
     // Retained so DisposableEffect can cancel in-flight fetches on close.
@@ -1043,15 +1053,6 @@ fun EpubReaderScreen(
     }
     LaunchedEffect(readaloudPlayback.isPlaying) {
         if (readaloudPlayback.isPlaying) immersiveState.hide()
-    }
-
-    // Keep the corner ribbon in step with the page. Recomputed on every position change and
-    // whenever the annotation set changes, because both can flip the answer.
-    LaunchedEffect(navigator, annotations) {
-        currentBookmark = bookmarkOnCurrentPage(navigator, bookmarksController)
-        navigator.positionFlow.collect {
-            currentBookmark = bookmarkOnCurrentPage(navigator, bookmarksController)
-        }
     }
 
     // Search results painted in the page, not just listed. `searchMark` had no producer on iOS
@@ -1693,7 +1694,7 @@ fun EpubReaderScreen(
         // the ribbon starts at y=0 of the reader Box.
         if (localPath != null) {
             CornerBookmarkIndicator(
-                isBookmarked = currentBookmark != null,
+                isBookmarked = isCurrentPageBookmarked,
                 isVisible = source != ReaderSource.Highlights,
                 onToggle = {
                     if (source != ReaderSource.Highlights) {
