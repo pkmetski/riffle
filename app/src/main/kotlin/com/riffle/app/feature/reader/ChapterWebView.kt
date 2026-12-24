@@ -195,29 +195,8 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
     /** Chromium's current maximum internal scroll Y (content height minus view height, floor 0). */
     internal fun internalMaxScrollY(): Int = (computeVerticalScrollRange() - height).coerceAtLeast(0)
 
-    /**
-     * Report the cumulative bottom edge (device px) of each top-level `<body>` child, ascending, so
-     * the controller can split a too-tall chapter into GPU-fit slices at block boundaries. Rects are
-     * CSS px; multiplied by density to match the device-px content heights the controller tracks.
-     */
-    /**
-     * Enumerate the chapter's render blocks as a FLAT, in-order list of element boxes, descending into
-     * any element taller than [maxRenderableHeightPx] so no returned block exceeds the GPU raster cap
-     * (a top-level `<section>` wrapping a whole subsection can be 25 000+ device px — banding such a
-     * single element can't raster past the cap, so slicing must cut between its children instead).
-     * Each returned block is stamped with `data-rfl-blk="<index>"` so [ContinuousStyleInjector.sliceHideJs]
-     * can show/hide exactly the blocks in a slice's range. Returns their cumulative bottom edges in
-     * device px, ascending — the input [ContinuousPositionTracker.computeChapterSlices] expects.
-     */
-    /**
-     * The WebView's live rendering scale (`window.devicePixelRatio`), captured from JS. Every
-     * CSS→device-px conversion for a tap/selection/annotation rect must use THIS, not
-     * `resources.displayMetrics.density`: on a foldable cover screen the host Activity keeps the main
-     * display's Configuration density while Chromium renders at the cover panel's devicePixelRatio,
-     * so the Activity density mis-scales every rect by that ratio — the same divergence that inserted
-     * the slice-boundary white gaps. Seeded from the Configuration density (correct on a single
-     * display) and refreshed on page load and configuration change.
-     */
+    // Rect CSS→device-px conversions must use the WebView's own window.devicePixelRatio, not the
+    // Activity density: on a foldable cover screen the two diverge and mis-scale every rect.
     internal var webViewDevicePixelRatio: Float = resources.displayMetrics.density
         private set
 
@@ -229,11 +208,14 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        // A fold/unfold moves the WebView between displays of different density; re-read the true
-        // rendering dpr so rect conversions stay correct without a reload.
+        // Fold/unfold moves the WebView between displays of different dpr; re-read it so rect
+        // conversions stay correct without a reload.
         refreshDevicePixelRatio()
     }
 
+    // Each flat render block's cumulative bottom edge in device px (already dpr-scaled by the JS),
+    // descending into any element taller than the raster cap so no block exceeds it; each is stamped
+    // data-rfl-blk=<index> for ContinuousStyleInjector.sliceHideJs to show/hide by slice range.
     internal fun measureBlockOffsets(
         maxRenderableHeightPx: Int,
         callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
@@ -280,9 +262,8 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?: emptyList()
-            // Offsets arrive already in device px (JS scaled by window.devicePixelRatio) — do NOT
-            // re-scale by the Activity density here, which diverges from the WebView's dpr on a
-            // foldable cover screen and re-introduces the slice-boundary white gap.
+            // Offsets are already device px (JS scaled by window.devicePixelRatio); re-scaling by the
+            // Activity density here would re-introduce the cover-screen slice gap.
             val offsets = entries.map { it.substringBefore('|').toIntOrNull() ?: 0 }
             val paths = entries.map { it.substringAfter('|', "") }
             callback(offsets, paths)

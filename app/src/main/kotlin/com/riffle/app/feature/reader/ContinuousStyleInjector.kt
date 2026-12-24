@@ -173,19 +173,11 @@ internal object ContinuousStyleInjector {
         append("src:url('$FONT_BASE/OpenDyslexic-Regular.otf') format('opentype');}\n")
     }
 
-    /**
-     * JS (an IIFE) that flattens the chapter body into render blocks (recursing into any element
-     * taller than the GPU raster cap) and returns each block's cumulative bottom offset in DEVICE px
-     * plus its structural child-index path, as `"<devicePx>|<path>"` entries joined by commas.
-     *
-     * The CSS→device conversion uses the WebView's own `window.devicePixelRatio`, NOT the host
-     * Activity's `resources.displayMetrics.density`. Those two normally match, but on a foldable
-     * cover screen the Activity keeps the main display's Configuration density while Chromium renders
-     * at the cover panel's devicePixelRatio — so scaling by the Configuration density over-sized every
-     * slice slot by that ratio, inserting a white gap at each slice boundary. Anchoring to
-     * devicePixelRatio (the same source [sliceHideJs] divides by, and the anchor/annotation offset
-     * readers already use) keeps each slot exactly as tall as what Chromium paints on any display.
-     */
+    // IIFE: flattens the chapter body into render blocks (recursing into any element taller than the
+    // GPU raster cap) and returns each block's cumulative bottom offset in DEVICE px plus its
+    // child-index path, as "<devicePx>|<path>" entries joined by commas. The CSS→device conversion
+    // uses window.devicePixelRatio, NOT the Activity density: the two diverge on a foldable cover
+    // screen, where scaling by the Activity density over-sizes every slice slot (white-gap bug).
     fun measureBlockOffsetsJs(maxRenderableHeightPx: Int): String =
         "(function(){var n=document.body;if(!n)return '';" +
             "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
