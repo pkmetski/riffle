@@ -504,6 +504,51 @@ class CbzReaderViewModelCloseTest {
         vm.onReaderClosed()
     }
 
+    @Test
+    fun `navigationEvents emits once per user page navigation but not on open`() = runTest(testDispatcher) {
+        val fakeAppScope = object : ApplicationScope {
+            private val inner = CoroutineScope(testDispatcher + SupervisorJob())
+            override val coroutineScope: CoroutineScope = inner
+            override fun launchSurvivable(block: suspend CoroutineScope.() -> Unit): Job = inner.launch { block() }
+            override suspend fun <T> withSurvivable(block: suspend CoroutineScope.() -> T): T = block(inner)
+        }
+        val fakeCbzRepo = object : FakeNullCbzRepository() {
+            override suspend fun openCbz(item: LibraryItem): CbzOpenResult = CbzOpenResult.Success(
+                imageSource = object : ComicPageSource {
+                    override val pageCount = 5
+                    override fun imageBytes(pageIndex: Int) = ByteArray(0)
+                    override fun mediaType(pageIndex: Int) = "image/jpeg"
+                },
+                pageCount = 5,
+                lastPosition = null,
+            )
+        }
+        val fakeItem = LibraryItem(
+            id = "item1", libraryId = "lib1", title = "Comic", author = "Author",
+            coverUrl = null, readingProgress = 0f, isCached = true, isDownloaded = true,
+            ebookFormat = EbookFormat.Cbz, sourceId = "src1", pageCount = 5,
+        )
+        val vm = reportDataVm(fakeCbzRepo, fakeItem, fakeAppScope, FakePanelMaskService())
+
+        val events = mutableListOf<Unit>()
+        val job = launch { vm.navigationEvents.collect { events += it } }
+        runCurrent()
+        // Opening/resuming the comic sets the page directly (not through gotoPage), so it must not
+        // be mistaken for navigation and hide the chrome on open.
+        assertEquals(0, events.size)
+
+        vm.jumpToPage(2)
+        runCurrent()
+        assertEquals(1, events.size)
+
+        vm.nextPage()
+        runCurrent()
+        assertEquals(2, events.size)
+
+        job.cancel()
+        vm.onReaderClosed()
+    }
+
     private fun reportDataVm(
         fakeCbzRepo: CbzRepository,
         fakeItem: LibraryItem,

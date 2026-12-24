@@ -81,6 +81,8 @@ fun CbzReaderScreen(
     onNavigateBack: () -> Unit,
     isImmersive: Boolean,
     onToggleImmersive: () -> Unit,
+    // Enters immersive mode on each user page/panel move; host wires to ImmersiveModeState.dismissOverlay.
+    onNavigate: () -> Unit,
     /**
      * Platform-specific page image content. Called with a [Modifier] that includes the
      * graphicsLayer zoom transform (for the pager) or the panel crop transform (for panel view).
@@ -119,6 +121,10 @@ fun CbzReaderScreen(
 
     DisposableEffect(viewModel) {
         onDispose { viewModel.onReaderClosed() }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.navigationEvents.collect { onNavigate() }
     }
 
     val background = comicBackgroundTheme.readerPalette.background
