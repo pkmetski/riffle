@@ -103,6 +103,7 @@ import com.riffle.feature.player.ui.ReadaloudPeek
 import com.riffle.feature.reader.AnchorRect
 import com.riffle.feature.reader.AnnotationSession
 import com.riffle.feature.reader.AutoScrollStall
+import com.riffle.feature.reader.BookmarksController
 import com.riffle.feature.reader.BoundaryAdvance
 import com.riffle.feature.reader.ChapterMapUiState
 import com.riffle.feature.reader.ContinuousBoundaryAdvancePolicy
@@ -193,7 +194,6 @@ import com.riffle.feature.reader.ui.readerSwatchBackdropColor
 import com.riffle.feature.reader.ui.speedHudLabels
 import com.riffle.feature.reader.weightedRailCursorPosition
 import com.riffle.feature.settings.ui.readersettings.TocPanel
-import com.riffle.feature.reader.BookmarksController
 import com.riffle.feature.source.ui.CornerBookmarkIndicator
 import com.riffle.shared.generated.resources.Res
 import com.riffle.shared.generated.resources.ui_could_not_download_book
