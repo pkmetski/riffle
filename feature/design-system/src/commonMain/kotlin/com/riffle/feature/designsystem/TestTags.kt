@@ -83,6 +83,7 @@ object TestTags {
     const val READER_RETURN_CARD = "return_to_position_card"
     const val READER_RETURN_BACK = "return_to_position_back"
     const val READER_RETURN_DISMISS = "return_to_position_dismiss"
+    const val READER_FIGURE_ZOOM_IMAGE = "reader_figure_zoom_image"
 
     // ── Readaloud player ──────────────────────────────────────────────────────
     const val READALOUD_MINI_PLAYER = "readaloud_mini_player"

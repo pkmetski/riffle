@@ -55,6 +55,12 @@ internal enum class CapabilityId {
      * overflow so tables reflow proportionally rather than extending beyond the page.
      */
     TableFit,
+
+    /**
+     * Paints a dimmed backing behind figures in Dark/DarkDim themes so transparent line-art
+     * diagrams stay legible without tapping to zoom. CSS-only, keyed on ReadiumCSS's night flag.
+     */
+    DiagramBacking,
 }
 
 /** Where in the renderer's lifetime a capability is meant to be (re)installed. */

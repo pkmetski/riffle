@@ -2,7 +2,10 @@ package com.riffle.app.feature.reader.renderer
 
 import com.riffle.feature.reader.ColumnSnap
 import com.riffle.app.feature.reader.FigureTapBridge
+import com.riffle.feature.reader.DIAGRAM_BACKING_DIM_ARGB
+import com.riffle.feature.reader.DiagramBackingScript
 import com.riffle.feature.reader.FigureTapScript
+import com.riffle.feature.reader.argbToCssHex
 import com.riffle.feature.reader.PaginatedLayoutLock
 import com.riffle.feature.reader.TableFit
 import com.riffle.app.feature.reader.FootnoteAnchorBridge
@@ -335,6 +338,12 @@ internal class DefaultRendererBridge(
             RendererCapability(
                 id = CapabilityId.TableFit,
                 installScript = { TableFit.INSTALL_SCRIPT },
+            ),
+            RendererCapability(
+                id = CapabilityId.DiagramBacking,
+                installScript = {
+                    DiagramBackingScript.installScript(argbToCssHex(DIAGRAM_BACKING_DIM_ARGB))
+                },
             ),
         )
 

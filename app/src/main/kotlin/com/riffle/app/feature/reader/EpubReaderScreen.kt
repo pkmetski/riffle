@@ -1084,6 +1084,7 @@ fun EpubReaderScreen(
         com.riffle.feature.reader.ui.FigureZoomOverlay(
             state = figureZoom,
             onDismiss = viewModel::dismissFigureZoom,
+            theme = formattingPrefs.theme,
             imageContent = { href, imgModifier ->
                 AndroidFigureImage(href = href, publication = figurePublication, modifier = imgModifier)
             },
