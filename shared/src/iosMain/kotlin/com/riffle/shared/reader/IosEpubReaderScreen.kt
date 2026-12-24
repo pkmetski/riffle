@@ -1321,6 +1321,7 @@ fun EpubReaderScreen(
         if (localPath == null) return@LaunchedEffect
         navigator.pageLoadEvents.onStart { emit(NavigatorPageLoad(0)) }.collect {
             navigator.injectFigureTapScript()
+            navigator.injectDiagramBackingScript()
         }
     }
 
@@ -1647,6 +1648,7 @@ fun EpubReaderScreen(
             state = figureZoomState,
             onDismiss = { figureZoomState = null },
             modifier = Modifier.fillMaxSize(),
+            theme = (resolvedPrefs ?: FormattingPreferences()).theme,
             imageContent = { href, imgModifier -> IosEpubFigureImage(href, navigator, imgModifier) },
             svgContent = { svgMarkup, imgModifier -> IosEpubSvgView(svgMarkup, imgModifier) },
         )

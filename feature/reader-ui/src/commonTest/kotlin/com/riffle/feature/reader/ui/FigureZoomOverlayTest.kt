@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.runComposeUiTest
+import com.riffle.core.domain.ReaderTheme
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.reader.FigureZoomState
 import kotlin.test.Test
@@ -93,11 +94,12 @@ class FigureZoomOverlayTest {
     }
 
     @Test
-    fun zoomedFigureSitsOnASolidWhiteBackgroundRegardlessOfTheme() = runComposeUiTest {
+    fun zoomedFigureBackingIsSolidWhiteInLightTheme() = runComposeUiTest {
         setContent {
             FigureZoomOverlay(
                 state = FigureZoomState(href = "diagram.png", naturalWidth = 800, naturalHeight = 600),
                 onDismiss = {},
+                theme = ReaderTheme.Light,
                 imageContent = { _, imgModifier -> Box(modifier = imgModifier) },
                 svgContent = { _, imgModifier -> Box(modifier = imgModifier) },
             )
@@ -109,8 +111,36 @@ class FigureZoomOverlayTest {
 
         assertTrue(
             corner.red > 0.9f && corner.green > 0.9f && corner.blue > 0.9f && corner.alpha > 0.9f,
-            "the zoomed figure must paint a solid white card behind it so transparent line-art " +
-                "diagrams stay legible on the dark scrim (got $corner)",
+            "in Light theme the zoomed figure must paint a solid white card so transparent " +
+                "line-art diagrams stay legible on the dark scrim (got $corner)",
+        )
+    }
+
+    @Test
+    fun zoomedFigureBackingIsDimmedNotWhiteInDarkTheme() = runComposeUiTest {
+        setContent {
+            FigureZoomOverlay(
+                state = FigureZoomState(href = "diagram.png", naturalWidth = 800, naturalHeight = 600),
+                onDismiss = {},
+                theme = ReaderTheme.Dark,
+                imageContent = { _, imgModifier -> Box(modifier = imgModifier) },
+                svgContent = { _, imgModifier -> Box(modifier = imgModifier) },
+            )
+        }
+
+        val corner = onNodeWithTag(TestTags.READER_FIGURE_ZOOM_IMAGE)
+            .captureToImage()
+            .toPixelMap()[1, 1]
+
+        // Dimmed grey card (matches the inline diagram backing), opaque but clearly not pure white
+        // so it doesn't glare against a dark page.
+        assertTrue(
+            corner.alpha > 0.9f &&
+                corner.red in 0.6f..0.9f &&
+                corner.green in 0.6f..0.9f &&
+                corner.blue in 0.6f..0.9f,
+            "in Dark theme the zoomed figure backing must be an opaque dimmed grey, not white " +
+                "and not transparent (got $corner)",
         )
     }
 

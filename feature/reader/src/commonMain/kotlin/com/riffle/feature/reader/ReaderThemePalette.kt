@@ -62,3 +62,24 @@ val ReaderTheme.argbPalette: ReaderThemeArgbPalette
  */
 val FormattingPreferences.swatchBackdropArgb: Long
     get() = theme.argbPalette.background
+
+// Backing painted behind figures (transparent line-art diagrams) so their dark strokes stay
+// legible: in Light/Sepia the page is already light, so the backing reuses the theme's own page
+// background ([argbPalette]) and the figure blends into the page; in Dark/DarkDim the page is too
+// dark to reuse, so a dimmed panel keeps the strokes readable without a glaring white rectangle.
+// Shared by the fullscreen zoom overlay and the inline reader-content CSS so the figure looks
+// identical whether zoomed or not.
+const val DIAGRAM_BACKING_DIM_ARGB: Long = 0xFFCCCCCC
+
+val ReaderTheme.diagramBackingArgb: Long
+    get() = when (this) {
+        ReaderTheme.Light, ReaderTheme.Sepia -> argbPalette.background
+        ReaderTheme.Dark, ReaderTheme.DarkDim -> DIAGRAM_BACKING_DIM_ARGB
+        ReaderTheme.Auto -> ReaderTheme.Light.diagramBackingArgb
+    }
+
+/** `#RRGGBB` form of an `0xAARRGGBB` colour for injected CSS (alpha dropped — backings are opaque). */
+fun argbToCssHex(argb: Long): String {
+    val rgb = (argb and 0xFFFFFF).toString(16).padStart(6, '0')
+    return "#$rgb"
+}

@@ -30,9 +30,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.riffle.core.domain.ReaderTheme
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.reader.FigureZoomState
 import com.riffle.feature.reader.clampPanZoom
+import com.riffle.feature.reader.diagramBackingArgb
 import com.riffle.feature.reader.fitImageIntoViewport
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -59,6 +61,7 @@ fun FigureZoomOverlay(
     state: FigureZoomState?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    theme: ReaderTheme = ReaderTheme.Light,
     imageContent: @Composable BoxScope.(href: String, imgModifier: Modifier) -> Unit,
     svgContent: @Composable BoxScope.(svgMarkup: String, imgModifier: Modifier) -> Unit,
 ) {
@@ -76,6 +79,7 @@ fun FigureZoomOverlay(
         FigureZoomContent(
             state = visibleState,
             onDismiss = onDismiss,
+            theme = theme,
             imageContent = imageContent,
             svgContent = svgContent,
         )
@@ -87,6 +91,7 @@ fun FigureZoomOverlay(
 private fun FigureZoomContent(
     state: FigureZoomState,
     onDismiss: () -> Unit,
+    theme: ReaderTheme,
     imageContent: @Composable BoxScope.(href: String, imgModifier: Modifier) -> Unit,
     svgContent: @Composable BoxScope.(svgMarkup: String, imgModifier: Modifier) -> Unit,
 ) {
@@ -202,8 +207,8 @@ private fun FigureZoomContent(
                 )
                 .testTag(TestTags.READER_FIGURE_ZOOM_IMAGE)
                 .graphicsLayer(scaleX = scale, scaleY = scale, translationX = tx, translationY = ty)
-                // White (not theme-aware) card behind transparent line-art diagrams, whose dark strokes would otherwise vanish on the scrim; must follow graphicsLayer so it scales/pans with the image rather than staying a fixed-size patch the zoomed image overruns.
-                .background(Color.White)
+                // Card behind transparent line-art diagrams, whose dark strokes would otherwise vanish on the scrim; white in Light/Sepia, dimmed in Dark/DarkDim so it matches the inline figure. Must follow graphicsLayer so it scales/pans with the image rather than staying a fixed-size patch the zoomed image overruns.
+                .background(Color(theme.diagramBackingArgb))
 
             val svgMarkup = state.svgMarkup
             if (svgMarkup != null) {

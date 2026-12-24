@@ -517,6 +517,20 @@ class ReadiumSwiftNavigator(
     }
 
     /**
+     * Inject the dimmed figure-backing stylesheet so transparent line-art diagrams stay legible in
+     * Dark/DarkDim themes without zooming. CSS-only, keyed on ReadiumCSS's night flag, so it reacts
+     * to theme toggles and applies to all three modes. Mirrors Android's [DiagramBackingScript]
+     * RendererCapability / continuous injection.
+     */
+    internal suspend fun injectDiagramBackingScript() {
+        evaluateJs(
+            com.riffle.feature.reader.DiagramBackingScript.installScript(
+                com.riffle.feature.reader.argbToCssHex(com.riffle.feature.reader.DIAGRAM_BACKING_DIM_ARGB)
+            )
+        )
+    }
+
+    /**
      * Inject the paginated-layout lock CSS into the current page.
      *
      * Mirrors Android's [com.riffle.feature.reader.PaginatedLayoutLock] capability in

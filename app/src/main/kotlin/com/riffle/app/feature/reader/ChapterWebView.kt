@@ -15,7 +15,10 @@ import android.webkit.WebViewClient
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.feature.reader.FigureLongPressMessageParser
 import com.riffle.feature.reader.FigureLongPressPayload
+import com.riffle.feature.reader.DIAGRAM_BACKING_DIM_ARGB
+import com.riffle.feature.reader.DiagramBackingScript
 import com.riffle.feature.reader.FigureTapScript
+import com.riffle.feature.reader.argbToCssHex
 import com.riffle.feature.reader.FootnoteContent
 import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.core.logging.LogChannel
@@ -685,6 +688,10 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         // never reach the immersive router. Uses the existing RiffleChapter object — see the
         // onFigureTap addition in HeightBridge below.
         evalJs(FigureTapScript.installScript(FigureTapScript.CONTINUOUS_BRIDGE_NAME))
+        // Dimmed figure backing for Dark/DarkDim so transparent line-art diagrams stay legible
+        // inline. CSS-only and keyed on ReadiumCSS's night flag, so it reacts to theme toggles and
+        // applies to slices materialised later without re-injection.
+        evalJs(DiagramBackingScript.installScript(argbToCssHex(DIAGRAM_BACKING_DIM_ARGB)))
     }
 
     /** Re-inject user styles and re-measure after a preference change. */
