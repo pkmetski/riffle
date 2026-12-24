@@ -173,4 +173,85 @@ class AgentSkillShimLintTest {
         writeWorkflow("finalize")
         assertTrue(detect().isEmpty())
     }
+
+    @Test
+    fun `frontmatter name disagreeing with directory is flagged`() {
+        writeFile(
+            ".claude/skills/finalize/SKILL.md",
+            """
+            ---
+            name: finalise
+            description: does the thing
+            ---
+
+            Follow docs/agents/workflows/finalize.md exactly.
+            """.trimIndent(),
+        )
+        writeWorkflow("finalize")
+        assertTrue(detect().any { it.problem.contains("must equal the skill directory name") })
+    }
+
+    @Test
+    fun `a non-workflow skill directory is left alone`() {
+        // Not in WORKFLOW_NAMES: a self-contained repo-specific skill with its own
+        // steps and no workflow doc must not be forced into the shim contract.
+        writeFile(
+            ".claude/skills/my-helper/SKILL.md",
+            """
+            ---
+            name: my-helper
+            description: a self-contained helper
+            ---
+
+            # my-helper
+
+            ## 1. Do the thing
+
+            Steps here.
+            """.trimIndent(),
+        )
+        assertTrue(detect().isEmpty())
+    }
+
+    @Test
+    fun `a procedure heading inside a code fence is not flagged`() {
+        writeFile(
+            ".claude/skills/finalize/SKILL.md",
+            """
+            ---
+            name: finalize
+            description: does the thing
+            ---
+
+            Follow docs/agents/workflows/finalize.md exactly. Example:
+
+            ```md
+            ## 1. Rebase on main
+            ```
+            """.trimIndent(),
+        )
+        writeWorkflow("finalize")
+        assertTrue(detect().isEmpty())
+    }
+
+    @Test
+    fun `an empty block-scalar description is flagged`() {
+        writeFile(
+            ".claude/skills/finalize/SKILL.md",
+            "---\nname: finalize\ndescription: >\n---\n\nFollow docs/agents/workflows/finalize.md exactly.\n",
+        )
+        writeWorkflow("finalize")
+        assertTrue(detect().any { it.problem.contains("`description:`") })
+    }
+
+    @Test
+    fun `a populated block-scalar description passes`() {
+        writeFile(
+            ".claude/skills/finalize/SKILL.md",
+            "---\nname: finalize\ndescription: >\n  does the thing across\n  several lines\n---\n\n" +
+                "Follow docs/agents/workflows/finalize.md exactly.\n",
+        )
+        writeWorkflow("finalize")
+        assertTrue(detect().isEmpty())
+    }
 }
