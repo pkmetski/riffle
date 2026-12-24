@@ -63,6 +63,20 @@ extension ReadiumEpubNavigatorBridge: EPUBNavigatorDelegate {
         ))
         figureHandlerControllers.add(userContentController)
 
+        // Footnote anchor-tap bridge: a capture-phase click listener that intercepts same-document
+        // anchors whose id is in the pushed footnote-id set (see pushFootnoteIds on the Kotlin side)
+        // and forwards the id so the shared FootnoteResolver can show the popup. This is what gives
+        // iOS parity with Android for O'Reilly data-type footnotes that Readium's native noteref
+        // detection never fires on.
+        let footnoteName = FootnoteAnchorIosScriptKt.FOOTNOTE_ANCHOR_IOS_BRIDGE_NAME
+        userContentController.removeScriptMessageHandler(forName: footnoteName)
+        userContentController.add(self, name: footnoteName)
+        userContentController.addUserScript(WKUserScript(
+            source: FootnoteAnchorIosScriptKt.FOOTNOTE_ANCHOR_IOS_INSTALL_SCRIPT,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
+
         // Typography overrides: inject after every page load, regardless of chapter href or mode.
         //
         // The Kotlin-side LaunchedEffect injection (injectTypographyOverrideScript via
@@ -140,16 +154,12 @@ extension ReadiumEpubNavigatorBridge: EPUBNavigatorDelegate {
     }
 
     /// Readium-Swift 3.x calls this when the user taps a `epub:type="noteref"` anchor. When a
-    /// [footnoteCallback] is registered we strip the note HTML to plain text, forward it, and
-    /// return `false` so the navigator does NOT jump to the note location — the shared
-    /// `FootnotePopup` composable shows it inline instead.
+    /// [footnoteCallback] is registered we forward the raw note HTML and return `false` so the
+    /// navigator does NOT jump to the note location — the shared `FootnoteResolver` extracts the
+    /// body (and any links) and the `FootnotePopup` composable shows it inline instead.
     func navigator(_ navigator: Navigator, shouldNavigateToNoteAt link: Link, content: String, referrer: String?) -> Bool {
         guard let cb = footnoteCallback else { return true }
-        let plain = content
-            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        cb(plain.isEmpty ? content : plain)
+        cb(content)
         return false
     }
 

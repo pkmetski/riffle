@@ -112,7 +112,6 @@ import com.riffle.feature.reader.DECORATION_GROUP_READALOUD
 import com.riffle.feature.reader.FigureLongPressMessageParser
 import com.riffle.feature.reader.FigureTapMessageParser
 import com.riffle.feature.reader.FigureZoomState
-import com.riffle.feature.reader.FootnoteContent
 import com.riffle.feature.reader.FootnotePopupState
 import com.riffle.feature.reader.ImmersiveModeState
 import com.riffle.feature.reader.NOTE_GLYPH_DECORATION_GROUP
@@ -1006,7 +1005,7 @@ fun EpubReaderScreen(
                     if (!annotationSheetWasOpen) immersiveState.toggle()
                 }
                 is NavigatorEvent.Footnote -> {
-                    footnotePopupState = FootnotePopupState(FootnoteContent(event.contentHtml))
+                    footnotePopupState = FootnotePopupState(event.content)
                 }
                 is NavigatorEvent.InternalLink -> {
                     returnToPositionTarget = event.originLocatorJson

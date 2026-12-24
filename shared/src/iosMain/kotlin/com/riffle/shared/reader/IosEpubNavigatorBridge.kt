@@ -205,6 +205,18 @@ interface IosEpubNavigatorBridge {
     fun setInternalLinkCallback(callback: ((href: String, originLocatorJson: String) -> Unit)?)
 
     /**
+     * Register a callback that fires when the injected footnote click-listener
+     * ([FOOTNOTE_ANCHOR_IOS_INSTALL_SCRIPT]) intercepts a tap on a same-document anchor whose id is
+     * in the current resource's footnote-id set (pushed via [evaluateJavaScript] on each resource
+     * load). [fragmentId] is the raw (decoded) target id. This is the iOS counterpart of Android's
+     * `FootnoteAnchorBridge.onAnchorTap`; it handles O'Reilly `data-type="footnote"` notes that
+     * Readium's native `shouldNavigateToNoteAt` (epub:type="noteref" only) never sees.
+     *
+     * Pass `null` to unregister (called by [ReadiumSwiftNavigator.close]).
+     */
+    fun setAnchorTapCallback(callback: ((fragmentId: String) -> Unit)?)
+
+    /**
      * Called when Readium reports a navigator error (e.g. `copyForbidden`). Before #1071 §17 the
      * Swift delegate's `presentError` was an empty body, so these were silently discarded;
      * [ReadiumSwiftNavigator] now logs them on [com.riffle.core.logging.LogChannel.Reader].

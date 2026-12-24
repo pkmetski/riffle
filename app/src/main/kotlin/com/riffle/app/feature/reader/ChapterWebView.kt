@@ -20,6 +20,7 @@ import com.riffle.feature.reader.DiagramBackingScript
 import com.riffle.feature.reader.FigureTapScript
 import com.riffle.feature.reader.argbToCssHex
 import com.riffle.feature.reader.FootnoteContent
+import com.riffle.feature.reader.FootnoteResolver
 import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.core.logging.LogChannel
 import com.riffle.core.logging.Logger
@@ -145,7 +146,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
     // JS binder thread in onFootnoteAnchorTap(); without it the binder thread could miss the reset
     // after a recycle and resolve a footnote against the previous chapter's parsed document.
     @Volatile
-    private var footnoteDoc: org.jsoup.nodes.Document? = null
+    private var footnoteDoc: com.fleeksoft.ksoup.nodes.Document? = null
 
     /**
      * Called on the main thread when a text-selection action mode opens (true) or closes (false).

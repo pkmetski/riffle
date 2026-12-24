@@ -1,5 +1,6 @@
 package com.riffle.app.feature.reader
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,5 +62,29 @@ class FootnoteAnchorBridgeInstallScriptTest {
     @Test
     fun `listener is idempotent per document`() {
         assertTrue(js.contains("__riffleFootnoteInstalled"))
+    }
+
+    // Regression guard for the two install-script hazards burnt in this session:
+    //   1. anchor matching must be case-insensitive (XHTML keeps tagName lowercase)
+    //   2. listener must be capture-phase so it runs before Readium's bubble-phase ut()
+    @Test
+    fun `install script normalises tagName case`() {
+        assertTrue(
+            "INSTALL_SCRIPT must compare tagName case-insensitively (XHTML uses lowercase)",
+            js.contains("toLowerCase"),
+        )
+        assertFalse(
+            "INSTALL_SCRIPT must not compare to literal uppercase 'A'",
+            js.contains("=== 'A'") || js.contains("== 'A'"),
+        )
+    }
+
+    @Test
+    fun `install script registers click listener in capture phase`() {
+        val pattern = Regex("""addEventListener\(\s*['"]click['"]\s*,.+?,\s*true\s*\)""", RegexOption.DOT_MATCHES_ALL)
+        assertTrue(
+            "INSTALL_SCRIPT must register a capture-phase click listener",
+            pattern.containsMatchIn(js),
+        )
     }
 }

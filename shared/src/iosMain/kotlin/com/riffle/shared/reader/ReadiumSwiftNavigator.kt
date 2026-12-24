@@ -5,6 +5,8 @@ import com.riffle.core.logging.Logger
 import com.riffle.core.models.TocEntry
 import com.riffle.feature.reader.ColumnSnap
 import com.riffle.feature.reader.EpubNavigatorInterface
+import com.riffle.feature.reader.FootnoteContent
+import com.riffle.feature.reader.FootnoteResolver
 import com.riffle.feature.reader.LocatorJson
 import com.riffle.feature.reader.NavigatorDecoration
 import com.riffle.feature.reader.NavigatorDecorationActivation
@@ -86,6 +88,10 @@ class ReadiumSwiftNavigator(
     private var pageLoadGeneration = 0
     private var lastPosition: NavigatorPosition? = null
 
+    // Parsed chapter HTML keyed by resource href, for the footnote anchor-tap path. Populated when
+    // a resource becomes current (see pushFootnoteIds); read on tap to resolve the note body.
+    private val footnoteDocCache = mutableMapOf<String, com.fleeksoft.ksoup.nodes.Document>()
+
     // Tracks whether the reader is in paginated (non-scroll) mode. Null until the first
     // applyReaderPreferences call; edge-tap navigation is suppressed while null so an early tap
     // before Compose's LaunchedEffect fires does not accidentally navigate in vertical/scroll mode.
@@ -162,11 +168,13 @@ class ReadiumSwiftNavigator(
             parseLocatorJson(json)?.let { pos ->
                 lastPosition = pos
                 _positionFlow.tryEmit(pos)
+                pushFootnoteIds(pos.href)
             }
         }
         bridge.setPageLoadCallback {
             pageLoadGeneration++
             _pageLoadEvents.tryEmit(NavigatorPageLoad(pageLoadGeneration))
+            lastPosition?.href?.let { pushFootnoteIds(it) }
         }
         // In paginated mode, taps in the left/right edge mid-vertical band turn the page.
         // All other taps emit BodyTap, which dismisses any open annotation sheet on iOS.
@@ -216,7 +224,16 @@ class ReadiumSwiftNavigator(
             _figureLongPressPayloads.tryEmit(payload)
         }
         bridge.setFootnoteCallback { contentHtml ->
-            _eventFlow.tryEmit(NavigatorEvent.Footnote(contentHtml))
+            val content = FootnoteResolver.footnoteContent(contentHtml)
+                ?: FootnoteContent(FootnoteResolver.plainText(contentHtml))
+            _eventFlow.tryEmit(NavigatorEvent.Footnote(content))
+        }
+        bridge.setAnchorTapCallback { fragmentId ->
+            val href = lastPosition?.href ?: return@setAnchorTapCallback
+            val doc = footnoteDocCache[href] ?: return@setAnchorTapCallback
+            FootnoteResolver.extractFootnoteContent(doc, fragmentId)?.let { content ->
+                _eventFlow.tryEmit(NavigatorEvent.Footnote(content))
+            }
         }
         bridge.setInternalLinkCallback { href, originLocatorJson ->
             _eventFlow.tryEmit(NavigatorEvent.InternalLink(href, originLocatorJson))
@@ -267,6 +284,7 @@ class ReadiumSwiftNavigator(
         bridge.setFigureTapCallback(null)
         bridge.setFigureLongPressCallback(null)
         bridge.setFootnoteCallback(null)
+        bridge.setAnchorTapCallback(null)
         bridge.setInternalLinkCallback(null)
         bridge.setRiffleUrlCallback(null)
         bridge.setScrollStartCallback(null)
@@ -275,6 +293,7 @@ class ReadiumSwiftNavigator(
         bridge.setPullGestureEnabled(false)
         bridge.setPublicationOpenErrorCallback(null)
         _selectionFlow.value = null
+        footnoteDocCache.clear()
         bridge.disposeNavigator()
     }
 
@@ -614,6 +633,31 @@ class ReadiumSwiftNavigator(
         suspendCancellableCoroutine { cont ->
             bridge.readResource(href) { html -> if (cont.isActive) cont.resume(html) }
         }
+
+    // Push the resource's footnote target ids into the WebView so the injected click listener
+    // intercepts only those anchors. The parsed document is cached per href so the resource is read
+    // once, but the ids are re-pushed on every call — Readium re-reports a page load (and a locator)
+    // when it reloads the same href's DOM (reflow, backward turn), and the previous push is gone with
+    // the old document. See [FOOTNOTE_ANCHOR_IOS_INSTALL_SCRIPT] for why ids are pushed, not resolved
+    // per tap.
+    private fun pushFootnoteIds(href: String) {
+        val cached = footnoteDocCache[href]
+        if (cached != null) {
+            pushFootnoteIdsFromDoc(cached)
+            return
+        }
+        bridge.readResource(href) { html ->
+            if (html == null) return@readResource
+            val doc = FootnoteResolver.parse(html)
+            footnoteDocCache[href] = doc
+            pushFootnoteIdsFromDoc(doc)
+        }
+    }
+
+    private fun pushFootnoteIdsFromDoc(doc: com.fleeksoft.ksoup.nodes.Document) {
+        val literal = FootnoteResolver.footnoteIdsJsLiteral(FootnoteResolver.footnoteTargetIds(doc))
+        bridge.evaluateJavaScript("window.__riffleFootnoteIds = $literal;") {}
+    }
 
     /**
      * Load a non-text resource (e.g. cover image, chapter illustration) and return its raw bytes.

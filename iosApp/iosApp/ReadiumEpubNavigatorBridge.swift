@@ -31,6 +31,7 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
     var figureTapCallback: ((String) -> Void)?
     var figureLongPressCallback: ((String) -> Void)?
     var footnoteCallback: ((String) -> Void)?
+    var anchorTapCallback: ((String) -> Void)?
     var internalLinkCallback: ((String, String) -> Void)?
     var riffleUrlCallback: ((String) -> Void)?
     var scrollStartCallback: (() -> Void)?
@@ -321,17 +322,14 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
     /// Thread-safe: returns the cached locator JSON last emitted by the delegate on the main thread.
     func snapshotLocatorJson() -> String? { cachedLocatorJson }
 
-    /// Test seam: exercises the footnote-stripping + callback path without a live Readium Navigator.
-    /// Returns `false` when a callback is registered (same semantics as the delegate), `true` otherwise.
+    /// Test seam: fires the footnote callback with the raw note HTML; the resolver runs on Kotlin.
     func simulateFootnoteTap(content: String) -> Bool {
         guard let cb = footnoteCallback else { return true }
-        let plain = content
-            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        cb(plain.isEmpty ? content : plain)
+        cb(content)
         return false
     }
+
+    func simulateAnchorTap(id: String) { anchorTapCallback?(id) }
 
     func openLazyEpub(shapeJson: String, locatorJson: String?, fetcher: any IosLazyChapterFetcher) {
         Task { @MainActor in
@@ -382,6 +380,7 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
             for controller in self.figureHandlerControllers.allObjects {
                 controller.removeScriptMessageHandler(forName: "RiffleFigureBridge")
                 controller.removeScriptMessageHandler(forName: "RiffleFigureBridgeLongPress")
+                controller.removeScriptMessageHandler(forName: FootnoteAnchorIosScriptKt.FOOTNOTE_ANCHOR_IOS_BRIDGE_NAME)
             }
             self.figureHandlerControllers.removeAllObjects()
         }
@@ -489,6 +488,7 @@ extension ReadiumEpubNavigatorBridge {
     func setFigureTapCallback(callback: ((String) -> Void)?) { figureTapCallback = callback }
     func setFigureLongPressCallback(callback: ((String) -> Void)?) { figureLongPressCallback = callback }
     func setFootnoteCallback(callback: ((String) -> Void)?) { footnoteCallback = callback }
+    func setAnchorTapCallback(callback: ((String) -> Void)?) { anchorTapCallback = callback }
     func setInternalLinkCallback(callback: ((String, String) -> Void)?) { internalLinkCallback = callback }
     func setErrorCallback(callback: ((String) -> Void)?) { errorCallback = callback }
     func setPublicationOpenErrorCallback(callback: ((String) -> Void)?) { publicationOpenErrorCallback = callback }
@@ -642,6 +642,9 @@ extension ReadiumEpubNavigatorBridge: WKScriptMessageHandler {
             figureTapCallback?(body)
         case "RiffleFigureBridgeLongPress":
             figureLongPressCallback?(body)
+        // Matches FOOTNOTE_ANCHOR_IOS_BRIDGE_NAME in FootnoteAnchorIosScript.kt.
+        case "RiffleFootnoteBridge":
+            anchorTapCallback?(body)
         default:
             break
         }

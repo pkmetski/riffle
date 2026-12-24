@@ -59,6 +59,7 @@ class ReadiumSwiftNavigatorEdgeTapTest {
         override fun setFigureTapCallback(callback: ((String) -> Unit)?) = Unit
         override fun setFigureLongPressCallback(callback: ((String) -> Unit)?) = Unit
         override fun setFootnoteCallback(callback: ((String) -> Unit)?) = Unit
+        override fun setAnchorTapCallback(callback: ((String) -> Unit)?) = Unit
         override fun disposeNavigator() = Unit
         override fun applyDecorations(decorationsJson: String, group: String) = Unit
         override fun applyContinuousDecorations(decorationsJson: String, group: String) = Unit

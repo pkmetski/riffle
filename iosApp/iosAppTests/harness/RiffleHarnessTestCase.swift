@@ -188,8 +188,15 @@ func openReader(from tile: XCUIElement, in app: XCUIApplication, timeout: TimeIn
     // still rendering the item detail. 60 s: on loaded simulator clones item-detail rendering
     // can exceed 30 s; 60 s covers the observed worst-case.
     XCTAssertTrue(openAction.waitForExistence(timeout: 60), "Item detail must show the Read or Listen action")
+    // Re-tap if swallowed: on a loaded runner the Read/Listen tap can land while the detail screen is
+    // still settling and be dropped, leaving the button in place. Same swallowed-tap hazard the tile
+    // reveal loop and tapBackToLibrary guard against; retry once before failing.
     openAction.tap()
-    XCTAssertTrue(openAction.waitForNonExistence(timeout: timeout), "Read/Listen must leave the item detail screen")
+    if !openAction.waitForNonExistence(timeout: timeout) {
+        openAction.tap()
+        XCTAssertTrue(openAction.waitForNonExistence(timeout: timeout),
+                      "Read/Listen must leave the item detail screen")
+    }
     let back = app.buttons.matching(
         NSPredicate(format: "label == '← Back' OR label == 'Back'")
     ).firstMatch

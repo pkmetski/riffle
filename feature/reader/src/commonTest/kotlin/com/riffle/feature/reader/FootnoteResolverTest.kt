@@ -1,21 +1,17 @@
-package com.riffle.app.feature.reader
+package com.riffle.feature.reader
 
-import com.riffle.feature.reader.FootnoteContent
-import com.riffle.feature.reader.FootnoteLink
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class FootnoteResolverTest {
 
-    // Convenience: assert a footnote resolves to plain text with no links.
     private fun assertPlain(expected: String, content: FootnoteContent?) {
         assertNotNull(content)
-        assertEquals(expected, content!!.text)
-        assertTrue("expected no links, got ${content.links}", content.links.isEmpty())
+        assertEquals(expected, content.text)
+        assertTrue(content.links.isEmpty(), "expected no links, got ${content.links}")
     }
 
     @Test
@@ -29,9 +25,6 @@ class FootnoteResolverTest {
         assertPlain("Note one.", FootnoteResolver.extractFootnoteContent(doc, "fn1"))
     }
 
-    // The Lean Customer Development EPUB ships ch01fn02..ch01fn08 without
-    // epub:type on the target div, relying solely on class="footnote" plus
-    // the surrounding <section epub:type="footnotes">. Both signals must work.
     @Test
     fun `target with only class footnote is detected`() {
         val html = """
@@ -67,6 +60,68 @@ class FootnoteResolverTest {
         assertPlain("Aria note.", FootnoteResolver.extractFootnoteContent(doc, "dfn1"))
     }
 
+    // O'Reilly Atlas EPUBs mark notes with data-type="footnote" inside
+    // <div data-type="footnotes">, not epub:type. Before data-type was
+    // recognised these tapped through to a page navigation instead of a popup.
+    @Test
+    fun `target with data-type footnote is detected`() {
+        val html = """
+            <html><body>
+              <div data-type="footnotes">
+                <p data-type="footnote" id="idm3"><sup><a href="ch04.html#idm3-marker">3</a></sup> For a detailed presentation on this topic, you can view a recording of Kresten Krab Thorup's talk <a href="http://bit.ly/2m1CvLP">"Riak on Drugs (and the Other Way Around)"</a>.</p>
+              </div>
+            </body></html>
+        """.trimIndent()
+        val doc = FootnoteResolver.parse(html)
+        val content = FootnoteResolver.extractFootnoteContent(doc, "idm3")
+        assertNotNull(content)
+        assertTrue(
+            content.text.startsWith("3 For a detailed presentation on this topic"),
+            "expected note body, got: ${content.text}",
+        )
+        assertEquals(1, content.links.size)
+        assertEquals("http://bit.ly/2m1CvLP", content.links[0].url)
+    }
+
+    // The user's constraint: data-type="xref" chapter/figure cross-references
+    // must keep navigating, so the resolver must NOT treat them as footnotes.
+    @Test
+    fun `data-type xref cross-reference is not a footnote`() {
+        val html = """
+            <html><body>
+              <h2 data-type="sect1" id="xref-target">A Section</h2>
+            </body></html>
+        """.trimIndent()
+        val doc = FootnoteResolver.parse(html)
+        assertNull(FootnoteResolver.extractFootnoteContent(doc, "xref-target"))
+        assertEquals(
+            FootnoteResolver.AnchorTarget.CrossReference,
+            FootnoteResolver.classifyAnchorTap("ch04.html", mapOf("ch04.html" to doc), "xref-target"),
+        )
+    }
+
+    @Test
+    fun `target with class fn is detected`() {
+        val html = """<html><body><p class="fn" id="fn7">Short note.</p></body></html>"""
+        val doc = FootnoteResolver.parse(html)
+        assertPlain("Short note.", FootnoteResolver.extractFootnoteContent(doc, "fn7"))
+    }
+
+    @Test
+    fun `target with class footnote-text is detected`() {
+        val html = """<html><body><div class="footnote-text" id="n1">Body.</div></body></html>"""
+        val doc = FootnoteResolver.parse(html)
+        assertPlain("Body.", FootnoteResolver.extractFootnoteContent(doc, "n1"))
+    }
+
+    // mdBook-style footnote definitions.
+    @Test
+    fun `target with class footnote-definition is detected`() {
+        val html = """<html><body><div class="footnote-definition" id="d1"><p>Def.</p></div></body></html>"""
+        val doc = FootnoteResolver.parse(html)
+        assertPlain("Def.", FootnoteResolver.extractFootnoteContent(doc, "d1"))
+    }
+
     @Test
     fun `regular cross-reference target returns null`() {
         val html = """
@@ -92,10 +147,8 @@ class FootnoteResolverTest {
         assertNull(FootnoteResolver.extractFootnoteContent(doc, "fn1"))
     }
 
-    // Regression for Readium 3.0.0's `select("#$id")` bug. Many EPUBs (O'Reilly
-    // toolchain in particular) emit `id="ftn.ch01fn01"`, where Jsoup's CSS
-    // selector parses the dot as a class separator and matches nothing.
-    // extractFootnoteContent must use getElementById, not select.
+    // Regression for Readium 3.0.0's select("#id") bug: O'Reilly ids like
+    // ftn.ch01fn01 have a dot, which a CSS selector parses as a class separator.
     @Test
     fun `dotted target id is still found`() {
         val html = """
@@ -127,7 +180,6 @@ class FootnoteResolverTest {
     fun `resolveAnchorTap strips fragment from current href before lookup`() {
         val html = """<html><body><div class="footnote" id="fn1">x</div></body></html>"""
         val cache = mapOf("OEBPS/ch01.html" to FootnoteResolver.parse(html))
-        // currentHref may itself carry a fragment from the last locator emission.
         assertNotNull(
             FootnoteResolver.resolveAnchorTap("OEBPS/ch01.html#somewhere", cache, "fn1"),
         )
@@ -153,12 +205,6 @@ class FootnoteResolverTest {
         assertNull(FootnoteResolver.resolveAnchorTap("OEBPS/ch01.html", cache, "sec1"))
     }
 
-    // Regression for the reader-navigation bug: tapping an in-document cross-
-    // reference like "Figure 4.1" used to fall through to the WebView's default
-    // same-document anchor scroll, which lands scrollLeft mid-column in a
-    // paginated reflowable layout (the page splits between two columns and never
-    // re-snaps). classifyAnchorTap must report CrossReference so the reader
-    // navigates via Readium's go() instead, landing on a column-page boundary.
     @Test
     fun `classifyAnchorTap reports a non-footnote in-document target as CrossReference`() {
         val html = """
@@ -188,9 +234,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // An id that isn't in the cached doc (or a cold cache / no current href)
-    // must stay Unresolved so the reader defers to the WebView rather than
-    // navigating to a bogus locator.
     @Test
     fun `classifyAnchorTap reports a missing id as Unresolved`() {
         val html = """<html><body><h2 id="sec1">Section</h2></body></html>"""
@@ -201,9 +244,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // An element that looks like a footnote but has an empty body resolves to CrossReference, not
-    // Footnote: there's no popup text to show, so we treat it as an in-document target and snap to
-    // its column (rather than the old behaviour of falling through to the WebView's default scroll).
     @Test
     fun `classifyAnchorTap reports an empty-body footnote as CrossReference`() {
         val html = """<html><body><div class="footnote" id="fn1"></div></body></html>"""
@@ -226,44 +266,9 @@ class FootnoteResolverTest {
         )
     }
 
-    // Regression guard for the two install-script hazards burnt in this session:
-    //   1. anchor matching must be case-insensitive (XHTML keeps tagName lowercase)
-    //   2. listener must be capture-phase so it runs before Readium's bubble-phase ut()
-    @Test
-    fun `install script normalises tagName case`() {
-        assertTrue(
-            "INSTALL_SCRIPT must compare tagName case-insensitively (XHTML uses lowercase)",
-            FootnoteAnchorBridge.INSTALL_SCRIPT.contains("toLowerCase"),
-        )
-        assertFalse(
-            "INSTALL_SCRIPT must not compare to literal uppercase 'A'",
-            FootnoteAnchorBridge.INSTALL_SCRIPT.contains("=== 'A'") ||
-                FootnoteAnchorBridge.INSTALL_SCRIPT.contains("== 'A'"),
-        )
-    }
-
-    @Test
-    fun `install script registers click listener in capture phase`() {
-        // addEventListener('click', handler, true) — the trailing true is what makes
-        // our handler fire before Readium's bubble-phase ut() click handler.
-        // Use DOT_MATCHES_ALL + reluctant match so the handler body can contain commas
-        // (e.g. `new URL(href, document.location.href)` for path-prefixed same-doc anchors).
-        val pattern = Regex("""addEventListener\(\s*['"]click['"]\s*,.+?,\s*true\s*\)""", RegexOption.DOT_MATCHES_ALL)
-        assertTrue(
-            "INSTALL_SCRIPT must register a capture-phase click listener",
-            pattern.containsMatchIn(FootnoteAnchorBridge.INSTALL_SCRIPT),
-        )
-    }
-
-    // The real-world bug from "Influence Without Authority": the in-text
-    // reference links to the inner back-reference anchor, not the <aside>:
-    //   in body:  <a id="backTNT2" href="#c07-note-0002">1</a>
-    //   target:   <aside id="en2" epub:type="rearnote">
-    //               <a id="c07-note-0002" href="#backTNT2">1.</a> Kanter…
-    //             </aside>
-    // getElementById("c07-note-0002") lands on the marker anchor whose text is
-    // just "1.", so we climb to the enclosing note entry and return its body.
-    // The marker number is preserved (as plain text), only the dead link drops.
+    // "Influence Without Authority": the in-text reference links to the inner
+    // back-reference anchor whose text is just "1.", so we climb to the enclosing
+    // note entry and return its body with the marker number preserved.
     @Test
     fun `back-reference marker target resolves to the note body with the number preserved`() {
         val html = """
@@ -282,9 +287,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // Even when the id points straight at the note entry, the leading marker
-    // ("1.") is preserved as plain text — its number is useful context, only
-    // the back-link target is dropped.
     @Test
     fun `note entry target preserves the leading marker number as plain text`() {
         val html = """
@@ -301,19 +303,9 @@ class FootnoteResolverTest {
         )
     }
 
-    // The "footnote page" bug (Lean Customer Development): the chapter renders its
-    // notes inline at the end of the same resource. Each entry begins with a
-    // back-marker that links to the in-text noteref:
-    //   in body:   <sup>[<a id="ch01fn02" href="#ftn.ch01fn02" class="footnote">4</a>]</sup>
-    //   note entry: <div class="footnote" id="ftn.ch01fn02">
-    //                 <p><sup>[<a href="#ch01fn02" class="para">4</a>] </sup> …url…</p>
-    //               </div>
-    // Tapping the note entry's back-marker fires the JS bridge with the body
-    // noteref id "ch01fn02". getElementById lands on that body <a>, which carries
-    // class="footnote" *itself* (so looksLikeFootnote is true) but sits in prose,
-    // not in a note container. We must NOT climb to its <sup> and return "[4]" —
-    // there is no note body there. Returning null lets the reader treat it as a
-    // backlink and navigate to the in-text reference instead.
+    // Lean Customer Development: the note entry's back-marker links to an in-text
+    // noteref that itself carries class="footnote" but sits in prose. We must NOT
+    // return "[4]"; null lets the reader navigate to the reference instead.
     @Test
     fun `back-marker resolving to an in-prose noteref is not a footnote`() {
         val html = """
@@ -326,12 +318,9 @@ class FootnoteResolverTest {
             </body></html>
         """.trimIndent()
         val doc = FootnoteResolver.parse(html)
-        // The body noteref id — what the back-marker's href points at.
         assertNull(FootnoteResolver.extractFootnoteContent(doc, "ch01fn02"))
     }
 
-    // The complement of the above: tapping the in-text noteref (whose href is the
-    // note entry's id) still resolves to the full note body with its url.
     @Test
     fun `in-text noteref still resolves to the note body`() {
         val html = """
@@ -346,13 +335,10 @@ class FootnoteResolverTest {
         val doc = FootnoteResolver.parse(html)
         val content = FootnoteResolver.extractFootnoteContent(doc, "ftn.ch01fn02")
         assertNotNull(content)
-        assertEquals("[4] http://blog.pmarca.com/x", content!!.text)
+        assertEquals("[4] http://blog.pmarca.com/x", content.text)
         assertEquals("http://blog.pmarca.com/x", content.links.single().url)
     }
 
-    // End-to-end: tapping the note entry's back-marker classifies as a
-    // CrossReference, so the reader snaps to the in-text noteref's column
-    // (navigating back to the reference) instead of opening a "[4]"-only popup.
     @Test
     fun `classifyAnchorTap treats a note back-marker as CrossReference`() {
         val html = """
@@ -371,8 +357,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // The screenshot bug: brackets are plain text, the number is a back-reference
-    // anchor. Stripping the anchor left an orphaned "[]". The number must survive.
     @Test
     fun `numeric marker wrapped by text brackets is preserved`() {
         val html = """
@@ -387,8 +371,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // A footnote whose body legitimately starts with a number must keep it;
-    // only back-reference *anchors* are special-cased, not arbitrary digits.
     @Test
     fun `numeric body content is preserved when not a back-reference`() {
         val html = """
@@ -403,11 +385,10 @@ class FootnoteResolverTest {
         )
     }
 
-    // Many EPUBs append a "return to text" back-link at the END of the note —
-    // an up-arrow (↑) or hooked arrow. The leading marker number is preserved
-    // as plain text; the trailing arrow is pure chrome and is removed.
+    // Renamed from the comma-bearing JVM name (illegal in Kotlin/Native backticks)
+    // when moved to commonTest. See Removed-test trailer on the moving commit.
     @Test
-    fun `leading marker kept, trailing up-arrow back-link stripped`() {
+    fun `leading marker kept and trailing up-arrow back-link stripped`() {
         val html = """
             <html xmlns:epub="http://www.idpf.org/2007/ops"><body>
               <div epub:type="footnote" id="note_3-1"><p>
@@ -423,8 +404,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // A non-numeric backlink (epub:type="backlink", text "Return") carries no
-    // information and is removed entirely.
     @Test
     fun `non-numeric epub-type backlink is stripped`() {
         val html = """
@@ -438,8 +417,6 @@ class FootnoteResolverTest {
         assertPlain("Note body.", FootnoteResolver.extractFootnoteContent(doc, "fn9"))
     }
 
-    // Multi-block notes must keep a separating space between blocks — the old
-    // Jsoup .text() inserted one, so dropping it would jam paragraphs together.
     @Test
     fun `adjacent block elements are separated by a space`() {
         val html = """
@@ -468,8 +445,6 @@ class FootnoteResolverTest {
         )
     }
 
-    // An inline element (e.g. <i>) must NOT introduce spurious spaces — the only
-    // spacing comes from the surrounding text nodes.
     @Test
     fun `inline elements do not introduce spurious spaces`() {
         val html = """
@@ -496,10 +471,6 @@ class FootnoteResolverTest {
         assertPlain("Container plural.", FootnoteResolver.extractFootnoteContent(doc, "fnX"))
     }
 
-    // ── Clickable links ───────────────────────────────────────────────────────
-
-    // A real <a href="http…"> anchor whose visible text differs from the URL
-    // must survive as a link span covering its visible text, carrying the href.
     @Test
     fun `external anchor link is preserved with its href and visible-text offsets`() {
         val html = """
@@ -510,15 +481,13 @@ class FootnoteResolverTest {
         val doc = FootnoteResolver.parse(html)
         val content = FootnoteResolver.extractFootnoteContent(doc, "fn1")
         assertNotNull(content)
-        assertEquals("See the study for details.", content!!.text)
+        assertEquals("See the study for details.", content.text)
         assertEquals(1, content.links.size)
         val link = content.links.single()
         assertEquals("https://example.com/study", link.url)
         assertEquals("the study", content.text.substring(link.start, link.end))
     }
 
-    // A bare-text URL (no anchor) — the screenshot's slideshare case — is
-    // linkified in place.
     @Test
     fun `bare text url is linkified`() {
         val html = """
@@ -529,13 +498,12 @@ class FootnoteResolverTest {
         val doc = FootnoteResolver.parse(html)
         val content = FootnoteResolver.extractFootnoteContent(doc, "fn1")
         assertNotNull(content)
-        assertEquals("Source: http://www.slideshare.net/hnshah/x", content!!.text)
+        assertEquals("Source: http://www.slideshare.net/hnshah/x", content.text)
         val link = content.links.single()
         assertEquals("http://www.slideshare.net/hnshah/x", link.url)
         assertEquals("http://www.slideshare.net/hnshah/x", content.text.substring(link.start, link.end))
     }
 
-    // Trailing sentence punctuation must not be swallowed into the linkified URL.
     @Test
     fun `bare url trailing punctuation is trimmed from the link`() {
         val html = """
@@ -546,14 +514,12 @@ class FootnoteResolverTest {
         val doc = FootnoteResolver.parse(html)
         val content = FootnoteResolver.extractFootnoteContent(doc, "fn1")
         assertNotNull(content)
-        assertEquals("See http://example.com/a.", content!!.text)
+        assertEquals("See http://example.com/a.", content.text)
         val link = content.links.single()
         assertEquals("http://example.com/a", link.url)
         assertEquals("http://example.com/a", content.text.substring(link.start, link.end))
     }
 
-    // A URL that is already an anchor must not be double-linkified by the
-    // bare-URL pass.
     @Test
     fun `url that is already an anchor is not double-linkified`() {
         val html = """
@@ -564,24 +530,50 @@ class FootnoteResolverTest {
         val doc = FootnoteResolver.parse(html)
         val content = FootnoteResolver.extractFootnoteContent(doc, "fn1")
         assertNotNull(content)
-        assertEquals("http://example.com", content!!.text)
+        assertEquals("http://example.com", content.text)
         assertEquals(1, content.links.size)
         assertEquals("http://example.com", content.links.single().url)
     }
 
-    // footnoteContent(rawHtml) backs the Readium shouldFollowInternalLink path;
-    // it must apply the same marker/link processing as the getElementById path.
     @Test
     fun `footnoteContent parses raw note html with marker preserved and url linkified`() {
         val noteHtml = "<aside>[<a href=\"#r\">2</a>] See http://example.com/x</aside>"
         val content = FootnoteResolver.footnoteContent(noteHtml)
         assertNotNull(content)
-        assertEquals("[2] See http://example.com/x", content!!.text)
+        assertEquals("[2] See http://example.com/x", content.text)
         assertEquals("http://example.com/x", content.links.single().url)
     }
 
     @Test
     fun `footnoteContent returns null for empty note html`() {
         assertNull(FootnoteResolver.footnoteContent("<aside></aside>"))
+    }
+
+    // ── footnoteTargetIds / footnoteIdsJsLiteral (iOS anchor-tap gating) ─────────
+
+    @Test
+    fun `footnoteTargetIds includes data-type footnotes and excludes cross-references`() {
+        val html = """
+            <html><body>
+              <p>See <a href="#sec1">a section</a> and note<a href="#idm3">3</a>.</p>
+              <h2 data-type="sect1" id="sec1">A Section</h2>
+              <figure id="fig1"><img src="x.png"/></figure>
+              <div data-type="footnotes">
+                <p data-type="footnote" id="idm3">Body of note.</p>
+              </div>
+            </body></html>
+        """.trimIndent()
+        val doc = FootnoteResolver.parse(html)
+        assertEquals(setOf("idm3"), FootnoteResolver.footnoteTargetIds(doc))
+    }
+
+    @Test
+    fun `footnoteIdsJsLiteral emits object with escaped keys`() {
+        assertEquals("{}", FootnoteResolver.footnoteIdsJsLiteral(emptySet()))
+        assertEquals("""{"a":1}""", FootnoteResolver.footnoteIdsJsLiteral(setOf("a")))
+        assertEquals(
+            """{"a\"b":1}""",
+            FootnoteResolver.footnoteIdsJsLiteral(setOf("a\"b")),
+        )
     }
 }

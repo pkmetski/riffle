@@ -82,6 +82,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fleeksoft.ksoup.nodes.Document
 import com.riffle.app.R
 import com.riffle.app.feature.audiobook.AudiobookPlayerScreen
 import com.riffle.core.domain.cadence.isSpeedAdjustable
@@ -91,6 +92,7 @@ import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
 import com.riffle.feature.reader.FigureLongPressPayload
 import com.riffle.feature.reader.FootnoteContent
+import com.riffle.feature.reader.FootnoteResolver
 import com.riffle.feature.reader.decorations.FigureBorderDecoration
 import com.riffle.feature.reader.highlights.ReaderSource
 import com.riffle.feature.reader.highlights.shouldShowOpenInBook
@@ -151,7 +153,6 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import org.jsoup.nodes.Document
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.readium.r2.navigator.DecorableNavigator
