@@ -90,7 +90,24 @@ class ReadiumSwiftNavigatorFootnoteTest {
 
         val event = deferred.await()
         assertIs<NavigatorEvent.Footnote>(event)
-        assertEquals("A stripped footnote", event.contentHtml)
+        assertEquals("A stripped footnote", event.content.text)
+    }
+
+    @Test
+    fun footnoteCallbackExtractsLinksFromRawNoteHtml() = runTest {
+        val bridge = RecordingBridge()
+        val navigator = ReadiumSwiftNavigator(bridge, RecordingLogger())
+
+        val deferred = async { navigator.eventFlow.first { it is NavigatorEvent.Footnote } }
+        yield()
+        bridge.footnoteCallback?.invoke(
+            "<aside>See <a href=\"https://example.com/x\">the study</a>.</aside>",
+        )
+
+        val event = deferred.await()
+        assertIs<NavigatorEvent.Footnote>(event)
+        assertEquals("See the study.", event.content.text)
+        assertEquals("https://example.com/x", event.content.links.single().url)
     }
 
     @Test

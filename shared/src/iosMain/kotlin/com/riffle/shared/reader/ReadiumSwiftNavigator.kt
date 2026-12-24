@@ -5,6 +5,8 @@ import com.riffle.core.logging.Logger
 import com.riffle.core.models.TocEntry
 import com.riffle.feature.reader.ColumnSnap
 import com.riffle.feature.reader.EpubNavigatorInterface
+import com.riffle.feature.reader.FootnoteContent
+import com.riffle.feature.reader.FootnoteResolver
 import com.riffle.feature.reader.LocatorJson
 import com.riffle.feature.reader.NavigatorDecoration
 import com.riffle.feature.reader.NavigatorDecorationActivation
@@ -216,7 +218,9 @@ class ReadiumSwiftNavigator(
             _figureLongPressPayloads.tryEmit(payload)
         }
         bridge.setFootnoteCallback { contentHtml ->
-            _eventFlow.tryEmit(NavigatorEvent.Footnote(contentHtml))
+            val content = FootnoteResolver.footnoteContent(contentHtml)
+                ?: FootnoteContent(contentHtml)
+            _eventFlow.tryEmit(NavigatorEvent.Footnote(content))
         }
         bridge.setInternalLinkCallback { href, originLocatorJson ->
             _eventFlow.tryEmit(NavigatorEvent.InternalLink(href, originLocatorJson))

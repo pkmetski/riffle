@@ -81,8 +81,8 @@ sealed class NavigatorEvent {
     /** User activated an external link. */
     data class ExternalLink(val url: String) : NavigatorEvent()
 
-    /** A footnote anchor was tapped; [contentHtml] is the resolved body. */
-    data class Footnote(val contentHtml: String) : NavigatorEvent()
+    /** A footnote anchor was tapped; [content] is the resolved body with its links. */
+    data class Footnote(val content: FootnoteContent) : NavigatorEvent()
 
     /** User selected text and requested a highlight. */
     data class HighlightRequest(

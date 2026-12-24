@@ -140,16 +140,12 @@ extension ReadiumEpubNavigatorBridge: EPUBNavigatorDelegate {
     }
 
     /// Readium-Swift 3.x calls this when the user taps a `epub:type="noteref"` anchor. When a
-    /// [footnoteCallback] is registered we strip the note HTML to plain text, forward it, and
-    /// return `false` so the navigator does NOT jump to the note location — the shared
-    /// `FootnotePopup` composable shows it inline instead.
+    /// [footnoteCallback] is registered we forward the raw note HTML and return `false` so the
+    /// navigator does NOT jump to the note location — the shared `FootnoteResolver` extracts the
+    /// body (and any links) and the `FootnotePopup` composable shows it inline instead.
     func navigator(_ navigator: Navigator, shouldNavigateToNoteAt link: Link, content: String, referrer: String?) -> Bool {
         guard let cb = footnoteCallback else { return true }
-        let plain = content
-            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        cb(plain.isEmpty ? content : plain)
+        cb(content)
         return false
     }
 
