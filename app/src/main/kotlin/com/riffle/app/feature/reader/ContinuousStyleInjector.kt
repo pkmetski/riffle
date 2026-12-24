@@ -174,6 +174,35 @@ internal object ContinuousStyleInjector {
     }
 
     /**
+     * JS (an IIFE) that flattens the chapter body into render blocks (recursing into any element
+     * taller than the GPU raster cap) and returns each block's cumulative bottom offset in DEVICE px
+     * plus its structural child-index path, as `"<devicePx>|<path>"` entries joined by commas.
+     *
+     * The CSS→device conversion uses the WebView's own `window.devicePixelRatio`, NOT the host
+     * Activity's `resources.displayMetrics.density`. Those two normally match, but on a foldable
+     * cover screen the Activity keeps the main display's Configuration density while Chromium renders
+     * at the cover panel's devicePixelRatio — so scaling by the Configuration density over-sized every
+     * slice slot by that ratio, inserting a white gap at each slice boundary. Anchoring to
+     * devicePixelRatio (the same source [sliceHideJs] divides by, and the anchor/annotation offset
+     * readers already use) keeps each slot exactly as tall as what Chromium paints on any display.
+     */
+    fun measureBlockOffsetsJs(maxRenderableHeightPx: Int): String =
+        "(function(){var n=document.body;if(!n)return '';" +
+            "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+            "var dpr=window.devicePixelRatio||1;" +
+            "var cap=$maxRenderableHeightPx/dpr;" +
+            "var prev=n.querySelectorAll('[data-rfl-blk]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-rfl-blk');" +
+            "var flat=[];" +
+            "function visit(el,path){var r=el.getBoundingClientRect();" +
+            "if(r.height<=cap||el.children.length===0){flat.push([el,path]);}" +
+            "else{for(var i=0;i<el.children.length;i++)visit(el.children[i],path+(path?'/':'')+i);}}" +
+            "for(var i=0;i<n.children.length;i++)visit(n.children[i],''+i);" +
+            "var o=[];for(var k=0;k<flat.length;k++){flat[k][0].setAttribute('data-rfl-blk',k);" +
+            "var rr=flat[k][0].getBoundingClientRect();" +
+            "o.push(Math.ceil((rr.bottom+(window.pageYOffset||0))*dpr)+'|'+flat[k][1]);}" +
+            "return o.join(',');})()"
+
+    /**
      * JS (an IIFE) that hides every sliceable block outside the 0-based inclusive range
      * [[firstChildIndex], [lastChildIndex]] so a sliced chapter's sub-WebView lays out only its own
      * blocks (≤ the GPU raster limit) at internal-scroll 0. It first descends through single-child

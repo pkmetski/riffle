@@ -1152,6 +1152,57 @@ class ContinuousStyleInjectorTest {
         assertFalse("must NOT emit the raw device-px shift (overshoots by dpr, blanks the band)", js.contains("marginTop='-8192px'"))
     }
 
+    // ── measureBlockOffsetsJs — device-px scaling anchored to the WebView dpr ──
+    //
+    // Regression (foldable cover screen, SM-F776B): slice slots were measured in CSS px and scaled
+    // to device px by the host Activity's resources.displayMetrics.density. On the cover screen the
+    // Activity keeps the MAIN display's Configuration density (420dpi → 2.625) while the WebView
+    // renders at the cover panel's window.devicePixelRatio (2.375), so every slice slot was ~10.5%
+    // (2.625/2.375) taller than its content → a white gap at each slice boundary. The fix moves the
+    // CSS→device conversion into the JS using window.devicePixelRatio. These pin that choice so a
+    // revert to the Configuration-density shape flips red.
+
+    @Test
+    fun `measureBlockOffsetsJs scales offsets by the WebView devicePixelRatio`() {
+        val js = ContinuousStyleInjector.measureBlockOffsetsJs(12288)
+        assertTrue("reads window.devicePixelRatio", js.contains("var dpr=window.devicePixelRatio||1;"))
+        assertTrue(
+            "block bottom offset is scaled to device px by the WebView dpr",
+            js.contains("Math.ceil((rr.bottom+(window.pageYOffset||0))*dpr)"),
+        )
+    }
+
+    @Test
+    fun `measureBlockOffsetsJs must NOT emit the pre-fix CSS-only offset that a host density then rescaled`() {
+        // The pre-fix JS emitted the raw CSS bottom (no *dpr) and the Kotlin side multiplied by
+        // resources.displayMetrics.density. That host-density path is exactly what inserted the
+        // cover-screen gap — asserting the un-scaled shape is absent prevents its return.
+        val js = ContinuousStyleInjector.measureBlockOffsetsJs(12288)
+        assertFalse(
+            "must not emit the un-scaled CSS bottom (host-density rescale reintroduces the gap)",
+            js.contains("Math.ceil(rr.bottom+(window.pageYOffset||0))+"),
+        )
+    }
+
+    @Test
+    fun `measureBlockOffsetsJs derives the slice cap in CSS px from the WebView dpr`() {
+        // The GPU cap is device px; converting it to the CSS threshold the recursion compares against
+        // must use the WebView dpr, not a host density, or the flatten granularity drifts per display.
+        val js = ContinuousStyleInjector.measureBlockOffsetsJs(12288)
+        assertTrue("cap divides the device-px max by dpr", js.contains("var cap=12288/dpr;"))
+    }
+
+    @Test
+    fun `measureBlockOffsetsJs stamps each flat block with data-rfl-blk and its child-index path`() {
+        // Sibling slice WebViews replay these stamps (stampFlatBlocksJs) and sliceHideJs addresses
+        // blocks by them, so the stamp + path contract must hold for slicing to line up at all.
+        val js = ContinuousStyleInjector.measureBlockOffsetsJs(12288)
+        assertTrue("descends through single wrappers like sliceHideJs", js.contains("n.children[0].children.length>0"))
+        assertTrue("recurses into blocks taller than the cap", js.contains("if(r.height<=cap||el.children.length===0)"))
+        assertTrue("stamps blocks with data-rfl-blk", js.contains("setAttribute('data-rfl-blk',k)"))
+        assertTrue("emits the device-px offset and the structural path", js.contains("+'|'+flat[k][1]"))
+    }
+
     @Test
     fun `sliceShowAllJs clears the clip, shift and display on every block`() {
         val js = ContinuousStyleInjector.sliceShowAllJs()
