@@ -1,16 +1,22 @@
 package com.riffle.feature.reader.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
+import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.reader.FigureZoomState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Shared FigureZoomOverlay — gesture logic and content dispatch.
@@ -79,6 +85,28 @@ class FigureZoomOverlayTest {
         }
         onNodeWithText("svg-content").assertIsDisplayed()
         assertEquals(true, svgCallCount > 0, "svgContent lambda must be invoked for SVG state")
+    }
+
+    @Test
+    fun zoomedFigureSitsOnASolidWhiteBackgroundRegardlessOfTheme() = runComposeUiTest {
+        setContent {
+            FigureZoomOverlay(
+                state = FigureZoomState(href = "diagram.png", naturalWidth = 800, naturalHeight = 600),
+                onDismiss = {},
+                imageContent = { _, imgModifier -> Box(modifier = imgModifier) },
+                svgContent = { _, imgModifier -> Box(modifier = imgModifier) },
+            )
+        }
+
+        val corner = onNodeWithTag(TestTags.READER_FIGURE_ZOOM_IMAGE)
+            .captureToImage()
+            .toPixelMap()[1, 1]
+
+        assertTrue(
+            corner.red > 0.9f && corner.green > 0.9f && corner.blue > 0.9f && corner.alpha > 0.9f,
+            "the zoomed figure must paint a solid white card behind it so transparent line-art " +
+                "diagrams stay legible on the dark scrim (got $corner)",
+        )
     }
 
     @Test

@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.reader.FigureZoomState
 import com.riffle.feature.reader.clampPanZoom
 import com.riffle.feature.reader.fitImageIntoViewport
@@ -198,6 +200,9 @@ private fun FigureZoomContent(
                     with(LocalDensity.current) { fitW.toDp() },
                     with(LocalDensity.current) { fitH.toDp() },
                 )
+                .testTag(TestTags.READER_FIGURE_ZOOM_IMAGE)
+                // White (not theme-aware): transparent line-art diagrams are authored for a light page; dark strokes vanish on the scrim and would still vanish on a dark theme background.
+                .background(Color.White)
                 .graphicsLayer(scaleX = scale, scaleY = scale, translationX = tx, translationY = ty)
 
             val svgMarkup = state.svgMarkup
