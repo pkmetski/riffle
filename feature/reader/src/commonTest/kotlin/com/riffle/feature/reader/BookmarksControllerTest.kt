@@ -1,26 +1,25 @@
-package com.riffle.app.feature.reader.controllers
+package com.riffle.feature.reader
 
-import android.net.FakeUri
-import com.riffle.core.models.Annotation
+import com.riffle.core.database.AnnotationEntity
 import com.riffle.core.domain.AnnotationStore
+import com.riffle.core.domain.ReaderOrientation
+import com.riffle.core.models.Annotation
+import com.riffle.core.models.EmbeddedFigure
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import org.readium.r2.shared.publication.Locator
-import org.readium.r2.shared.util.AbsoluteUrl
-import org.readium.r2.shared.util.mediatype.MediaType
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookmarksControllerTest {
-
-    // --- Fakes ---
 
     private class FakeAnnotationStore : AnnotationStore {
         val bookmarks = MutableStateFlow<List<Annotation>>(emptyList())
@@ -40,14 +39,14 @@ class BookmarksControllerTest {
             sourceId: String, itemId: String, cfi: String, textSnippet: String,
             chapterHref: String, textBefore: String, textAfter: String, color: String,
             spineIndex: Int, progression: Double,
-            embeddedFigures: List<com.riffle.core.models.EmbeddedFigure>?,
+            embeddedFigures: List<EmbeddedFigure>?,
             originFontFamily: String,
             textSnippetHtml: String?,
         ): Annotation {
             val a = Annotation(
                 id = "highlight-${created.size}",
                 sourceId = sourceId, itemId = itemId,
-                type = "highlight",
+                type = AnnotationEntity.TYPE_HIGHLIGHT,
                 cfi = cfi, color = color, note = null,
                 textSnippet = textSnippet, textBefore = textBefore, textAfter = textAfter,
                 chapterHref = chapterHref, spineIndex = spineIndex, progression = progression,
@@ -66,7 +65,7 @@ class BookmarksControllerTest {
             val a = Annotation(
                 id = "bm-${created.size}",
                 sourceId = sourceId, itemId = itemId,
-                type = "bookmark",
+                type = AnnotationEntity.TYPE_BOOKMARK,
                 cfi = cfi, color = "yellow", note = null,
                 textSnippet = textSnippet, textBefore = "", textAfter = "",
                 chapterHref = chapterHref, spineIndex = spineIndex, progression = progression,
@@ -85,7 +84,7 @@ class BookmarksControllerTest {
             val a = Annotation(
                 id = "img-${created.size}",
                 sourceId = sourceId, itemId = itemId,
-                type = "image",
+                type = AnnotationEntity.TYPE_IMAGE,
                 cfi = cfi, color = color, note = null,
                 textSnippet = textSnippet, textBefore = "", textAfter = "",
                 chapterHref = chapterHref, spineIndex = spineIndex, progression = progression,
@@ -97,17 +96,12 @@ class BookmarksControllerTest {
         }
 
         override suspend fun upgradeImageToCaptionHighlight(
-            id: String,
-            cfi: String,
-            textSnippet: String,
-            textBefore: String,
-            textAfter: String,
-            figure: com.riffle.core.models.EmbeddedFigure,
+            id: String, cfi: String, textSnippet: String, textBefore: String, textAfter: String,
+            figure: EmbeddedFigure,
         ): Annotation? = null
 
         override suspend fun mergeFiguresIntoHighlight(
-            id: String,
-            newFigures: List<com.riffle.core.models.EmbeddedFigure>,
+            id: String, newFigures: List<EmbeddedFigure>,
         ): Annotation? = null
 
         override suspend fun delete(id: String) {
@@ -123,23 +117,17 @@ class BookmarksControllerTest {
             sourceId: String, itemId: String, chapterHref: String, imageHref: String?, imageSvg: String?,
         ): Annotation? = null
         override suspend fun backfillNullOriginFontFamily(
-            sourceId: String,
-            itemId: String,
-            fontFamily: String,
+            sourceId: String, itemId: String, fontFamily: String,
         ): Int = 0
 
         override suspend fun healSentinelOriginFontFamily(
-            sourceId: String,
-            itemId: String,
-            sentinel: String,
-            fontFamily: String,
+            sourceId: String, itemId: String, sentinel: String, fontFamily: String,
         ): Int = 0
-
     }
 
     private fun makeAnnotation(
         id: String = "a1",
-        type: String = "bookmark",
+        type: String = AnnotationEntity.TYPE_BOOKMARK,
         sourceId: String = "srv",
         itemId: String = "item1",
         cfi: String = "epubcfi(/6/2)",
@@ -169,7 +157,7 @@ class BookmarksControllerTest {
         onScheduleSync: () -> Unit = {},
     ): Pair<BookmarksController, FakeAnnotationStore> {
         val dispatcher = UnconfinedTestDispatcher()
-        val scope = kotlinx.coroutines.CoroutineScope(dispatcher)
+        val scope = CoroutineScope(dispatcher)
         val controller = BookmarksController(
             scope = scope,
             annotationStore = store,
@@ -178,7 +166,8 @@ class BookmarksControllerTest {
         return controller to store
     }
 
-    // --- Tests ---
+    private fun buildLocatorJson(href: String, progression: Double): String =
+        """{"href":"$href","type":"application/xhtml+xml","locations":{"progression":$progression}}"""
 
     @Test
     fun `bookmarkPositions reactively follows annotationStore observeBookmarks`() = runTest {
@@ -197,79 +186,64 @@ class BookmarksControllerTest {
     @Test
     fun `isCurrentPageBookmarked reflects bookmark presence at current href and progression`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         controller.bind("srv", "item1", currentLocator, MutableStateFlow(emptyList<String>() to emptyList()), MutableStateFlow(emptyMap()))
 
         assertFalse(controller.isCurrentPageBookmarked.value)
 
-        // Add a bookmark at chapter1.xhtml, progression 0.1
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "chapter1.xhtml", progression = 0.1))
 
-        // Navigate to the same page
-        currentLocator.value = buildLocator("chapter1.xhtml", 0.1)
+        currentLocator.value = buildLocatorJson("chapter1.xhtml", 0.1)
         assertTrue(controller.isCurrentPageBookmarked.value)
 
-        // Navigate away
-        currentLocator.value = buildLocator("chapter2.xhtml", 0.0)
+        currentLocator.value = buildLocatorJson("chapter2.xhtml", 0.0)
         assertFalse(controller.isCurrentPageBookmarked.value)
     }
 
     @Test
     fun `isCurrentPageBookmarked uses progression window tolerance`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         controller.bind("srv", "item1", currentLocator, MutableStateFlow(emptyList<String>() to emptyList()), MutableStateFlow(emptyMap()))
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.5))
-        // Within 5% tolerance → bookmarked
-        currentLocator.value = buildLocator("ch1.xhtml", 0.52)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.52)
         assertTrue(controller.isCurrentPageBookmarked.value)
 
-        // Outside tolerance → not bookmarked
-        currentLocator.value = buildLocator("ch1.xhtml", 0.6)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.6)
         assertFalse(controller.isCurrentPageBookmarked.value)
     }
 
     @Test
-    fun `continuous indicator uses the widened 33% window after onOrientationChanged`() = runTest {
-        // The continuous-mode eps is BOOKMARK_VIEWPORT_EPS (33%), which absorbs the offset
-        // between the viewport-midpoint progression locatorAt emits and where the bookmark
-        // anchor actually sits inside the visible viewport. 33% covers short chapters where
-        // viewportFraction can hit ~0.6 (so vf/2 ≈ 0.30) — the exact case the user reproduced.
+    fun `continuous indicator uses the widened 33 percent window after onOrientationChanged`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         controller.bind("srv", "item1", currentLocator, MutableStateFlow(emptyList<String>() to emptyList()), MutableStateFlow(emptyMap()))
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.0))
-        // The exact logcat snapshot the user reproduced — at heading-at-top in a short chapter
-        // the midpoint sits ~0.2585 past the saved bookmark midpoint. 33% catches it.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.2585)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.2585)
         assertTrue(
-            "indicator must be ON when the bookmark anchor is at the viewport top edge",
             controller.isCurrentPageBookmarked.value,
+            "indicator must be ON when the bookmark anchor is at the viewport top edge",
         )
 
-        // A bookmark well past the 33% window is genuinely off-page.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.60)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.60)
         assertFalse(controller.isCurrentPageBookmarked.value)
     }
 
     @Test
     fun `onOrientationChanged toggles eps without rebinding`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         controller.bind("srv", "item1", currentLocator, MutableStateFlow(emptyList<String>() to emptyList()), MutableStateFlow(emptyMap()))
-        // Start in paginated.
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Horizontal)
+        controller.onOrientationChanged(ReaderOrientation.Horizontal)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.5))
-        currentLocator.value = buildLocator("ch1.xhtml", 0.70)
-        // Paginated → tight 5% eps misses by 0.20.
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.70)
         assertFalse(controller.isCurrentPageBookmarked.value)
 
-        // Flip to continuous → 33% eps catches.
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
         assertTrue(controller.isCurrentPageBookmarked.value)
     }
 
@@ -293,86 +267,64 @@ class BookmarksControllerTest {
 
         assertEquals(1, controller.bookmarkPositions.value.size)
 
-        // Rebind to a new book with a fresh empty store
         store.bookmarks.value = emptyList()
         controller.bind("srv", "item2", MutableStateFlow(null), MutableStateFlow(emptyList<String>() to emptyList()), MutableStateFlow(emptyMap()))
 
         assertEquals(0, controller.bookmarkPositions.value.size)
     }
 
-    // Regression for the "bookmark stays lit for 3-4 pages" bug: the old fixed 5% eps was ~3 pages
-    // wide on a typical (~60-position) chapter. The page-aware eps computes `0.5 / positions`
-    // — half a page — so the indicator lights ONLY for the bookmarked page (not its neighbours).
-    // This test pins the tight window for a 60-page chapter: a 5% delta must NOT light.
     @Test
     fun `paginated eps narrows to half-a-page when spine position counts are known`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         val positions = MutableStateFlow(
             listOf("ch1.xhtml") to listOf(60),
         )
         controller.bind("srv", "item1", currentLocator, positions, MutableStateFlow(emptyMap()))
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Horizontal)
+        controller.onOrientationChanged(ReaderOrientation.Horizontal)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.5))
 
-        // Same page (delta 0.003 < 1/(2*60) = 0.0083) → lit.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.503)
-        assertTrue("indicator ON for the same page (0.003 delta, half-page = 0.0083)", controller.isCurrentPageBookmarked.value)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.503)
+        assertTrue(controller.isCurrentPageBookmarked.value, "indicator ON for the same page (0.003 delta, half-page = 0.0083)")
 
-        // 3 pages away (delta 0.05, the OLD fixed eps) → NOT lit any more. Fail-red asserts the
-        // regression is fixed; if BOOKMARK_PAGE_EPS were still 0.05 this would flip green.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.55)
-        assertFalse("indicator OFF for 3 pages away (0.05 delta on a 60-page chapter)", controller.isCurrentPageBookmarked.value)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.55)
+        assertFalse(controller.isCurrentPageBookmarked.value, "indicator OFF for 3 pages away (0.05 delta on a 60-page chapter)")
     }
 
-    // Publication positions can arrive AFTER bind (positionsByReadingOrder is computed
-    // asynchronously by Readium after publication load). Until they land, the controller MUST
-    // fall back to the fixed 5% window rather than a divide-by-zero or an over-tight zero eps.
     @Test
-    fun `paginated eps falls back to 5% when spine position counts are not yet available`() = runTest {
+    fun `paginated eps falls back to 5 percent when spine position counts are not yet available`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         controller.bind(
             "srv", "item1", currentLocator,
             MutableStateFlow(emptyList<String>() to emptyList()),
             MutableStateFlow(emptyMap()),
         )
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Horizontal)
+        controller.onOrientationChanged(ReaderOrientation.Horizontal)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.5))
-        currentLocator.value = buildLocator("ch1.xhtml", 0.52)
-        assertTrue("indicator ON within the 5% fallback (0.02 delta)", controller.isCurrentPageBookmarked.value)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.52)
+        assertTrue(controller.isCurrentPageBookmarked.value, "indicator ON within the 5% fallback (0.02 delta)")
     }
 
-    // Regression for the "bookmark stays lit for several screens" symptom in continuous mode.
-    // The old flat 33% eps kept a bookmark at midpoint 0.5 lit across progression 0.17-0.83.
-    // Continuous eps is now `1 / positions` (full-viewport tolerance — see `bookmarkEpsFor`
-    // for the geometric argument covering `alignToTop=true` bookmark-nav landings), so on a
-    // 40-position chapter the indicator lights within ±0.025 progression — about one viewport
-    // in either direction, not several.
     @Test
     fun `continuous eps is one-viewport wide when spine position counts are known`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         val positions = MutableStateFlow(listOf("ch1.xhtml") to listOf(40))
         controller.bind("srv", "item1", currentLocator, positions, MutableStateFlow(emptyMap()))
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.5))
 
-        // Within one viewport (delta 0.020 < 1/40 = 0.025) → lit.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.520)
-        assertTrue("indicator ON at 0.020 midpoint delta on a 40-position chapter", controller.isCurrentPageBookmarked.value)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.520)
+        assertTrue(controller.isCurrentPageBookmarked.value, "indicator ON at 0.020 midpoint delta on a 40-position chapter")
 
-        // Beyond one viewport (delta 0.10 — the OLD 33% flat eps would have kept this lit) → NOT lit.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.60)
-        assertFalse("indicator OFF at 0.10 midpoint delta on a 40-position chapter", controller.isCurrentPageBookmarked.value)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.60)
+        assertFalse(controller.isCurrentPageBookmarked.value, "indicator OFF at 0.10 midpoint delta on a 40-position chapter")
     }
 
-    // The bookmarkEpsFor(chapterHref) helper is what toggleBookmark reads. It MUST return the
-    // same value the indicator's combine consumes, so a "delete if already bookmarked" check
-    // can't match a bookmark 3 pages away. This test pins the wire.
     @Test
     fun `bookmarkEpsFor returns half-a-page for paginated chapters with known position counts`() = runTest {
         val (controller, _) = makeController()
@@ -380,138 +332,109 @@ class BookmarksControllerTest {
             listOf("ch1.xhtml", "ch2.xhtml") to listOf(60, 20),
         )
         controller.bind("srv", "item1", MutableStateFlow(null), positions, MutableStateFlow(emptyMap()))
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Horizontal)
+        controller.onOrientationChanged(ReaderOrientation.Horizontal)
 
-        assertEquals("60-page chapter: half-a-page = 1/120", 1.0 / 120.0, controller.bookmarkEpsFor("ch1.xhtml"), 1e-9)
-        assertEquals("20-page chapter: half-a-page = 1/40", 1.0 / 40.0, controller.bookmarkEpsFor("ch2.xhtml"), 1e-9)
-        assertEquals("unknown chapter falls back to 5%", 0.05, controller.bookmarkEpsFor("ch99.xhtml"), 1e-9)
+        assertEquals(1.0 / 120.0, controller.bookmarkEpsFor("ch1.xhtml"), 1e-9, "60-page chapter: half-a-page = 1/120")
+        assertEquals(1.0 / 40.0, controller.bookmarkEpsFor("ch2.xhtml"), 1e-9, "20-page chapter: half-a-page = 1/40")
+        assertEquals(0.05, controller.bookmarkEpsFor("ch99.xhtml"), 1e-9, "unknown chapter falls back to 5%")
     }
 
-    // Issue #399: the live viewport-fraction path is the geometrically-correct bound. In
-    // continuous mode eps == fraction (full viewport). Positions is a rough char-slice proxy
-    // and loses to fraction whenever present.
     @Test
     fun `live viewport fraction takes precedence over spine position counts`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         val positions = MutableStateFlow(listOf("ch1.xhtml") to listOf(30))
-        val fractions = MutableStateFlow(mapOf("ch1.xhtml" to 0.20)) // continuous eps = 0.20
+        val fractions = MutableStateFlow(mapOf("ch1.xhtml" to 0.20))
         controller.bind("srv", "item1", currentLocator, positions, fractions)
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.5))
 
-        // 0.19 delta — inside the continuous fraction=0.20 window, but well outside 1/30=0.033.
-        // Assertion pins fraction wins over positions.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.69)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.69)
         assertTrue(
-            "indicator ON at 0.19 delta when fraction=0.20 (continuous eps=0.20)",
             controller.isCurrentPageBookmarked.value,
+            "indicator ON at 0.19 delta when fraction=0.20 (continuous eps=0.20)",
         )
 
-        // 0.21 delta — outside the fraction=0.20 window.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.71)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.71)
         assertFalse(
-            "indicator OFF at 0.21 delta when fraction=0.20 (continuous eps=0.20)",
             controller.isCurrentPageBookmarked.value,
+            "indicator OFF at 0.21 delta when fraction=0.20 (continuous eps=0.20)",
         )
     }
 
-    // The user's principled contract: after navigating to a bookmark, the indicator MUST light
-    // — anything less is a disagreement between the reader and the annotation panel.
-    //
-    // In continuous mode with `alignToTop=true` bookmark-panel navigation, the arrival midpoint
-    // shifts up to a full `viewportFraction` from the saved midpoint (the anchor can sit
-    // anywhere in the saved viewport — top edge → arrival delta 0; bottom edge → arrival delta
-    // one viewportFraction). Tightening eps to `fraction / 2` (as the paginated logic does)
-    // would flake the indicator off for any bookmark whose anchor sat in the lower half of the
-    // saved viewport, which is the majority case — users bookmark from the reading zone (the
-    // middle-to-bottom of the visible page).
-    //
-    // This test pins the worst-case arrival delta and asserts the indicator stays lit.
     @Test
     fun `continuous indicator lights at the alignToTop bookmark-nav arrival boundary`() = runTest {
         val (controller, store) = makeController()
-        val currentLocator = MutableStateFlow<Locator?>(null)
+        val currentLocator = MutableStateFlow<String?>(null)
         val fractions = MutableStateFlow(mapOf("ch1.xhtml" to 0.10))
         controller.bind(
             "srv", "item1", currentLocator,
             MutableStateFlow(emptyList<String>() to emptyList()),
             fractions,
         )
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
 
         store.bookmarks.value = listOf(makeAnnotation(chapterHref = "ch1.xhtml", progression = 0.50))
-        // Saved midpoint 0.50, viewportFraction 0.10 → arrival midpoint 0.50 + 0.10 = 0.60 when
-        // the saved anchor sat at the bottom edge of its viewport. Delta = 0.10 == eps
-        // (`fraction`). The `<= eps` boundary check MUST keep the indicator ON — if it flips
-        // OFF here, revert the eps widening to `fraction / 2` at your peril; the user's
-        // observed "not lit after nav" symptom will return.
-        currentLocator.value = buildLocator("ch1.xhtml", 0.60)
+        currentLocator.value = buildLocatorJson("ch1.xhtml", 0.60)
         assertTrue(
-            "indicator MUST be ON at the alignToTop arrival boundary (delta == fraction)",
             controller.isCurrentPageBookmarked.value,
+            "indicator MUST be ON at the alignToTop arrival boundary (delta == fraction)",
         )
     }
 
-    // When no fraction has arrived yet for the current chapter, positions is the fallback.
-    // Guards against the priority order accidentally short-circuiting on an empty map.
     @Test
     fun `bookmarkEpsFor falls back to positions when fraction is not yet measured`() = runTest {
         val (controller, _) = makeController()
         val positions = MutableStateFlow(listOf("ch1.xhtml") to listOf(60))
         controller.bind(
             "srv", "item1", MutableStateFlow(null), positions,
-            MutableStateFlow(emptyMap()), // no fraction reported yet
+            MutableStateFlow(emptyMap()),
         )
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Horizontal)
+        controller.onOrientationChanged(ReaderOrientation.Horizontal)
 
         assertEquals(
-            "empty fraction map → 0.5/positions still applies",
             1.0 / 120.0,
             controller.bookmarkEpsFor("ch1.xhtml"),
             1e-9,
+            "empty fraction map → 0.5/positions still applies",
         )
     }
 
-    // Fractions are chapter-scoped: a fraction for chapter A must not leak into chapter B.
-    // (An early draft keyed the map on the wrong href would silently pass every other test.)
     @Test
     fun `live viewport fraction is chapter-scoped`() = runTest {
         val (controller, _) = makeController()
         val positions = MutableStateFlow(
             listOf("ch1.xhtml", "ch2.xhtml") to listOf(50, 50),
         )
-        val fractions = MutableStateFlow(mapOf("ch1.xhtml" to 0.10)) // continuous eps = fraction = 0.10
+        val fractions = MutableStateFlow(mapOf("ch1.xhtml" to 0.10))
         controller.bind("srv", "item1", MutableStateFlow(null), positions, fractions)
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
 
-        assertEquals("ch1 uses fraction (continuous eps = fraction)", 0.10, controller.bookmarkEpsFor("ch1.xhtml"), 1e-9)
-        assertEquals("ch2 falls back to positions (continuous 1/50)", 0.02, controller.bookmarkEpsFor("ch2.xhtml"), 1e-9)
+        assertEquals(0.10, controller.bookmarkEpsFor("ch1.xhtml"), 1e-9, "ch1 uses fraction (continuous eps = fraction)")
+        assertEquals(0.02, controller.bookmarkEpsFor("ch2.xhtml"), 1e-9, "ch2 falls back to positions (continuous 1/50)")
     }
 
-    // A zero or negative fraction (measurement race, degenerate chapter) MUST fall through to
-    // positions rather than short-circuiting to eps=0 (which would silently kill the indicator).
     @Test
     fun `zero or negative fraction is ignored`() = runTest {
         val (controller, _) = makeController()
         val positions = MutableStateFlow(listOf("ch1.xhtml") to listOf(40))
         val fractions = MutableStateFlow(mapOf("ch1.xhtml" to 0.0))
         controller.bind("srv", "item1", MutableStateFlow(null), positions, fractions)
-        controller.onOrientationChanged(com.riffle.core.domain.ReaderOrientation.Continuous)
+        controller.onOrientationChanged(ReaderOrientation.Continuous)
 
         assertEquals(
-            "zero fraction is dropped, positions used instead (continuous eps = 1/positions)",
             1.0 / 40.0,
             controller.bookmarkEpsFor("ch1.xhtml"),
             1e-9,
+            "zero fraction is dropped, positions used instead (continuous eps = 1/positions)",
         )
     }
 
     @Test
     fun `bookmarkPositions are empty before bind is called`() = runTest {
         val dispatcher = UnconfinedTestDispatcher()
-        val scope = kotlinx.coroutines.CoroutineScope(dispatcher)
+        val scope = CoroutineScope(dispatcher)
         val controller = BookmarksController(
             scope = scope,
             annotationStore = FakeAnnotationStore(),
@@ -520,26 +443,30 @@ class BookmarksControllerTest {
         assertEquals(emptyList<BookmarksController.BookmarkPosition>(), controller.bookmarkPositions.value)
     }
 
-    // --- Helpers ---
+    @Test
+    fun `existingBookmarkOnPage returns the bookmark whose progression is within eps`() = runTest {
+        val (controller, store) = makeController()
+        val positions = MutableStateFlow(listOf("ch1.xhtml") to listOf(60))
+        controller.bind("srv", "item1", MutableStateFlow(null), positions, MutableStateFlow(emptyMap()))
+        controller.onOrientationChanged(ReaderOrientation.Horizontal)
 
-    /**
-     * Allocates a [Locator] without triggering [android.net.Uri] (not available in JVM tests).
-     * Uses the same Unsafe + FakeUri pattern as [NavigationTargetTest].
-     */
-    @Suppress("UNCHECKED_CAST")
-    private fun buildLocator(href: String, progression: Double): Locator {
-        val unsafe = Class.forName("sun.misc.Unsafe")
-            .getDeclaredField("theUnsafe")
-            .also { it.isAccessible = true }
-            .get(null) as sun.misc.Unsafe
-        val url = unsafe.allocateInstance(AbsoluteUrl::class.java) as AbsoluteUrl
-        AbsoluteUrl::class.java.getDeclaredField("uri")
-            .also { it.isAccessible = true }
-            .set(url, FakeUri(href))
-        return Locator(
-            href = url,
-            mediaType = MediaType.XHTML,
-            locations = Locator.Locations(progression = progression),
-        )
+        store.bookmarks.value = listOf(makeAnnotation(id = "bm-x", chapterHref = "ch1.xhtml", progression = 0.5))
+
+        // Within the half-page eps (1/120) → found.
+        assertEquals("bm-x", controller.existingBookmarkOnPage("ch1.xhtml", 0.503)?.id)
+        // Three pages away (0.05 delta) → not found, so the toggle creates a new bookmark.
+        assertNull(controller.existingBookmarkOnPage("ch1.xhtml", 0.55))
+        // Different chapter → not found.
+        assertNull(controller.existingBookmarkOnPage("ch2.xhtml", 0.5))
+    }
+
+    @Test
+    fun `existingBookmarkOnPage normalizes href before matching`() = runTest {
+        val (controller, store) = makeController()
+        controller.bind("srv", "item1", MutableStateFlow(null), MutableStateFlow(emptyList<String>() to emptyList()), MutableStateFlow(emptyMap()))
+
+        store.bookmarks.value = listOf(makeAnnotation(id = "bm-y", chapterHref = "/OEBPS/ch1.xhtml", progression = 0.1))
+
+        assertEquals("bm-y", controller.existingBookmarkOnPage("OEBPS/ch1.xhtml", 0.1)?.id)
     }
 }

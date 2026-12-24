@@ -25,7 +25,7 @@ import com.riffle.app.feature.reader.EbookCfiTranslatorFactoryImpl
 import com.riffle.feature.reader.ReaderSyncFactory
 import com.riffle.feature.reader.autoscroll.AutoScrollController
 import com.riffle.feature.reader.cadence.CadenceController
-import com.riffle.app.feature.reader.controllers.BookmarksController
+import com.riffle.feature.reader.BookmarksController
 import com.riffle.app.feature.reader.controllers.SearchController
 import com.riffle.feature.reader.VolumeKeyDispatcher
 import com.riffle.feature.reader.controllers.WakeLockController

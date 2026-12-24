@@ -103,6 +103,7 @@ import com.riffle.feature.player.ui.ReadaloudPeek
 import com.riffle.feature.reader.AnchorRect
 import com.riffle.feature.reader.AnnotationSession
 import com.riffle.feature.reader.AutoScrollStall
+import com.riffle.feature.reader.BookmarksController
 import com.riffle.feature.reader.BoundaryAdvance
 import com.riffle.feature.reader.ChapterMapUiState
 import com.riffle.feature.reader.ContinuousBoundaryAdvancePolicy
@@ -371,6 +372,35 @@ fun EpubReaderScreen(
     val orientationRef = remember { mutableStateOf(ReaderOrientation.Horizontal) }
     val viewportFractionRef = remember { mutableStateOf(emptyMap<String, Double>()) }
     val tocEntriesRef = remember { mutableStateOf<List<TocEntry>>(emptyList()) }
+
+    // Bookmark detection goes through the same shared controller the Android host uses, so the
+    // "already bookmarked?" eps and the corner ribbon match Android exactly. The flows are
+    // hoisted into `remember` so a mid-session rebind reuses them instead of leaking a new
+    // eager collector each time.
+    val bookmarksController = remember {
+        BookmarksController(scope = scope, annotationStore = annotationStore, onScheduleSync = {})
+    }
+    val bookmarkSpineCountsFlow = remember {
+        snapshotFlow { spineRef.value.hrefs to spineRef.value.positionCounts }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList<String>() to emptyList())
+    }
+    val bookmarkViewportFractionFlow = remember {
+        snapshotFlow { viewportFractionRef.value }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    }
+    val bookmarkCurrentLocatorFlow = remember(navigator) {
+        navigator.positionFlow.map { it.locatorJson }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
+    LaunchedEffect(bookmarksController, navigator, item.sourceId, item.id) {
+        bookmarksController.bind(
+            sourceId = item.sourceId,
+            itemId = item.id,
+            currentLocator = bookmarkCurrentLocatorFlow,
+            spinePositionCounts = bookmarkSpineCountsFlow,
+            viewportFractionByHref = bookmarkViewportFractionFlow,
+        )
+        snapshotFlow { orientationRef.value }.collect { bookmarksController.onOrientationChanged(it) }
+    }
+    val isCurrentPageBookmarked by bookmarksController.isCurrentPageBookmarked.collectAsState()
     // selectionFlow is collected in the overlay Box below (not here) so that only the small
     // overlay subtree recomposes on every selection drag event, not the entire reader screen.
     val readerSyncRef = remember(item.sourceId, item.id) {
@@ -477,7 +507,6 @@ fun EpubReaderScreen(
     var searchResultIndex by remember { mutableStateOf(0) }
     var footnotePopupState by remember { mutableStateOf<com.riffle.feature.reader.FootnotePopupState?>(null) }
     var returnToPositionTarget by remember { mutableStateOf<String?>(null) }
-    var currentBookmark by remember { mutableStateOf<Annotation?>(null) }
     // Styles picked on a selection before it is persisted. Applied by `createHighlight`.
     var pendingStyles by remember { mutableStateOf(emptySet<EmphasisStyle>()) }
     // Retained so DisposableEffect can cancel in-flight fetches on close.
@@ -1024,15 +1053,6 @@ fun EpubReaderScreen(
     }
     LaunchedEffect(readaloudPlayback.isPlaying) {
         if (readaloudPlayback.isPlaying) immersiveState.hide()
-    }
-
-    // Keep the corner ribbon in step with the page. Recomputed on every position change and
-    // whenever the annotation set changes, because both can flip the answer.
-    LaunchedEffect(navigator, annotations) {
-        currentBookmark = bookmarkOnCurrentPage(navigator, annotations, orientationRef, spineRef, viewportFractionRef)
-        navigator.positionFlow.collect {
-            currentBookmark = bookmarkOnCurrentPage(navigator, annotations, orientationRef, spineRef, viewportFractionRef)
-        }
     }
 
     // Search results painted in the page, not just listed. `searchMark` had no producer on iOS
@@ -1676,7 +1696,7 @@ fun EpubReaderScreen(
         // the ribbon starts at y=0 of the reader Box.
         if (localPath != null) {
             CornerBookmarkIndicator(
-                isBookmarked = currentBookmark != null,
+                isBookmarked = isCurrentPageBookmarked,
                 isVisible = source != ReaderSource.Highlights,
                 onToggle = {
                     if (source != ReaderSource.Highlights) {
@@ -1687,13 +1707,10 @@ fun EpubReaderScreen(
                             toggleBookmark(
                                 navigator = navigator,
                                 annotationStore = annotationStore,
-                                annotationSession = annotationSession,
-                                annotations = annotationSession.annotations.value,
+                                bookmarksController = bookmarksController,
                                 sourceId = item.sourceId,
                                 itemId = item.id,
                                 spineRef = spineRef,
-                                orientationRef = orientationRef,
-                                viewportFractionRef = viewportFractionRef,
                                 tocEntriesRef = tocEntriesRef,
                             )
                         }
@@ -2702,39 +2719,22 @@ internal suspend fun toggleIosEmphasis(
 
 internal fun bookmarkOnCurrentPage(
     navigator: ReadiumSwiftNavigator,
-    annotations: List<com.riffle.core.models.Annotation>,
-    orientationRef: androidx.compose.runtime.MutableState<com.riffle.core.domain.ReaderOrientation>,
-    spineRef: androidx.compose.runtime.MutableState<SpinePositions>,
-    viewportFractionRef: androidx.compose.runtime.MutableState<Map<String, Double>>,
-): com.riffle.core.models.Annotation? {
+    bookmarksController: BookmarksController,
+): BookmarksController.BookmarkPosition? {
     val position = navigator.snapshotPosition() ?: return null
-    val hrefNorm = com.riffle.core.domain.normalizeEpubHref(position.href)
-    val eps = com.riffle.feature.reader.bookmarkEpsFor(
-        orientation = orientationRef.value,
-        spineCounts = spineRef.value.hrefs to spineRef.value.positionCounts,
-        viewportFractionByHref = viewportFractionRef.value,
-        chapterHref = hrefNorm,
-    )
-    return annotations.firstOrNull { a ->
-        a.type == com.riffle.core.database.AnnotationEntity.TYPE_BOOKMARK &&
-            com.riffle.core.domain.normalizeEpubHref(a.chapterHref) == hrefNorm &&
-            kotlin.math.abs(a.progression - position.progression) <= eps
-    }
+    return bookmarksController.existingBookmarkOnPage(position.href, position.progression.toDouble())
 }
 
 internal suspend fun toggleBookmark(
     navigator: ReadiumSwiftNavigator,
     annotationStore: com.riffle.core.domain.AnnotationStore,
-    annotationSession: com.riffle.feature.reader.AnnotationSession,
-    annotations: List<com.riffle.core.models.Annotation>,
+    bookmarksController: BookmarksController,
     sourceId: String,
     itemId: String,
     spineRef: androidx.compose.runtime.MutableState<SpinePositions>,
-    orientationRef: androidx.compose.runtime.MutableState<com.riffle.core.domain.ReaderOrientation>,
-    viewportFractionRef: androidx.compose.runtime.MutableState<Map<String, Double>>,
     tocEntriesRef: androidx.compose.runtime.MutableState<List<com.riffle.core.models.TocEntry>>,
 ): Boolean {
-    val existing = bookmarkOnCurrentPage(navigator, annotations, orientationRef, spineRef, viewportFractionRef)
+    val existing = bookmarkOnCurrentPage(navigator, bookmarksController)
     if (existing != null) {
         annotationStore.delete(existing.id)
         return false

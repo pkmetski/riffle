@@ -1194,7 +1194,7 @@ class BookmarkIndicatorTest {
 
     // Extracted pure logic: given a list of BookmarkPositions, a current locator, and the active
     // reading mode, derive whether the current page is bookmarked. The mode-aware eps mirrors
-    // [com.riffle.app.feature.reader.controllers.BookmarksController.isCurrentPageBookmarked]:
+    // [com.riffle.feature.reader.BookmarksController.isCurrentPageBookmarked]:
     // continuous mode emits midpoint progression and stores content-top, so the indicator widens
     // the match window to cover a viewport overlap; paginated/vertical keep a tight 5% match.
     private data class BookmarkPosition(val id: String, val chapterHref: String, val progression: Double)
