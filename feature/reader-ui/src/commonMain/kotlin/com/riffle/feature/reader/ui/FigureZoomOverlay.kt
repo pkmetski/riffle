@@ -201,9 +201,9 @@ private fun FigureZoomContent(
                     with(LocalDensity.current) { fitH.toDp() },
                 )
                 .testTag(TestTags.READER_FIGURE_ZOOM_IMAGE)
-                // White (not theme-aware): transparent line-art diagrams are authored for a light page; dark strokes vanish on the scrim and would still vanish on a dark theme background.
-                .background(Color.White)
                 .graphicsLayer(scaleX = scale, scaleY = scale, translationX = tx, translationY = ty)
+                // White (not theme-aware) card behind transparent line-art diagrams, whose dark strokes would otherwise vanish on the scrim; must follow graphicsLayer so it scales/pans with the image rather than staying a fixed-size patch the zoomed image overruns.
+                .background(Color.White)
 
             val svgMarkup = state.svgMarkup
             if (svgMarkup != null) {
