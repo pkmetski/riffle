@@ -151,7 +151,8 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import org.jsoup.nodes.Document
+import com.fleeksoft.ksoup.nodes.Document
+import com.riffle.feature.reader.FootnoteResolver
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.readium.r2.navigator.DecorableNavigator

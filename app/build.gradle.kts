@@ -237,6 +237,7 @@ dependencies {
     implementation(libs.acra.limiter)
 
     implementation(libs.jsoup)
+    implementation(libs.ksoup)
 
     testImplementation(libs.junit)
     testImplementation(libs.mockk)

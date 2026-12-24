@@ -28,6 +28,8 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.koin.core)
+            // Shared footnote detection (FootnoteResolver) parses chapter HTML on both platforms.
+            implementation(libs.ksoup)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
