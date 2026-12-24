@@ -1,17 +1,10 @@
 import XCTest
 import Riffle
 
-// Unit tests for the footnote-callback wiring in ReadiumEpubNavigatorBridge.
-//
-// The delegate path (navigator(_:shouldNavigateToNoteAt:content:referrer:)) cannot be driven
-// directly in a unit test because it requires a live Readium Navigator instance. The bridge
-// exposes simulateFootnoteTap(content:) as a test seam that exercises the same stripping and
-// dispatch logic. Reverting setFootnoteCallback's storage, removing the stripping regex, or
-// deleting the guard/return-false branch would each flip at least one test here red.
+// The delegate paths require a live Readium Navigator, so the bridge exposes simulateFootnoteTap /
+// simulateAnchorTap seams that drive the same callback dispatch a real tap would.
 final class FootnoteBridgeTests: XCTestCase {
 
-    // The Swift bridge now forwards the raw note HTML; the shared FootnoteResolver (Kotlin) does the
-    // stripping AND extracts links, so the old Swift-side regex stripping was retired.
     func testCallbackReceivesRawNoteHtml() {
         let bridge = ReadiumEpubNavigatorBridge()
         var received: String?
