@@ -116,4 +116,5 @@
     <string name="ui_annotations_count">Anotaciones (%1$d)</string>
     <string name="ui_no_release_notes">No hay notas de la versión.</string>
     <string name="ui_look_up">Buscar en diccionario</string>
+    <string name="error_browser_sign_in_expired">El inicio de sesión caducó. Inténtalo de nuevo.</string>
 </resources>

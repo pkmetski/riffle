@@ -35,6 +35,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentFactory
 import androidx.lifecycle.lifecycleScope
+import com.riffle.app.auth.CustomTabBrowserAuthLauncher
 import com.riffle.app.feature.reader.VolumeKeyAction
 import com.riffle.app.feature.reader.VolumeKeyEventHandler
 import com.riffle.app.i18n.AppLocaleController
@@ -82,6 +83,7 @@ class MainActivity : FragmentActivity() {
     private val openInImporter: OpenInImporter by inject()
     private val openInImportFeed: OpenInImportFeed by inject()
     private val libraryNavStateHolder: LibraryNavStateHolder by inject()
+    private val browserAuthLauncher: CustomTabBrowserAuthLauncher by inject()
 
     private lateinit var volumeNavEnabled: StateFlow<Boolean>
     private lateinit var invertVolumeKeys: StateFlow<Boolean>
@@ -102,6 +104,7 @@ class MainActivity : FragmentActivity() {
             supportFragmentManager.fragmentFactory = SafeNavigatorFragmentFactory()
         }
         super.onCreate(savedInstanceState)
+        browserAuthLauncher.attach(this)
         volumeNavEnabled = volumeKeyPreferencesStore.volumeKeyNavigationEnabled
             .stateIn(lifecycleScope, SharingStarted.Eagerly, true)
         invertVolumeKeys = volumeKeyPreferencesStore.invertVolumeKeys
@@ -175,8 +178,19 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        browserAuthLauncher.onHostResumed()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        browserAuthLauncher.onHostPaused()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        browserAuthLauncher.detach(this)
         // Clear saved nav-stack on normal finish so the singleton does not leak state into the
         // next Activity (or the next test). On config-change recreation (Z Flip display-move)
         // isChangingConfigurations=true, so we keep the stack for AppShell to restore.

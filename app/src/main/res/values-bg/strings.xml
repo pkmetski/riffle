@@ -116,4 +116,5 @@
     <string name="ui_annotations_count">Анотации (%1$d)</string>
     <string name="ui_no_release_notes">Няма бележки към версията.</string>
     <string name="ui_look_up">Търси в речника</string>
+    <string name="error_browser_sign_in_expired">Входът изтече. Опитайте отново.</string>
 </resources>

@@ -275,6 +275,8 @@ import com.riffle.core.network.AbsBookmarkApi
 import com.riffle.core.network.AbsFileDownloadApi
 import com.riffle.core.network.AbsFileDownloadApiClient
 import com.riffle.core.network.AbsLibraryApi
+import com.riffle.core.network.AbsOpenIdApi
+import com.riffle.core.network.AbsOpenIdClient
 import com.riffle.core.network.AbsPlaybackApi
 import com.riffle.core.network.AbsServerInfoApi
 import com.riffle.core.network.AbsSessionApi
@@ -295,7 +297,9 @@ import com.riffle.core.network.StorytellerPositionApiImpl
 import com.riffle.core.network.createDefaultJvmHttpClientPool
 import com.riffle.core.network.createWebSourceHttpClient
 import com.riffle.core.sources.SourceAdapter
+import com.riffle.core.sources.abs.AbsOpenIdSignIn
 import com.riffle.core.sources.abs.AbsSourceAdapter
+import com.riffle.core.sources.auth.OpenIdSignIn
 import com.riffle.core.sources.kavita.KavitaSourceAdapter
 import com.riffle.core.sources.komga.KomgaSourceAdapter
 import com.riffle.core.sources.webdav.WebDavAnnotationSyncTargetFactory
@@ -677,6 +681,9 @@ private val coreDataNetworkModule = module {
     single<KomgaServerInfoApi> { KomgaServerInfoApiClient(get()) }
     single<com.riffle.core.network.KavitaServerInfoApi> { com.riffle.core.network.KavitaServerInfoApiClient(get()) }
     single { AbsSourceAdapter(get(), get(), get()) }
+    single<AbsOpenIdApi> { AbsOpenIdClient(get()) }
+    // The BrowserAuthLauncher comes from the host app: it needs an Activity to open the browser from.
+    single<OpenIdSignIn> { AbsOpenIdSignIn(get(), get(), get()) }
     single { KomgaSourceAdapter(get()) }
     single { KavitaSourceAdapter(get()) }
 }

@@ -193,6 +193,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.browser)
 
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)

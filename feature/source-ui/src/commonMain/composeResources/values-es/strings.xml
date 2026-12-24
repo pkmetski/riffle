@@ -72,6 +72,12 @@
     <string name="error_source_http">La fuente devolvió HTTP %1$d.</string>
     <string name="error_couldnt_save_source">No se pudo guardar la fuente: %1$s</string>
     <string name="error_connection_failed">Error de conexión: %1$s</string>
+    <string name="ui_sign_in_with_sso">Iniciar sesión con SSO</string>
+    <string name="ui_browser_sign_in_waiting">Termina de iniciar sesión en tu navegador.</string>
+    <string name="error_browser_sign_in_account_mismatch">Has iniciado sesión con otra cuenta. Inicia sesión con la cuenta con la que se añadió esta fuente.</string>
+    <string name="error_browser_sign_in_redirect_not_allowed">Este servidor no acepta la redirección de inicio de sesión de Riffle. Un administrador debe añadir riffle://oauth a los URI de redirección móvil permitidos de Audiobookshelf.</string>
+    <string name="error_browser_sign_in_refused">Se rechazó el inicio de sesión: %1$s</string>
+    <string name="error_browser_sign_in_failed">Error al iniciar sesión: %1$s</string>
     <string name="error_connected_library_load_failed">Conectado, pero no se pudieron cargar las bibliotecas: %1$s</string>
     <string name="ui_webdav_auth_failed_prescription">Error de autenticación — puede que tus credenciales hayan caducado. Vuelve a introducirlas abajo; la sincronización se reintentará al guardarlas.</string>
     <string name="ui_webdav_tls_failed_prescription">Error TLS — no se ha podido verificar el certificado del servidor. Actualiza el URL abajo; la sincronización se reintentará al guardarlo.</string>
