@@ -316,6 +316,41 @@ class ContinuousWindowControllerScrollGateTest {
         )
     }
 
+    /**
+     * Regression guard: in `syncChapterWindows`, a sliced chapter's slice WebViews must couple
+     * offscreen pre-raster to their paint-window visibility — `applyOffscreenPreRaster(onScreen)`,
+     * the same `onScreen` that drives VISIBLE/INVISIBLE.
+     *
+     * Slicing forces pre-raster OFF at build time to avoid the many-slice tile-budget blow-up. But
+     * #1485's windowing already bounds the VISIBLE set to ~1-2 slices, so leaving the on-screen slice
+     * pre-raster off is what makes a tall chapter's heading blank out as it reaches the top of the
+     * viewport (the chapter-boundary blank-flash, on the one path #1498 never touched — on a >=7 GiB
+     * device globalPreRasterEnabled is true so syncChapterPreRaster is a no-op and only sliced
+     * chapters stay off). Pre-rastering the on-screen slice restores the blank-flash cure. Reverting
+     * to an unconditional off (dropping this line) reintroduces the blank.
+     */
+    @Test
+    fun `syncChapterWindows pre-rasters the on-screen slice so a tall chapter heading does not blank at the viewport top`() {
+        val source = resolveSource("ContinuousWindowController.kt").readText()
+        val syncIdx = source.indexOf("private fun syncChapterWindows(")
+        assertTrue("syncChapterWindows not found in ContinuousWindowController", syncIdx >= 0)
+        val syncBody = source.substring(syncIdx, source.indexOf("\n    }", syncIdx) + 1)
+        // The slice loop derives onScreen from the paint window...
+        assertTrue(
+            "syncChapterWindows must derive the slice paint-window flag via sliceVisibleForPaint.",
+            Regex("""val onScreen = ContinuousPositionTracker\.sliceVisibleForPaint\(""").containsMatchIn(syncBody),
+        )
+        // ...and that SAME onScreen must gate the slice's offscreen pre-raster, so the on-screen slice
+        // keeps its rows rastered as they reach the top of the viewport. Reverting to an unconditional
+        // off (dropping this line) reintroduces the sliced-chapter heading blank at the boundary on a
+        // >=7 GiB device, where the non-sliced syncChapterPreRaster path is a no-op.
+        assertTrue(
+            "The slice loop in syncChapterWindows must call wv.applyOffscreenPreRaster(onScreen) so the " +
+                "on-screen slice is pre-rastered and its heading does not blank at the viewport top.",
+            syncBody.contains("wv.applyOffscreenPreRaster(onScreen)"),
+        )
+    }
+
     private fun resolveSource(name: String): File {
         val relative = "src/main/kotlin/com/riffle/app/feature/reader/$name"
         val candidates = listOf(File(relative), File("app/$relative"))

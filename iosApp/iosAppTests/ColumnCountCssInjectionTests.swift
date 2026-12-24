@@ -3,7 +3,7 @@ import Riffle
 import ReadiumShared
 
 // iOS counterpart to Android's ColumnCountCssInjectionTest. Exercises the real production transform
-// `Container.injectingColumnCountCss()` (ColumnCountCssInjection.swift) that the bridge wraps every
+// `Container.injectingReaderTypographyCss()` (ColumnCountCssInjection.swift) that the bridge wraps every
 // opened publication's asset with before `opener.open(asset:)`. Baking the ungated column-count
 // <style> into the served HTML means each chapter — including off-screen preloaded spreads — paints
 // its final column count on first paint, with no visible 1->2 reflow at chapter start.
@@ -11,25 +11,29 @@ final class ColumnCountCssInjectionTests: XCTestCase {
 
     func testColumnCountCssIsBakedIntoHtmlResourceBeforeHeadClose() async {
         let html = "<html><head><title>x</title></head><body><p>hi</p></body></html>"
-        let container = InMemoryContainer(["ch1.xhtml": Data(html.utf8)]).injectingColumnCountCss()
+        let container = InMemoryContainer(["ch1.xhtml": Data(html.utf8)]).injectingReaderTypographyCss()
         guard let resource = container[AnyURL(path: "ch1.xhtml")!] else {
             return XCTFail("transformed container must serve the html resource")
         }
         guard let out = await readAll(resource), let outString = String(data: out, encoding: .utf8) else {
             return XCTFail("transformed html resource must stream UTF-8 bytes")
         }
-        XCTAssertTrue(outString.contains("id=\"riffle-column-count\""),
-                      "HTML resource must carry the baked column-count <style>")
+        XCTAssertTrue(outString.contains("id=\"riffle-typography-override\""),
+                      "HTML resource must carry the baked typography-override <style>")
         XCTAssertTrue(outString.contains("column-count: var(--USER__colCount) !important"),
                       "Baked style must carry the ungated column-count rule")
-        let styleIdx = outString.range(of: "riffle-column-count")!.lowerBound
+        // The baked element must carry the FULL typography override, not only column-count, so
+        // paginated/vertical paint font/line/justify on first paint instead of reflowing on open.
+        XCTAssertTrue(outString.contains(":root[style*=\"--USER__fontFamily\"]"),
+                      "Baked style must carry the font-family override pre-paint")
+        let styleIdx = outString.range(of: "riffle-typography-override")!.lowerBound
         let headCloseIdx = outString.range(of: "</head>")!.lowerBound
         XCTAssertTrue(styleIdx < headCloseIdx, "Style must be inserted before </head>")
     }
 
     func testColumnCountCssLeavesNonHtmlResourceUnchanged() async {
         let css = "body { color: red; }"
-        let container = InMemoryContainer(["style.css": Data(css.utf8)]).injectingColumnCountCss()
+        let container = InMemoryContainer(["style.css": Data(css.utf8)]).injectingReaderTypographyCss()
         guard let resource = container[AnyURL(path: "style.css")!] else {
             return XCTFail("transformed container must serve the css resource")
         }
@@ -42,7 +46,7 @@ final class ColumnCountCssInjectionTests: XCTestCase {
         var bytes = Data("<html><head></head><body>".utf8)
         bytes.append(0xE9)  // lone Latin-1 byte: invalid standalone UTF-8
         bytes.append(Data("</body></html>".utf8))
-        let container = InMemoryContainer(["ch.xhtml": bytes]).injectingColumnCountCss()
+        let container = InMemoryContainer(["ch.xhtml": bytes]).injectingReaderTypographyCss()
         guard let resource = container[AnyURL(path: "ch.xhtml")!] else {
             return XCTFail("transformed container must serve the html resource")
         }
@@ -51,8 +55,8 @@ final class ColumnCountCssInjectionTests: XCTestCase {
     }
 
     func testColumnCountCssInjectionIsIdempotent() async {
-        let html = "<html><head><style id=\"riffle-column-count\"></style></head><body></body></html>"
-        let container = InMemoryContainer(["ch.xhtml": Data(html.utf8)]).injectingColumnCountCss()
+        let html = "<html><head><style id=\"riffle-typography-override\"></style></head><body></body></html>"
+        let container = InMemoryContainer(["ch.xhtml": Data(html.utf8)]).injectingReaderTypographyCss()
         guard let resource = container[AnyURL(path: "ch.xhtml")!] else {
             return XCTFail("transformed container must serve the html resource")
         }
@@ -85,7 +89,7 @@ final class ColumnCountCssInjectionTests: XCTestCase {
 }
 
 // In-memory Readium `Container`/`Resource` fakes serving fixed bytes keyed by path so the real
-// `injectingColumnCountCss()` transform can be exercised without parsing an EPUB.
+// `injectingReaderTypographyCss()` transform can be exercised without parsing an EPUB.
 private final class InMemoryContainer: Container {
     private let resources: [String: Data]
     init(_ resources: [String: Data]) { self.resources = resources }

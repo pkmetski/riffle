@@ -742,7 +742,7 @@ internal class ContinuousWindowController(
                 primary.onHeightMeasured?.let { savedHeightHandlers[primary] = it }
             }
             primary.onHeightMeasured = null
-            // Match the siblings (makeSliceSibling): once sliced, the primary must not pre-raster off-screen or the live slices blow the shared tile budget.
+            // Start pre-raster OFF; syncChapterWindows below re-enables it for the on-screen slice only, so off-screen live slices never pile up tiles and blow the shared budget.
             primary.applyOffscreenPreRaster(false)
             injectSliceCss(primary, slices[0])
             primary.translationY = 0f
@@ -783,11 +783,7 @@ internal class ContinuousWindowController(
         val sib = obtainWebView()
         publication?.let { sib.setPublication(it) }
         binder.bind(sib, annotationsAvailable = annotationsAvailable, readaloudAvailable = readaloudAvailable)
-        // A sliced chapter has several slice WebViews live at once; with offscreen pre-raster ON each
-        // would raster its WHOLE slice (not just the visible rows), and a few of those together still
-        // blow Chromium's shared tile budget so the VISIBLE tiles get dropped (blank). Off, each slice
-        // rasters only what is on screen; the viewport always paints, off-screen slice rows raster as
-        // they scroll in. See [rebuildSlices] which does the same for the primary.
+        // Start pre-raster OFF; syncChapterWindows re-enables it for the on-screen slice only, so only ~1-2 live slices ever raster their full height at once (off-screen slices off keeps the shared tile budget bounded).
         sib.applyOffscreenPreRaster(false)
         sib.onPlayFromHere = { text, evalJs -> onPlayFromHereSelection?.invoke(sib.chapterHref, text, evalJs) }
         // Replay the primary's block stamps on this document so sliceHideJs can address the same blocks
@@ -891,6 +887,8 @@ internal class ContinuousWindowController(
                         val onScreen = ContinuousPositionTracker.sliceVisibleForPaint(sTop, slices[k].heightPx, scrollY, vh)
                         val target = if (onScreen) android.view.View.VISIBLE else android.view.View.INVISIBLE
                         if (wv.visibility != target) wv.visibility = target
+                        // Pre-raster the on-screen slice only: windowing already bounds the visible set to ~1-2, so this restores the blank-flash cure (rows ready as they reach the viewport top) without the many-slice tile-budget blow-up that keeps off-screen slices off.
+                        wv.applyOffscreenPreRaster(onScreen)
                     }
                     sTop += slices[k].heightPx
                 }

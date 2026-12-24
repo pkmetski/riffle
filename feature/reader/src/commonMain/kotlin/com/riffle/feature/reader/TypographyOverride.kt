@@ -89,13 +89,6 @@ private val COLUMN_COUNT_OVERRIDE_CSS: String =
     }
     """.trimIndent()
 
-// Distinct from the post-load `riffle-typography-override` id so the two injections never collide.
-const val COLUMN_COUNT_STYLE_ID: String = "riffle-column-count"
-
-// Value-agnostic (reads the inline `--USER__colCount` variable) so it survives live column toggles.
-val COLUMN_COUNT_STYLE_ELEMENT: String =
-    "<style id=\"$COLUMN_COUNT_STYLE_ID\">\n$COLUMN_COUNT_OVERRIDE_CSS\n</style>"
-
 // Excludes stylesheets/images/fonts/OPF/NCX so the transform never rewrites XML or binary resources.
 fun isReflowableHtmlPath(path: String?): Boolean {
     val ext = (path ?: return false).substringAfterLast('.', "").lowercase()
@@ -103,18 +96,6 @@ fun isReflowableHtmlPath(path: String?): Boolean {
 }
 
 private val HEAD_CLOSE_REGEX = Regex("</head>", RegexOption.IGNORE_CASE)
-
-// Idempotent via [COLUMN_COUNT_STYLE_ID]; no-op without `</head>` (install script stays the fallback).
-fun injectColumnCountStyleElement(html: String): String {
-    if (html.contains("id=\"$COLUMN_COUNT_STYLE_ID\"")) return html
-    val match = HEAD_CLOSE_REGEX.find(html) ?: return html
-    return buildString(html.length + COLUMN_COUNT_STYLE_ELEMENT.length + 1) {
-        append(html, 0, match.range.first)
-        append(COLUMN_COUNT_STYLE_ELEMENT)
-        append('\n')
-        append(html, match.range.first, html.length)
-    }
-}
 
 fun typographyOverrideCss(): String =
     (
@@ -144,6 +125,32 @@ fun typographyOverrideCss(): String =
 // each call wastes allocations on the WebCore/UI thread hot paths.
 val TYPOGRAPHY_OVERRIDE_CSS: String = typographyOverrideCss()
 
+// Shared by the pre-paint served element and the post-load install-script fallback so both address the same `<style>`.
+const val TYPOGRAPHY_OVERRIDE_STYLE_ID: String = "riffle-typography-override"
+
+// Value-agnostic (reads the inline `--USER__*` variables) so it survives live typography/column toggles with no re-injection.
+val TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT: String =
+    "<style type=\"text/css\" id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\">\n$TYPOGRAPHY_OVERRIDE_CSS\n</style>"
+
+/**
+ * Inserts [TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT] before `</head>` so every served reflowable resource
+ * carries the full typography override (line-height, justify, font-family, column-count) **pre-paint**
+ * — the Readium-backed paginated/vertical modes would otherwise apply it post-page-load and the text
+ * visibly reflows on open. Idempotent via [TYPOGRAPHY_OVERRIDE_STYLE_ID]; a no-op without `</head>`
+ * (the [TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT] post-load path stays the fallback for lazy resources that
+ * are not served through this transform, e.g. the O'Reilly `length()`-without-read lazy container).
+ */
+fun injectTypographyOverrideStyleElement(html: String): String {
+    if (html.contains("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\"")) return html
+    val match = HEAD_CLOSE_REGEX.find(html) ?: return html
+    return buildString(html.length + TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT.length + 1) {
+        append(html, 0, match.range.first)
+        append(TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT)
+        append('\n')
+        append(html, match.range.first, html.length)
+    }
+}
+
 private val INSTALL_JS: String = run {
     val css = TYPOGRAPHY_OVERRIDE_CSS
         .replace("\\", "\\\\")
@@ -151,7 +158,7 @@ private val INSTALL_JS: String = run {
         .replace("$", "\\\$")
     """
         (function() {
-          var id = 'riffle-typography-override';
+          var id = '$TYPOGRAPHY_OVERRIDE_STYLE_ID';
           if (document.getElementById(id)) return;
           var style = document.createElement('style');
           style.id = id;
@@ -162,10 +169,10 @@ private val INSTALL_JS: String = run {
 }
 
 /**
- * JavaScript that idempotently injects [typographyOverrideCss] into `document.head`.
- * Safe to evaluate multiple times — the stable id prevents duplicate `<style>` elements.
- *
- * Mirrors Android's `typographyOverrideInjectionJs()` and is the script iOS injects on
- * every page-load event via [ReadiumSwiftNavigator.injectTypographyOverrideScript].
+ * Post-load fallback that idempotently injects [typographyOverrideCss] into `document.head`. The
+ * primary path is the pre-paint [injectTypographyOverrideStyleElement] served element; this script
+ * only takes effect (same [TYPOGRAPHY_OVERRIDE_STYLE_ID]) on resources that never went through that
+ * transform (lazy O'Reilly resources). Safe to evaluate multiple times — the stable id prevents
+ * duplicate `<style>` elements, so it is a no-op whenever the served element is already present.
  */
 val TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT: String = INSTALL_JS
