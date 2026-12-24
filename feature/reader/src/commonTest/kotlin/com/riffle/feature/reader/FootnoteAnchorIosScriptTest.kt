@@ -20,6 +20,7 @@ class FootnoteAnchorIosScriptTest {
     @Test
     fun `listener only intercepts ids present in the pushed footnote set`() {
         assertTrue(js.contains("window.__riffleFootnoteIds"), "must gate on the pushed id set")
+        assertTrue(js.contains("hasOwnProperty"), "must use hasOwnProperty so inherited keys never match")
         assertTrue(js.contains("preventDefault"), "must preventDefault for footnotes")
         assertTrue(js.contains("stopPropagation"), "must stopPropagation for footnotes")
     }

@@ -83,6 +83,10 @@ object FootnoteResolver {
     fun footnoteContent(noteHtml: String): FootnoteContent? =
         noteContent(Ksoup.parse(noteHtml).body()).takeIf { it.text.isNotEmpty() }
 
+    // The plain visible text of a raw HTML fragment, tags stripped. Used as a safe fallback so a
+    // note whose body [footnoteContent] can't resolve never surfaces raw markup in the popup.
+    fun plainText(html: String): String = Ksoup.parse(html).body().text()
+
     fun classifyAnchorTap(
         currentHref: String?,
         cache: Map<String, Document>,

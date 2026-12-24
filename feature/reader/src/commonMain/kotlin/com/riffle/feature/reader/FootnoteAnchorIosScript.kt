@@ -41,7 +41,11 @@ val FOOTNOTE_ANCHOR_IOS_INSTALL_SCRIPT: String = """
           try { id = decodeURIComponent(id); } catch (err) {}
         }
         if (!id) return;
-        if (window.__riffleFootnoteIds && window.__riffleFootnoteIds[id]) {
+        // hasOwnProperty, not a bare lookup: ids equal to inherited Object members
+        // ('constructor', 'toString', …) would otherwise read truthy and swallow a
+        // non-footnote anchor's navigation.
+        if (window.__riffleFootnoteIds &&
+            Object.prototype.hasOwnProperty.call(window.__riffleFootnoteIds, id)) {
           e.preventDefault();
           e.stopPropagation();
           try {
