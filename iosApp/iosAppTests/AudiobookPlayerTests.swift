@@ -83,11 +83,13 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
     /// Chapters pill is correctly absent — a book with no chapters has nothing to list (the pill is
     /// gated on more-than-one chapter; the "pill appears" case is covered by PlayerListPillsRenderTest).
     func testAudiobookPlayerShowsSpeedSleepAndListControls() throws {
-        // 1200 s: the combined playPause wait (300 s) + pills wait (600 s) can reach 900 s under
+        // 1500 s: the combined playPause wait (300 s) + pills wait (900 s) can reach 1200 s under
         // extreme CI load; the default XCTest execution allowance (420 s / 7 min) truncates the
         // pills wait before it can settle, producing "exceeded execution time allowance" failures
-        // on main even when the app is working correctly.
-        executionTimeAllowance = 1200
+        // on main even when the app is working correctly. Raised from 1200 s after a run whose
+        // simulator was under memory-pressure jetsam (runningboardd memorystatus errors) stalled the
+        // CMP accessibility bridge past the previous 600 s pills cap.
+        executionTimeAllowance = 1500
         _ = app.activityIndicators.firstMatch.waitForNonExistence(timeout: 15)
         // Gate on the home sections, not just the (absent) spinner: the 10 s tile wait below
         // starts counting from app launch otherwise and trips under CI clone contention.
@@ -123,12 +125,13 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
         let corePillsPresent = NSPredicate { _, _ in
             bookmarksPill.exists && sleepPill.exists && speedPill.exists
         }
-        // 600 s: playPause appeared but the CMP tree can still be settling under CI load; the cap
-        // was raised repeatedly as CI contention grew (120 → 180 → 240 → 300 → 400 → 600 s) after
-        // observing total test times climb toward the previous limit under heavy sequential runs.
+        // 900 s: playPause appeared but the CMP tree can still be settling under CI load; the cap
+        // was raised repeatedly as CI contention grew (120 → 180 → 240 → 300 → 400 → 600 → 900 s)
+        // after observing total test times climb toward the previous limit under heavy sequential
+        // runs and memory-pressure jetsam that freezes the accessibility bridge mid-populate.
         let pillsResult = XCTWaiter.wait(
             for: [XCTNSPredicateExpectation(predicate: corePillsPresent, object: nil)],
-            timeout: 600
+            timeout: 900
         )
         XCTAssertEqual(pillsResult, .completed,
                        "Player must offer bookmarks, sleep-timer and speed controls")
