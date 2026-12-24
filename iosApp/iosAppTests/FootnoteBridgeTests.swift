@@ -10,15 +10,17 @@ import Riffle
 // deleting the guard/return-false branch would each flip at least one test here red.
 final class FootnoteBridgeTests: XCTestCase {
 
-    func testCallbackReceivesStrippedPlainText() {
+    // The Swift bridge now forwards the raw note HTML; the shared FootnoteResolver (Kotlin) does the
+    // stripping AND extracts links, so the old Swift-side regex stripping was retired.
+    func testCallbackReceivesRawNoteHtml() {
         let bridge = ReadiumEpubNavigatorBridge()
         var received: String?
         bridge.setFootnoteCallback { text in received = text }
 
         _ = bridge.simulateFootnoteTap(content: "<aside><p>A footnote <em>here</em>.</p></aside>")
 
-        XCTAssertEqual(received, "A footnote here .",
-                       "HTML tags must be stripped and excess whitespace collapsed")
+        XCTAssertEqual(received, "<aside><p>A footnote <em>here</em>.</p></aside>",
+                       "Raw note HTML must be forwarded for the shared resolver to parse")
     }
 
     func testReturnsFalseWhenCallbackRegistered() {
@@ -52,14 +54,28 @@ final class FootnoteBridgeTests: XCTestCase {
                        "Cleared callback must not fire on subsequent footnote taps")
     }
 
-    func testRawHtmlPassedThroughWhenStrippingYieldsEmptyString() {
+    // The anchor-tap bridge (RiffleFootnoteBridge message handler) forwards the tapped fragment id
+    // to the anchorTap callback; the Kotlin side resolves it to a footnote via the shared resolver.
+    func testAnchorTapCallbackReceivesFragmentId() {
         let bridge = ReadiumEpubNavigatorBridge()
         var received: String?
-        bridge.setFootnoteCallback { text in received = text }
+        bridge.setAnchorTapCallback { id in received = id }
 
-        _ = bridge.simulateFootnoteTap(content: "<p></p>")
+        bridge.simulateAnchorTap(id: "idm46387401823448")
 
-        XCTAssertEqual(received, "<p></p>",
-                       "When stripping yields only whitespace, the original HTML must be forwarded")
+        XCTAssertEqual(received, "idm46387401823448",
+                       "Tapped footnote anchor id must reach the anchorTap callback")
+    }
+
+    func testAnchorTapCallbackNotInvokedAfterCleared() {
+        let bridge = ReadiumEpubNavigatorBridge()
+        var callCount = 0
+        bridge.setAnchorTapCallback { _ in callCount += 1 }
+        bridge.setAnchorTapCallback(callback: nil)
+
+        bridge.simulateAnchorTap(id: "idm1")
+
+        XCTAssertEqual(callCount, 0,
+                       "Cleared anchorTap callback must not fire on subsequent taps")
     }
 }

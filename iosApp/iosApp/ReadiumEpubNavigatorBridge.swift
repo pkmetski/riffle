@@ -322,16 +322,20 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
     /// Thread-safe: returns the cached locator JSON last emitted by the delegate on the main thread.
     func snapshotLocatorJson() -> String? { cachedLocatorJson }
 
-    /// Test seam: exercises the footnote-stripping + callback path without a live Readium Navigator.
-    /// Returns `false` when a callback is registered (same semantics as the delegate), `true` otherwise.
+    /// Test seam: exercises the footnote callback path without a live Readium Navigator. The bridge
+    /// forwards the raw note HTML (the shared FootnoteResolver extracts body + links on the Kotlin
+    /// side). Returns `false` when a callback is registered (same semantics as the delegate), `true`
+    /// otherwise.
     func simulateFootnoteTap(content: String) -> Bool {
         guard let cb = footnoteCallback else { return true }
-        let plain = content
-            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        cb(plain.isEmpty ? content : plain)
+        cb(content)
         return false
+    }
+
+    /// Test seam: exercises the anchor-tap bridge dispatch (the `RiffleFootnoteBridge` message
+    /// handler) without a live WKWebView. Mirrors `userContentController(_:didReceive:)`.
+    func simulateAnchorTap(id: String) {
+        anchorTapCallback?(id)
     }
 
     func openLazyEpub(shapeJson: String, locatorJson: String?, fetcher: any IosLazyChapterFetcher) {
