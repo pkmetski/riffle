@@ -31,6 +31,7 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
     var figureTapCallback: ((String) -> Void)?
     var figureLongPressCallback: ((String) -> Void)?
     var footnoteCallback: ((String) -> Void)?
+    var anchorTapCallback: ((String) -> Void)?
     var internalLinkCallback: ((String, String) -> Void)?
     var riffleUrlCallback: ((String) -> Void)?
     var scrollStartCallback: (() -> Void)?
@@ -382,6 +383,7 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
             for controller in self.figureHandlerControllers.allObjects {
                 controller.removeScriptMessageHandler(forName: "RiffleFigureBridge")
                 controller.removeScriptMessageHandler(forName: "RiffleFigureBridgeLongPress")
+                controller.removeScriptMessageHandler(forName: FootnoteAnchorIosScriptKt.FOOTNOTE_ANCHOR_IOS_BRIDGE_NAME)
             }
             self.figureHandlerControllers.removeAllObjects()
         }
@@ -489,6 +491,7 @@ extension ReadiumEpubNavigatorBridge {
     func setFigureTapCallback(callback: ((String) -> Void)?) { figureTapCallback = callback }
     func setFigureLongPressCallback(callback: ((String) -> Void)?) { figureLongPressCallback = callback }
     func setFootnoteCallback(callback: ((String) -> Void)?) { footnoteCallback = callback }
+    func setAnchorTapCallback(callback: ((String) -> Void)?) { anchorTapCallback = callback }
     func setInternalLinkCallback(callback: ((String, String) -> Void)?) { internalLinkCallback = callback }
     func setErrorCallback(callback: ((String) -> Void)?) { errorCallback = callback }
     func setPublicationOpenErrorCallback(callback: ((String) -> Void)?) { publicationOpenErrorCallback = callback }
@@ -642,6 +645,9 @@ extension ReadiumEpubNavigatorBridge: WKScriptMessageHandler {
             figureTapCallback?(body)
         case "RiffleFigureBridgeLongPress":
             figureLongPressCallback?(body)
+        // Matches FOOTNOTE_ANCHOR_IOS_BRIDGE_NAME in FootnoteAnchorIosScript.kt.
+        case "RiffleFootnoteBridge":
+            anchorTapCallback?(body)
         default:
             break
         }

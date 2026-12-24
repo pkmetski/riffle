@@ -63,6 +63,20 @@ extension ReadiumEpubNavigatorBridge: EPUBNavigatorDelegate {
         ))
         figureHandlerControllers.add(userContentController)
 
+        // Footnote anchor-tap bridge: a capture-phase click listener that intercepts same-document
+        // anchors whose id is in the pushed footnote-id set (see pushFootnoteIds on the Kotlin side)
+        // and forwards the id so the shared FootnoteResolver can show the popup. This is what gives
+        // iOS parity with Android for O'Reilly data-type footnotes that Readium's native noteref
+        // detection never fires on.
+        let footnoteName = FootnoteAnchorIosScriptKt.FOOTNOTE_ANCHOR_IOS_BRIDGE_NAME
+        userContentController.removeScriptMessageHandler(forName: footnoteName)
+        userContentController.add(self, name: footnoteName)
+        userContentController.addUserScript(WKUserScript(
+            source: FootnoteAnchorIosScriptKt.FOOTNOTE_ANCHOR_IOS_INSTALL_SCRIPT,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
+
         // Typography overrides: inject after every page load, regardless of chapter href or mode.
         //
         // The Kotlin-side LaunchedEffect injection (injectTypographyOverrideScript via

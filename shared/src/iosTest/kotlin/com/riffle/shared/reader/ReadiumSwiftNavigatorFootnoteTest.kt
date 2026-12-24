@@ -9,7 +9,9 @@ import kotlinx.coroutines.yield
 import platform.UIKit.UIViewController
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * Pins the footnote-callback wiring in [ReadiumSwiftNavigator].
@@ -32,9 +34,17 @@ class ReadiumSwiftNavigatorFootnoteTest {
 
     private class RecordingBridge : IosEpubNavigatorBridge {
         var footnoteCallback: ((String) -> Unit)? = null
+        var anchorTapCallback: ((String) -> Unit)? = null
+        var locatorCallback: ((String) -> Unit)? = null
+        var resourceHtml: String? = null
+        var lastEvaluatedScript: String? = null
 
         override fun setFootnoteCallback(callback: ((String) -> Unit)?) {
             footnoteCallback = callback
+        }
+
+        override fun setAnchorTapCallback(callback: ((String) -> Unit)?) {
+            anchorTapCallback = callback
         }
 
         override fun viewController(): UIViewController = UIViewController()
@@ -46,7 +56,9 @@ class ReadiumSwiftNavigatorFootnoteTest {
         override fun goBackwardInstant() = Unit
         override fun goToLocator(locatorJson: String) = Unit
         override fun snapshotLocatorJson(): String? = null
-        override fun setLocatorCallback(callback: ((locatorJson: String) -> Unit)?) = Unit
+        override fun setLocatorCallback(callback: ((locatorJson: String) -> Unit)?) {
+            locatorCallback = callback
+        }
         override fun setPageLoadCallback(callback: (() -> Unit)?) = Unit
         override fun setTapCallback(callback: ((TapCoords) -> Unit)?) = Unit
         override fun setErrorCallback(callback: ((message: String) -> Unit)?) = Unit
@@ -57,8 +69,11 @@ class ReadiumSwiftNavigatorFootnoteTest {
         override fun setDecorationActivatedCallback(callback: ((activationJson: String) -> Unit)?) = Unit
         override fun observeDecorationGroup(group: String) = Unit
         override fun readResourceBase64(href: String, onResult: (String?) -> Unit) = onResult(null)
-        override fun readResource(href: String, onResult: (String?) -> Unit) = onResult(null)
-        override fun evaluateJavaScript(script: String, onResult: (String?) -> Unit) = onResult(null)
+        override fun readResource(href: String, onResult: (String?) -> Unit) = onResult(resourceHtml)
+        override fun evaluateJavaScript(script: String, onResult: (String?) -> Unit) {
+            lastEvaluatedScript = script
+            onResult(null)
+        }
         override fun setFigureTapCallback(callback: ((String) -> Unit)?) = Unit
         override fun setFigureLongPressCallback(callback: ((String) -> Unit)?) = Unit
         override fun disposeNavigator() = Unit
@@ -108,6 +123,45 @@ class ReadiumSwiftNavigatorFootnoteTest {
         assertIs<NavigatorEvent.Footnote>(event)
         assertEquals("See the study.", event.content.text)
         assertEquals("https://example.com/x", event.content.links.single().url)
+    }
+
+    // The O'Reilly data-type footnote path: on resource load the navigator pushes the footnote
+    // id set to the WebView, and a later anchor tap on one of those ids emits a rich Footnote.
+    @Test
+    fun anchorTapOnDataTypeFootnoteEmitsFootnoteEvent() = runTest {
+        val bridge = RecordingBridge()
+        bridge.resourceHtml = """
+            <html><body>
+              <p>See <a href="#sec1">a section</a> and note<a href="#idm3">3</a>.</p>
+              <h2 data-type="sect1" id="sec1">A Section</h2>
+              <div data-type="footnotes">
+                <p data-type="footnote" id="idm3">Body of note.</p>
+              </div>
+            </body></html>
+        """.trimIndent()
+        val navigator = ReadiumSwiftNavigator(bridge, RecordingLogger())
+
+        // Arriving at the resource pushes the footnote id set and caches the parsed doc.
+        bridge.locatorCallback?.invoke(
+            """{"href":"OEBPS/ch04.html","type":"application/xhtml+xml","locations":{"progression":0.0}}""",
+        )
+        assertTrue(
+            bridge.lastEvaluatedScript?.contains("\"idm3\":1") == true,
+            "footnote id must be pushed to the WebView; got ${bridge.lastEvaluatedScript}",
+        )
+        // Cross-reference ids must NOT be pushed — they keep navigating.
+        assertFalse(
+            bridge.lastEvaluatedScript?.contains("sec1") == true,
+            "cross-reference id must not be in the footnote set",
+        )
+
+        val deferred = async { navigator.eventFlow.first { it is NavigatorEvent.Footnote } }
+        yield()
+        bridge.anchorTapCallback?.invoke("idm3")
+
+        val event = deferred.await()
+        assertIs<NavigatorEvent.Footnote>(event)
+        assertEquals("Body of note.", event.content.text)
     }
 
     @Test
