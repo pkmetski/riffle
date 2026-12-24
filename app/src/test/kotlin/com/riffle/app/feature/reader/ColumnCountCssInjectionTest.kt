@@ -1,6 +1,6 @@
 package com.riffle.app.feature.reader
 
-import com.riffle.feature.reader.COLUMN_COUNT_STYLE_ID
+import com.riffle.feature.reader.TYPOGRAPHY_OVERRIDE_STYLE_ID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,8 +15,8 @@ import org.readium.r2.shared.util.resource.Resource
  * Pins the Android Readium glue that bakes the pre-paint column-count `<style>` into each served
  * (X)HTML resource. The cross-platform injection + path-targeting logic is covered by
  * `TypographyOverrideCssTest` (commonTest, runs on iOS too); this exercises the Kotlin/Readium
- * [ColumnCountCssResource.transform] decode→inject→encode seam. The `openPublication` wiring that
- * applies [injectingColumnCountCss] is validated on-device (Readium/WebView code).
+ * [ReaderTypographyCssResource.transform] decode→inject→encode seam. The `openPublication` wiring that
+ * applies [injectingReaderTypographyCss] is validated on-device (Readium/WebView code).
  */
 class ColumnCountCssInjectionTest {
 
@@ -34,20 +34,28 @@ class ColumnCountCssInjectionTest {
     fun injects_column_style_into_html_bytes() {
         val html = "<html><head><title>t</title></head><body><p>hi</p></body></html>"
         val out = runBlocking {
-            ColumnCountCssResource(stubResource).transform(Try.success(html.encodeToByteArray()))
+            ReaderTypographyCssResource(stubResource).transform(Try.success(html.encodeToByteArray()))
         }.getOrNull()!!.decodeToString()
-        assertTrue("Served HTML must carry the pre-paint column style", out.contains("id=\"$COLUMN_COUNT_STYLE_ID\""))
-        assertTrue(out.indexOf("id=\"$COLUMN_COUNT_STYLE_ID\"") < out.indexOf("</head>"))
+        assertTrue("Served HTML must carry the pre-paint typography style", out.contains("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\""))
+        assertTrue(out.indexOf("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\"") < out.indexOf("</head>"))
+        // The served element must carry the full typography override (font-family here), not just the
+        // column rule — otherwise paginated/vertical apply font/line/justify post-paint and the text
+        // visibly reflows on open. The per-rule content is pinned in commonTest; this proves the
+        // Android serve path emits the full element pre-paint.
+        assertTrue(
+            "Served HTML must carry the font-family override pre-paint",
+            out.contains(":root[style*=\"--USER__fontFamily\"]"),
+        )
     }
 
     @Test
     fun leaves_bytes_unchanged_when_no_head() {
         val fragment = "<div>no head here</div>".encodeToByteArray()
         val out = runBlocking {
-            ColumnCountCssResource(stubResource).transform(Try.success(fragment))
+            ReaderTypographyCssResource(stubResource).transform(Try.success(fragment))
         }.getOrNull()!!
         assertEquals("<div>no head here</div>", out.decodeToString())
-        assertFalse(out.decodeToString().contains(COLUMN_COUNT_STYLE_ID))
+        assertFalse(out.decodeToString().contains(TYPOGRAPHY_OVERRIDE_STYLE_ID))
     }
 
     @Test
@@ -56,7 +64,7 @@ class ColumnCountCssInjectionTest {
         val tail = "</body></html>".encodeToByteArray()
         val nonUtf8 = head + byteArrayOf(0xE9.toByte()) + tail
         val out = runBlocking {
-            ColumnCountCssResource(stubResource).transform(Try.success(nonUtf8))
+            ReaderTypographyCssResource(stubResource).transform(Try.success(nonUtf8))
         }.getOrNull()!!
         assertTrue("Non-UTF-8 HTML must be returned byte-for-byte unchanged", out.contentEquals(nonUtf8))
     }
@@ -65,7 +73,7 @@ class ColumnCountCssInjectionTest {
     fun propagates_read_failure_without_transforming() {
         val failure: Try<ByteArray, ReadError> =
             Try.failure(ReadError.Decoding("boom"))
-        val out = runBlocking { ColumnCountCssResource(stubResource).transform(failure) }
+        val out = runBlocking { ReaderTypographyCssResource(stubResource).transform(failure) }
         assertTrue(out.isFailure)
     }
 }

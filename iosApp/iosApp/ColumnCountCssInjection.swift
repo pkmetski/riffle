@@ -3,11 +3,11 @@ import ReadiumShared
 import Riffle
 
 extension Asset {
-    func injectingColumnCountCss() -> Asset {
+    func injectingReaderTypographyCss() -> Asset {
         switch self {
         case let .container(containerAsset):
             return .container(ContainerAsset(
-                container: containerAsset.container.injectingColumnCountCss(),
+                container: containerAsset.container.injectingReaderTypographyCss(),
                 format: containerAsset.format
             ))
         case .resource:
@@ -17,7 +17,7 @@ extension Asset {
 }
 
 extension Container {
-    func injectingColumnCountCss() -> Container {
+    func injectingReaderTypographyCss() -> Container {
         map { href, resource in
             guard TypographyOverrideKt.isReflowableHtmlPath(path: href.path) else {
                 return resource
@@ -30,7 +30,7 @@ extension Container {
                           html.data(using: .utf8) == data else {
                         return data
                     }
-                    let injected = TypographyOverrideKt.injectColumnCountStyleElement(html: html)
+                    let injected = TypographyOverrideKt.injectTypographyOverrideStyleElement(html: html)
                     guard injected != html, let injectedData = injected.data(using: .utf8) else {
                         return data
                     }

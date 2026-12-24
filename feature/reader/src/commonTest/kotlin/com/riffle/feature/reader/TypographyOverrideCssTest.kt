@@ -118,18 +118,40 @@ class TypographyOverrideCssTest {
     @Test
     fun prepaint_column_style_element_carries_ungated_column_rule() {
         assertTrue(
-            COLUMN_COUNT_STYLE_ELEMENT.contains("id=\"$COLUMN_COUNT_STYLE_ID\""),
+            TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT.contains("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\""),
             "Pre-paint style element must carry the stable column-count id.",
         )
         assertTrue(
             Regex("column-count:\\s*var\\(--USER__colCount\\)\\s*!important")
-                .containsMatchIn(COLUMN_COUNT_STYLE_ELEMENT),
+                .containsMatchIn(TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT),
             "Pre-paint style element must re-assert column-count from var(--USER__colCount) !important.",
         )
         assertFalse(
-            COLUMN_COUNT_STYLE_ELEMENT.contains("@media"),
+            TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT.contains("@media"),
             "Pre-paint column rule must stay ungated or it regresses below 60em.",
         )
+    }
+
+    // Regression guard for the paginated/vertical open-FOUC: the pre-paint served element must carry
+    // EVERY typography override (not just column-count), so the Readium-backed modes paint the user's
+    // line-height, justify and font-family on first paint instead of reflowing the text post-page-load.
+    // If the served element were narrowed back to column-count only, every TYPOGRAPHY_OVERRIDES rule
+    // would again land post-paint and the text would visibly change on open.
+    @Test
+    fun prepaint_style_element_carries_every_typography_override() {
+        TYPOGRAPHY_OVERRIDES.values.forEach { override ->
+            assertTrue(
+                TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT.contains(":root[style*=\"${override.userPropertyName}\"]"),
+                "Pre-paint style element must carry the ${override.userPropertyName} override so it applies before first paint.",
+            )
+            override.declarations.forEach { (property, value) ->
+                assertTrue(
+                    Regex("${Regex.escape(property)}:\\s*${Regex.escape(value)}\\s*!important")
+                        .containsMatchIn(TYPOGRAPHY_OVERRIDE_STYLE_ELEMENT),
+                    "Pre-paint style element must assert $property: $value !important pre-paint.",
+                )
+            }
+        }
     }
 
     // The injector inserts the pre-paint <style> before </head> so the rule is in the served HTML
@@ -137,8 +159,8 @@ class TypographyOverrideCssTest {
     @Test
     fun inject_places_column_style_before_head_close() {
         val html = "<html><head><title>t</title></head><body><p>hi</p></body></html>"
-        val out = injectColumnCountStyleElement(html)
-        val styleIdx = out.indexOf("id=\"$COLUMN_COUNT_STYLE_ID\"")
+        val out = injectTypographyOverrideStyleElement(html)
+        val styleIdx = out.indexOf("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\"")
         val headCloseIdx = out.indexOf("</head>")
         assertTrue(styleIdx in 0 until headCloseIdx, "Style must be injected before </head>.")
     }
@@ -148,12 +170,12 @@ class TypographyOverrideCssTest {
     @Test
     fun inject_is_idempotent() {
         val html = "<html><head></head><body></body></html>"
-        val once = injectColumnCountStyleElement(html)
-        val twice = injectColumnCountStyleElement(once)
+        val once = injectTypographyOverrideStyleElement(html)
+        val twice = injectTypographyOverrideStyleElement(once)
         assertEquals(once, twice)
         assertEquals(
             1,
-            Regex("id=\"$COLUMN_COUNT_STYLE_ID\"").findAll(twice).count(),
+            Regex("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\"").findAll(twice).count(),
             "Re-injection must not add a second column-count <style>.",
         )
     }
@@ -162,15 +184,15 @@ class TypographyOverrideCssTest {
     @Test
     fun inject_matches_head_close_case_insensitively() {
         val html = "<html><HEAD></HEAD><body></body></html>"
-        val out = injectColumnCountStyleElement(html)
-        assertTrue(out.contains("id=\"$COLUMN_COUNT_STYLE_ID\""), "Uppercase </HEAD> must still receive the style.")
+        val out = injectTypographyOverrideStyleElement(html)
+        assertTrue(out.contains("id=\"$TYPOGRAPHY_OVERRIDE_STYLE_ID\""), "Uppercase </HEAD> must still receive the style.")
     }
 
     // No </head> (malformed fragment) -> unchanged, leaving the post-load install script as fallback.
     @Test
     fun inject_is_noop_without_head_close() {
         val html = "<div>fragment with no head</div>"
-        assertEquals(html, injectColumnCountStyleElement(html))
+        assertEquals(html, injectTypographyOverrideStyleElement(html))
     }
 
     // Only reflowable content documents receive the pre-paint style: stylesheets, images, fonts and
