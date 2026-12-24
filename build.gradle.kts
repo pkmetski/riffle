@@ -1,3 +1,4 @@
+import com.riffle.buildlogic.AgentSkillShimLint
 import com.riffle.buildlogic.AndroidImportLint
 import com.riffle.buildlogic.CheckTranslationsTask
 import com.riffle.buildlogic.CreateTranslationTask
@@ -688,6 +689,31 @@ tasks.register("checkPbxprojMembership") {
     }
 }
 
+// Keeps the agent-skill layers honest (#1500): every `.claude/skills/<name>/SKILL.md` must be a
+// thin frontmatter+pointer shim at `docs/agents/workflows/<name>.md`, and every workflow doc must
+// stay plain markdown with no frontmatter. Fails if a shim loses its frontmatter, stops pointing at
+// an existing workflow doc, re-inlines a procedure (a `##` heading), or a workflow doc grows
+// frontmatter. Detection logic lives in buildSrc/.../AgentSkillShimLint.kt so it's JUnit-testable.
+tasks.register("checkAgentSkillShims") {
+    group = "verification"
+    description = "Fails if a Claude Code skill shim drifts from its agent-agnostic workflow procedure under docs/agents/workflows/."
+    notCompatibleWithConfigurationCache("reading the file system at execution time")
+
+    doLast {
+        val projectRoot = layout.projectDirectory.asFile
+        val offenders = AgentSkillShimLint.findOffenders(projectRoot)
+        if (offenders.isNotEmpty()) {
+            throw GradleException(
+                "Agent-skill shim/procedure split violated (#1500). Each `.claude/skills/<name>/SKILL.md`\n" +
+                    "must be frontmatter + a pointer at `docs/agents/workflows/<name>.md`; the procedure body\n" +
+                    "lives in the workflow doc (plain markdown, no frontmatter). Move the steps into the\n" +
+                    "workflow doc, or fix the pointer:\n" +
+                    offenders.joinToString("\n") { "  ${it.render()}" },
+            )
+        }
+    }
+}
+
 // Aggregate for CI: the static lints plus the test-guardrail check. The CI Lint job runs this
 // explicitly — module `check` tasks (which also depend on these) are never invoked on CI, where
 // unit tests run via `./gradlew test`.
@@ -708,6 +734,7 @@ tasks.register("riffleChecks") {
         "checkSharedCommonMainComposables",
         "checkHardcodedStringLiterals",
         "checkPbxprojMembership",
+        "checkAgentSkillShims",
     )
 }
 
@@ -726,5 +753,6 @@ allprojects {
         dependsOn(rootProject.tasks.named("checkParityMirror"))
         dependsOn(rootProject.tasks.named("checkSharedCommonMainComposables"))
         dependsOn(rootProject.tasks.named("checkHardcodedStringLiterals"))
+        dependsOn(rootProject.tasks.named("checkAgentSkillShims"))
     }
 }

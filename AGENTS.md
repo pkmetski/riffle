@@ -314,11 +314,19 @@ When a visual or UX decision requires a prototype, build it as a localhost HTML/
 
 ## Agent skills
 
-### Skill location — repo-specific skills are versioned under `.claude/skills/`
+### Workflow procedures live in `docs/agents/workflows/` (agent-agnostic)
 
-Skills that are tuned to this repo — its CI gates, iOS/Android parity rules, test servers, or comic-panel detectors — live in `.claude/skills/` **in the repository**, committed and reviewed like any other source file. A fresh clone and parallel agent sessions inherit them automatically; Claude Code resolves `.claude/skills/` alongside the global `~/.claude/skills/` path, so invocation is unchanged. The currently versioned set: `finalize`, `work-on`, `next-multi-platform`, `all-multi-platform`, `address-panel-detection-issues`, `check-storyteller-bundles`, `dependabot-merge`, `release`.
+The ordered steps of each named repo workflow — `finalize`, `work-on`, `next-multi-platform`, `all-multi-platform`, `address-panel-detection-issues`, `check-storyteller-bundles`, `dependabot-merge`, `release` — live as plain, frontmatter-free markdown in [`docs/agents/workflows/<name>.md`](docs/agents/workflows/). **When the user names one of these workflows, follow the matching file end-to-end.** This applies to every agent, not just Claude: Codex/Cursor/Gemini read this file and have no skill concept, so the agnostic doc is how they run the workflow. Those docs own the *procedure* only — the *rules* they depend on (tests required before a PR, commit discipline, branch protection, iOS/Android parity, no real book titles, etc.) stay in this file and in `docs/agents/`, and the procedures reference them rather than copying them.
 
-**Never write or edit a repo-specific skill in the machine-local `~/.claude/skills/` path.** Doing so forks the skill — the global copy and the committed copy drift silently, and only your machine sees the change. When creating or modifying one of the skills above (or adding a new skill that references this repo's CI, parity rules, servers, or detectors), edit it in `.claude/skills/` and commit it. Generic engineering or personal skills (`diagnose`, `tdd`, `to-issues`, `to-prd`, `write-a-skill`, etc.) stay global and are not versioned here.
+### Skill location — Claude Code shims point at the agnostic procedure
+
+Each workflow also has a Claude Code skill at `.claude/skills/<name>/SKILL.md`, committed and reviewed like any other source file so a fresh clone and parallel agent sessions inherit it (`.claude/skills/` resolves alongside the global `~/.claude/skills/` path). Each `SKILL.md` is a **thin shim**: YAML frontmatter (`name` + `description`/triggers) plus a one-line pointer to `docs/agents/workflows/<name>.md`. The procedure body is **not** duplicated in the shim — the workflow doc is the single source of truth.
+
+- **To change a workflow's steps, edit `docs/agents/workflows/<name>.md`** — never re-inline a procedure into the shim.
+- **To change a workflow's triggers/description, edit the shim's frontmatter.**
+- The `checkAgentSkillShims` gradle task (wired into `riffleChecks` and `check`) fails the build if a shim stops pointing at an existing workflow doc, if a shim grows a procedure body, or if a workflow doc grows frontmatter. Detection logic lives in `buildSrc/src/main/kotlin/com/riffle/buildlogic/AgentSkillShimLint.kt`.
+
+**Never write or edit a repo-specific skill in the machine-local `~/.claude/skills/` path.** Doing so forks the skill — the global copy and the committed copy drift silently, and only your machine sees the change. When creating or modifying one of the workflows above (or adding a new one that references this repo's CI, parity rules, servers, or detectors), edit the agnostic doc plus the committed shim and commit both. Generic engineering or personal skills (`diagnose`, `tdd`, `to-issues`, `to-prd`, `write-a-skill`, etc.) stay global and are not versioned here.
 
 ### Issue tracker
 
