@@ -161,6 +161,14 @@ interface AnnotationStore {
     ): Annotation? = throw NotImplementedError("reanchorCaptionHighlight not implemented in this AnnotationStore")
 
     /**
+     * Replace a live annotation's CFI with the same position in corrected numbering, keeping
+     * everything else. Bumps `updatedAt` + provenance so sync carries the fix to the other copies.
+     * Returns `null` when [id] is not a live annotation.
+     */
+    suspend fun rewriteCfi(id: String, cfi: String): Annotation? =
+        throw NotImplementedError("rewriteCfi not implemented in this AnnotationStore")
+
+    /**
      * Create a `TYPE_EMPHASIS` annotation (ADR 0056). The [styles] set MUST be non-empty — an
      * empty emphasis row is not a legal state; the ViewModel garbage-collects on sheet dismiss
      * before calling into the store. Range shape mirrors [createHighlight] (CFI range + snippet +

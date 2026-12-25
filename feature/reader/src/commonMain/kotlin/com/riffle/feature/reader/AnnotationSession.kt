@@ -399,6 +399,14 @@ class AnnotationSession constructor(
         syncCoordinator.scheduleSyncIfReady()
     }
 
+    /** See [repairReadingOrderNumberedCfis]. Rows it rewrites stay dirty until the next sync pushes them. */
+    suspend fun repairSpineSteps(sourceId: String, itemId: String, spineMap: com.riffle.core.domain.CfiSpineMap): Int {
+        val rows = annotationStore.observeAnnotations(sourceId, itemId).first()
+        val repaired = repairReadingOrderNumberedCfis(rows, spineMap, annotationStore::rewriteCfi)
+        if (repaired > 0) syncCoordinator.scheduleSyncIfReady()
+        return repaired
+    }
+
     suspend fun deleteHighlight(id: String) {
         annotationStore.delete(id)
         syncCoordinator.scheduleSyncIfReady()

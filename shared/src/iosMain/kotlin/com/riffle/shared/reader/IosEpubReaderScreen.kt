@@ -379,6 +379,7 @@ fun EpubReaderScreen(
                         embeddedFigures = annotation.embeddedFigures,
                     ),
                     draftSpineIndex = spineIndex,
+                    draftSpineStep = navigator.cfiSpineMap(spineHrefs).spineStep(spineIndex),
                     draftChapterHref = annotation.chapterHref,
                     draftColor = color,
                     draftEmphasisStyles = emptySet(),
@@ -807,6 +808,13 @@ fun EpubReaderScreen(
             if (!spine.isUsable) {
                 navigator.getSpine().takeIf { it.isUsable }?.let { spine = it; spineRef.value = it }
             }
+        }
+    }
+
+    LaunchedEffect(navigator, spine.isUsable) {
+        if (!spine.isUsable || source == ReaderSource.Highlights) return@LaunchedEffect
+        runCatching {
+            annotationSession.repairSpineSteps(item.sourceId, item.id, navigator.cfiSpineMap(spine.hrefs))
         }
     }
 
@@ -2659,9 +2667,10 @@ internal suspend fun createIosHighlight(
     val spineHrefs = spineRef.value.hrefs
     val spineIndex = com.riffle.feature.reader.spineIndexOfHref(spineHrefs, href).takeIf { it >= 0 } ?: return null
     val html = navigator.readChapterHtml(href) ?: return null
+    val spineStep = navigator.cfiSpineMap(spineHrefs).spineStep(spineIndex)
     val anchor = com.riffle.feature.reader.buildHighlightAnchor(
         html = html,
-        spineIndex = spineIndex,
+        spineStep = spineStep,
         snippet = selection.text,
         textBefore = selection.before,
         pageProgression = selection.progression,
@@ -2687,6 +2696,7 @@ internal suspend fun createIosHighlight(
             embeddedFigures = figures.ifEmpty { null },
         ),
         draftSpineIndex = spineIndex,
+        draftSpineStep = spineStep,
         draftChapterHref = href,
         draftColor = colorToken,
         draftEmphasisStyles = styles,

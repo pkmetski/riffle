@@ -16,7 +16,9 @@ import com.riffle.feature.reader.ReaderStateHolder
 import com.riffle.feature.reader.ReaderSyncFactory
 import com.riffle.feature.reader.VolumeNavEvent
 
-import com.riffle.core.domain.epubCfiToSpineIndex
+import com.riffle.core.domain.CfiSpineMap
+import com.riffle.core.domain.readOpfSpineHrefs
+import com.riffle.feature.reader.repairReadingOrderNumberedCfis
 import com.riffle.core.domain.normalizeEpubHref
 import com.riffle.feature.reader.resolveCadenceStartRef
 import android.app.Application
@@ -115,6 +117,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -401,7 +404,11 @@ class EpubReaderViewModel constructor(
     private val captionHighlightCleanupAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val legacyImageUpgradeAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val orphanEmphasisCleanupAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val captionHighlightUpgrader by lazy { CaptionHighlightUpgrader(annotationStore) }
+    private val captionHighlightUpgrader by lazy {
+        CaptionHighlightUpgrader(annotationStore, spineStepOf = { spineIndex -> cfiSpineMap().spineStep(spineIndex) })
+    }
+    private var cfiSpineMapCache: Pair<Publication, CfiSpineMap>? = null
+    private val cfiSpineRepairAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
 
     // Set by the WebView-side body-font probe injected in [SELECTION_SPAN_TRACKER_JS] (issue
     // #484). Set-once — the first non-blank value the reader reports for the current book,
@@ -1580,6 +1587,23 @@ class EpubReaderViewModel constructor(
                 annotationNamespace = namespace
                 annotationSession.updateNamespace(namespace)
             }
+            // Must finish before the sweeps below: the orphan cleanup matches emphasis rows to
+            // highlights by exact CFI, and would delete an emphasis whose highlight it saw repaired.
+            val spineStepRepair = viewModelScope.async(dispatchers.io) {
+                if (!cfiSpineRepairAttempted.compareAndSet(false, true)) return@async
+                val rows = runCatching {
+                    annotationStore.observeAnnotations(bookSourceId, itemId).first()
+                }.getOrDefault(emptyList())
+                val repaired = runCatching {
+                    repairReadingOrderNumberedCfis(rows, cfiSpineMap(), annotationStore::rewriteCfi)
+                }.getOrDefault(0)
+                if (repaired > 0) {
+                    logger.d(LogChannel.HighlightMerge) {
+                        "spine-step repair sourceId=$bookSourceId itemId=$itemId rewritten=$repaired"
+                    }
+                    scheduleAnnotationSync()
+                }
+            }
             // ADR 0056 §4: orphan-emphasis cleanup (2026-07-18). Pre-2026-07-18 the commit-time
             // overlap-dedup and pre-cascade dismiss paths deleted a TYPE_HIGHLIGHT anchor
             // without removing its sibling TYPE_EMPHASIS rows at the same CFI. Those orphan
@@ -1590,6 +1614,7 @@ class EpubReaderViewModel constructor(
             // [orphanEmphasisCleanupAttempted]'s CAS; safe no-op on healthy books.
             if (orphanEmphasisCleanupAttempted.compareAndSet(false, true)) {
                 viewModelScope.launch(dispatchers.io) {
+                    spineStepRepair.await()
                     val allRows = runCatching {
                         annotationStore.observeAnnotations(bookSourceId, itemId).first()
                     }.getOrDefault(emptyList())
@@ -1615,6 +1640,7 @@ class EpubReaderViewModel constructor(
             // the annotation Flow → session → decorations naturally.
             if (legacyImageUpgradeAttempted.compareAndSet(false, true)) {
                 viewModelScope.launch(dispatchers.io) {
+                    spineStepRepair.await()
                     val allAnnotations = runCatching {
                         annotationStore.observeAnnotations(bookSourceId, itemId).first()
                     }.getOrDefault(emptyList())
@@ -1989,14 +2015,15 @@ class EpubReaderViewModel constructor(
         val spineIndex = readingOrder.indexOfFirst { link ->
             normalizeEpubHref(link.href.toString()) == normalizeEpubHref(href.toString())
         }
+        val spineMap = cfiSpineMap()
         val fullCfi = if (spineIndex >= 0) {
-            val spineStep = (spineIndex + 1) * 2
+            val spineStep = spineMap.spineStep(spineIndex)
             val html = readChapterHtml(spineIndex)
             val docPath = html?.let { progressionToCfiDocPath(locations.progression ?: 0.0, it) }
             if (docPath != null) "epubcfi(/6/$spineStep!$docPath)"
-            else buildEpubCfi(readingOrder, href)
+            else buildEpubCfi(readingOrder, href, spineMap)
         } else {
-            buildEpubCfi(readingOrder, href)
+            buildEpubCfi(readingOrder, href, spineMap)
         }
         SessionPayload(
             ebookLocation = fullCfi,
@@ -2017,7 +2044,7 @@ class EpubReaderViewModel constructor(
     private suspend fun cfiStringToLocator(rawCfi: String): Locator? {
         val pub = lifecycle.publication.value ?: return null
         val cfi = rawCfi.takeIf { it.startsWith("epubcfi(") } ?: return null
-        val spineIndex = epubCfiToSpineIndex(cfi)
+        val spineIndex = cfiSpineMap().readingOrderIndex(cfi)
         val link = spineIndex?.let { pub.readingOrder.getOrNull(it) }
         val html = spineIndex?.let { readChapterHtml(it) }
         val docPath = extractCfiDocPath(cfi)
@@ -2150,7 +2177,7 @@ class EpubReaderViewModel constructor(
             // page-level progression cannot be trusted here.
             val anchor = buildHighlightAnchor(
                 html = html,
-                spineIndex = spineIndex,
+                spineStep = cfiSpineMap().spineStep(spineIndex),
                 snippet = snippet,
                 textBefore = textBeforeCaptured,
                 pageProgression = selectionLocator.locations.progression ?: 0.0,
@@ -2328,6 +2355,7 @@ class EpubReaderViewModel constructor(
             html = html,
             draftFields = draft.toDraftFields(),
             draftSpineIndex = draft.spineIndex,
+            draftSpineStep = cfiSpineMap().spineStep(draft.spineIndex),
             draftChapterHref = draft.chapterHref,
             draftColor = initialColor,
             draftEmphasisStyles = combinedStyles,
@@ -2580,7 +2608,7 @@ class EpubReaderViewModel constructor(
             }
             return
         }
-        val spineStep = (trialAnchor.spineIndex + 1) * 2
+        val spineStep = cfiSpineMap().spineStep(trialAnchor.spineIndex)
         val cfiRange = buildHighlightCfiRange(spineStep, html, startChar, endChar - 1L)
         if (cfiRange == null) {
             logger.d(LogChannel.HighlightMerge) { "edit-merge FAIL id=$id reason=cfi-build-null" }
@@ -2871,7 +2899,7 @@ class EpubReaderViewModel constructor(
         // captions in the same chapter).
         val captionRange = payload.captionRange
         if (captionRange != null) {
-            val spineStep = (spineIndex + 1) * 2
+            val spineStep = cfiSpineMap().spineStep(spineIndex)
             val html = readChapterHtml(spineIndex)
             val startChar = html?.let { locateSnippetInBody(it, captionRange.text, captionRange.textBefore) }
             val cfiRange = if (html != null && startChar != null) {
@@ -3476,7 +3504,7 @@ class EpubReaderViewModel constructor(
         }
 
         val pub = lifecycle.publication.value ?: return emptyList()
-        val spineIndex = epubCfiToSpineIndex(a.cfi) ?: return emptyList()
+        val spineIndex = cfiSpineMap().readingOrderIndex(a.cfi) ?: return emptyList()
         val link = pub.readingOrder.getOrNull(spineIndex) ?: return emptyList()
         val html = readChapterHtml(spineIndex) ?: return emptyList()
         val doc = readChapterDoc(spineIndex, html)
@@ -3521,6 +3549,19 @@ class EpubReaderViewModel constructor(
             }
         annotationRenderCache[a.id] = cacheKey to renders
         return renders
+    }
+
+    private suspend fun cfiSpineMap(): CfiSpineMap {
+        val pub = lifecycle.publication.value ?: return CfiSpineMap(emptyList(), opfSpineHrefs = null)
+        cfiSpineMapCache?.let { (cachedFor, map) -> if (cachedFor === pub) return map }
+        val opfSpine = withContext(dispatchers.io) {
+            val zip = lifecycle.zip() ?: return@withContext null
+            runCatching {
+                readOpfSpineHrefs { path -> zip.getEntry(path)?.let { zip.getInputStream(it).bufferedReader().readText() } }
+            }.getOrNull()
+        }
+        return CfiSpineMap(pub.readingOrder.map { it.href.toString() }, opfSpine)
+            .also { cfiSpineMapCache = pub to it }
     }
 
     private suspend fun readChapterHtml(spineIndex: Int): String? {

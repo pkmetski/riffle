@@ -34,6 +34,8 @@ class CaptionHighlightUpgraderTest {
         override suspend fun getOrCreate(): String = "device-X"
     }
 
+    private val readingOrderSteps: suspend (Int) -> Int = { spineIndex -> (spineIndex + 1) * 2 }
+
     private fun store(): AnnotationStoreImpl {
         var counter = 0
         return AnnotationStoreImpl(
@@ -91,7 +93,7 @@ class CaptionHighlightUpgraderTest {
               <p>Following prose.</p>
             </body></html>
         """.trimIndent()
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         val upgraded = upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
@@ -113,6 +115,28 @@ class CaptionHighlightUpgraderTest {
     }
 
     @Test
+    fun upgradedCaptionHighlightUsesTheSpineStepOfTheOpfSpine() = runTest {
+        dao.upsert(legacyImageRow(textSnippet = "Figure 2. The observed distribution", spineIndex = 2))
+        val html = """
+            <html><body>
+              <figure>
+                <img src="images/graph.png"/>
+                <figcaption>Figure 2. The observed distribution</figcaption>
+              </figure>
+            </body></html>
+        """.trimIndent()
+        val linearNoCoverFirst: suspend (Int) -> Int = { spineIndex -> (spineIndex + 2) * 2 }
+
+        CaptionHighlightUpgrader(store(), linearNoCoverFirst).upgradeLegacyImageAnnotations(
+            annotations = dao.rows.value.map { it.toDomain() },
+            readChapterHtml = { _ -> html },
+        )
+
+        val cfi = dao.rows.value.single().cfi
+        assertTrue(cfi, cfi.startsWith("epubcfi(/6/8!"))
+    }
+
+    @Test
     fun `upgrades via text-prefix fallback when no figcaption present`() = runTest {
         // LaTeX/Kotobee/Vellum EPUBs typically wrap the caption as a plain <p> whose text starts
         // with "Figure N…". The upgrader mirrors the JS resolveCaption fallback.
@@ -126,7 +150,7 @@ class CaptionHighlightUpgraderTest {
               </div>
             </body></html>
         """.trimIndent()
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         val upgraded = upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
@@ -151,7 +175,7 @@ class CaptionHighlightUpgraderTest {
               </figure>
             </body></html>
         """.trimIndent()
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         val upgraded = upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
@@ -168,7 +192,7 @@ class CaptionHighlightUpgraderTest {
         val legacy = legacyImageRow()
         dao.upsert(legacy)
         val html = """<html><body><p>No figures here.</p></body></html>"""
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         val upgraded = upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
@@ -191,7 +215,7 @@ class CaptionHighlightUpgraderTest {
               <p>Continuing prose.</p>
             </body></html>
         """.trimIndent()
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         val upgraded = upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
@@ -214,7 +238,7 @@ class CaptionHighlightUpgraderTest {
               </figure>
             </body></html>
         """.trimIndent()
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
@@ -265,7 +289,7 @@ class CaptionHighlightUpgraderTest {
         dao.upsert(dao.rows.value.single { it.id == withFig.id }.copy(updatedAt = 200L))
         dao.upsert(dao.rows.value.single { it.id == empty.id }.copy(updatedAt = 100L))
 
-        val result = CaptionHighlightUpgrader(storeInstance).sweep(
+        val result = CaptionHighlightUpgrader(storeInstance, readingOrderSteps).sweep(
             annotations = dao.rows.value.map { it.toDomain() },
             readChapterHtml = { _ -> "" },
         )
@@ -310,7 +334,7 @@ class CaptionHighlightUpgraderTest {
             </body></html>
         """.trimIndent()
 
-        val result = CaptionHighlightUpgrader(storeInstance).sweep(
+        val result = CaptionHighlightUpgrader(storeInstance, readingOrderSteps).sweep(
             annotations = dao.rows.value.map { it.toDomain() },
             readChapterHtml = { _ -> html },
         )
@@ -392,7 +416,7 @@ class CaptionHighlightUpgraderTest {
         val legacy = legacyImageRow(textSnippet = "", imageHref = "assets/aien_0901.png").copy(spineIndex = 0)
         dao.upsert(legacy)
 
-        val upgraded = CaptionHighlightUpgrader(store()).upgradeLegacyImageAnnotations(
+        val upgraded = CaptionHighlightUpgrader(store(), readingOrderSteps).upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
             readChapterHtml = { _ -> oreillyChapter },
         )
@@ -419,7 +443,7 @@ class CaptionHighlightUpgraderTest {
         """.trimIndent()
         dao.upsert(legacyImageRow(textSnippet = "", imageHref = "assets/aien_0901.png").copy(spineIndex = 0))
 
-        val upgraded = CaptionHighlightUpgrader(store()).upgradeLegacyImageAnnotations(
+        val upgraded = CaptionHighlightUpgrader(store(), readingOrderSteps).upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },
             readChapterHtml = { _ -> html },
         )
@@ -454,7 +478,7 @@ class CaptionHighlightUpgraderTest {
         val mispaired = seedCaptionHighlight(storeInstance, snippet = figure92Caption, figureHref = "assets/aien_0901.png")
         val oldCfi = dao.rows.value.single().cfi
 
-        val result = CaptionHighlightUpgrader(storeInstance).sweep(
+        val result = CaptionHighlightUpgrader(storeInstance, readingOrderSteps).sweep(
             annotations = storeInstance.observeAnnotations("srv", "book-1").first(),
             readChapterHtml = { _ -> oreillyChapter },
         )
@@ -481,7 +505,7 @@ class CaptionHighlightUpgraderTest {
             cfi = "epubcfi(/6/28!/4/2[ch09_figure_2]/4,/2/1:0,/1:135)",
         )
 
-        val result = CaptionHighlightUpgrader(storeInstance).sweep(
+        val result = CaptionHighlightUpgrader(storeInstance, readingOrderSteps).sweep(
             annotations = storeInstance.observeAnnotations("srv", "book-1").first(),
             readChapterHtml = { _ -> oreillyChapter },
         )
@@ -504,7 +528,7 @@ class CaptionHighlightUpgraderTest {
         seedCaptionHighlight(storeInstance, snippet = figure92Caption, figureHref = "assets/aien_0902.png")
         val before = dao.rows.value.single()
 
-        val result = CaptionHighlightUpgrader(storeInstance).sweep(
+        val result = CaptionHighlightUpgrader(storeInstance, readingOrderSteps).sweep(
             annotations = storeInstance.observeAnnotations("srv", "book-1").first(),
             readChapterHtml = { _ -> oreillyChapter },
         )
@@ -526,7 +550,7 @@ class CaptionHighlightUpgraderTest {
         )
         val before = dao.rows.value.single()
 
-        val result = CaptionHighlightUpgrader(storeInstance).sweep(
+        val result = CaptionHighlightUpgrader(storeInstance, readingOrderSteps).sweep(
             annotations = storeInstance.observeAnnotations("srv", "book-1").first(),
             readChapterHtml = { _ -> oreillyChapter },
         )
@@ -543,7 +567,7 @@ class CaptionHighlightUpgraderTest {
         )
         dao.upsert(already)
         val html = "<html><body></body></html>"
-        val upgrader = CaptionHighlightUpgrader(store())
+        val upgrader = CaptionHighlightUpgrader(store(), readingOrderSteps)
 
         val upgraded = upgrader.upgradeLegacyImageAnnotations(
             annotations = dao.rows.value.map { it.toDomain() },

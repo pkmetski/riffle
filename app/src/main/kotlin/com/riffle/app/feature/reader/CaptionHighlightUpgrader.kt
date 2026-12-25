@@ -38,6 +38,7 @@ import com.riffle.feature.reader.normalizeCaptionText
  */
 internal class CaptionHighlightUpgrader(
     private val annotationStore: AnnotationStore,
+    private val spineStepOf: suspend (spineIndex: Int) -> Int,
 ) {
 
     /**
@@ -127,7 +128,7 @@ internal class CaptionHighlightUpgrader(
             val textAfter = collectTextAround(doc.body(), ownCaptionEl, direction = +1, maxChars = 40)
             val startChar = locateSnippetInBody(html, ownCaption, textBefore) ?: continue
             val cfi = buildHighlightCfiRange(
-                spineStep = (row.spineIndex + 1) * 2,
+                spineStep = spineStepOf(row.spineIndex),
                 html = html,
                 startChar = startChar,
                 endChar = (startChar + ownCaption.length - 1L).coerceAtLeast(startChar),
@@ -218,7 +219,7 @@ internal class CaptionHighlightUpgrader(
         var upgraded = 0
         for (annotation in legacy) {
             val html = readChapterHtml(annotation.spineIndex) ?: continue
-            val plan = planUpgrade(annotation, html) ?: continue
+            val plan = planUpgrade(annotation, html, spineStepOf(annotation.spineIndex)) ?: continue
             val chapterKey = normalizeCaptionText(annotation.chapterHref)
             val captionKey = normalizeCaptionText(plan.captionText)
             val existingHighlight = highlightsByChapterCaption[chapterKey to captionKey]
@@ -252,7 +253,7 @@ internal class CaptionHighlightUpgrader(
         return upgraded
     }
 
-    private fun planUpgrade(annotation: Annotation, html: String): UpgradePlan? {
+    private fun planUpgrade(annotation: Annotation, html: String, spineStep: Int): UpgradePlan? {
         val doc = runCatching { Jsoup.parse(html) }.getOrNull() ?: return null
         val figureEl = findFigureElement(doc, annotation.imageHref, annotation.imageSvg) ?: return null
         val captionEl = resolveCaptionElement(figureEl) ?: return null
@@ -267,7 +268,6 @@ internal class CaptionHighlightUpgrader(
         val textBefore = collectTextAround(doc.body(), captionEl, direction = -1, maxChars = 40)
         val textAfter = collectTextAround(doc.body(), captionEl, direction = +1, maxChars = 40)
         val startChar = locateSnippetInBody(html, captionText, textBefore) ?: return null
-        val spineStep = (annotation.spineIndex + 1) * 2
         val cfiRange = buildHighlightCfiRange(
             spineStep = spineStep,
             html = html,

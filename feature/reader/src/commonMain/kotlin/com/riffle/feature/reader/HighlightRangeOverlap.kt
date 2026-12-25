@@ -115,7 +115,7 @@ data class MergedDraftFields(
  */
 fun buildMergedDraftFields(
     html: String,
-    draftSpineIndex: Int,
+    draftSpineStep: Int,
     draftEmbeddedFigures: List<EmbeddedFigure>?,
     overlap: OverlapMergeResult,
     candidates: List<Annotation>,
@@ -126,8 +126,7 @@ fun buildMergedDraftFields(
     val totalChars = countReadableBodyChars(html)
     if (totalChars <= 0L) return null
     val mergedSnippet = readableTextBetween(html, mergedStart, mergedEnd) ?: return null
-    val spineStep = (draftSpineIndex + 1) * 2
-    val cfiRange = buildHighlightCfiRange(spineStep, html, mergedStart, mergedEnd - 1L) ?: return null
+    val cfiRange = buildHighlightCfiRange(draftSpineStep, html, mergedStart, mergedEnd - 1L) ?: return null
     val startInt = mergedStart.toInt().coerceIn(0, body.length)
     val endInt = mergedEnd.toInt().coerceIn(0, body.length)
     val textBefore = body.substring(0, startInt).takeLast(MERGED_CONTEXT_LEN)
@@ -187,6 +186,7 @@ fun computeAdjacentCreateMerge(
     draftTextAfter: String,
     draftProgression: Double,
     draftSpineIndex: Int,
+    draftSpineStep: Int,
     draftChapterHref: String,
     draftColor: String,
     draftEmbeddedFigures: List<EmbeddedFigure>?,
@@ -241,8 +241,7 @@ fun computeAdjacentCreateMerge(
     // The readable-char model drops paragraph / <br> boundaries; the composed quote retains the
     // newline that every reader mode needs to resolve and paint a cross-line annotation.
     val mergedSnippet = validatedMergedSnippet(domSnippet, trialAnchor.textSnippet) ?: return null
-    val spineStep = (draftSpineIndex + 1) * 2
-    val cfiRange = buildHighlightCfiRange(spineStep, html, startChar, endChar - 1L) ?: return null
+    val cfiRange = buildHighlightCfiRange(draftSpineStep, html, startChar, endChar - 1L) ?: return null
     val body = readableBodyText(html)
     val startInt = startChar.toInt().coerceIn(0, body.length)
     val endInt = endChar.toInt().coerceIn(0, body.length)
