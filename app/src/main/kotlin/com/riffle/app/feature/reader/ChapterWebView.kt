@@ -195,20 +195,27 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
     /** Chromium's current maximum internal scroll Y (content height minus view height, floor 0). */
     internal fun internalMaxScrollY(): Int = (computeVerticalScrollRange() - height).coerceAtLeast(0)
 
-    /**
-     * Report the cumulative bottom edge (device px) of each top-level `<body>` child, ascending, so
-     * the controller can split a too-tall chapter into GPU-fit slices at block boundaries. Rects are
-     * CSS px; multiplied by density to match the device-px content heights the controller tracks.
-     */
-    /**
-     * Enumerate the chapter's render blocks as a FLAT, in-order list of element boxes, descending into
-     * any element taller than [maxRenderableHeightPx] so no returned block exceeds the GPU raster cap
-     * (a top-level `<section>` wrapping a whole subsection can be 25 000+ device px — banding such a
-     * single element can't raster past the cap, so slicing must cut between its children instead).
-     * Each returned block is stamped with `data-rfl-blk="<index>"` so [ContinuousStyleInjector.sliceHideJs]
-     * can show/hide exactly the blocks in a slice's range. Returns their cumulative bottom edges in
-     * device px, ascending — the input [ContinuousPositionTracker.computeChapterSlices] expects.
-     */
+    // Rect CSS→device-px conversions must use the WebView's own window.devicePixelRatio, not the
+    // Activity density: on a foldable cover screen the two diverge and mis-scale every rect.
+    internal var webViewDevicePixelRatio: Float = resources.displayMetrics.density
+        private set
+
+    private fun refreshDevicePixelRatio() {
+        evaluateJavascript("(window.devicePixelRatio||0)") { raw ->
+            raw?.trim('"', ' ')?.toFloatOrNull()?.takeIf { it > 0f }?.let { webViewDevicePixelRatio = it }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        // Fold/unfold moves the WebView between displays of different dpr; re-read it so rect
+        // conversions stay correct without a reload.
+        refreshDevicePixelRatio()
+    }
+
+    // Each flat render block's cumulative bottom edge in device px (already dpr-scaled by the JS),
+    // descending into any element taller than the raster cap so no block exceeds it; each is stamped
+    // data-rfl-blk=<index> for ContinuousStyleInjector.sliceHideJs to show/hide by slice range.
     internal fun measureBlockOffsets(
         maxRenderableHeightPx: Int,
         callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
@@ -247,30 +254,17 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         maxRenderableHeightPx: Int,
         callback: (offsetsPx: List<Int>, paths: List<String>) -> Unit,
     ) {
-        val density = resources.displayMetrics.density
-        val capCssPx = (maxRenderableHeightPx / density).toInt().coerceAtLeast(1)
         evaluateJavascript(
-            "(function(){var n=document.body;if(!n)return '';" +
-                "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
-                "var cap=$capCssPx;" +
-                "var prev=n.querySelectorAll('[data-rfl-blk]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-rfl-blk');" +
-                "var flat=[];" +
-                // Record each block's child-index path so sibling slice WebViews stamp the SAME blocks regardless of their layout (ContinuousStyleInjector.stampFlatBlocksJs).
-                "function visit(el,path){var r=el.getBoundingClientRect();" +
-                "if(r.height<=cap||el.children.length===0){flat.push([el,path]);}" +
-                "else{for(var i=0;i<el.children.length;i++)visit(el.children[i],path+(path?'/':'')+i);}}" +
-                "for(var i=0;i<n.children.length;i++)visit(n.children[i],''+i);" +
-                "var o=[];for(var k=0;k<flat.length;k++){flat[k][0].setAttribute('data-rfl-blk',k);" +
-                "var rr=flat[k][0].getBoundingClientRect();" +
-                "o.push(Math.ceil(rr.bottom+(window.pageYOffset||0))+'|'+flat[k][1]);}" +
-                "return o.join(',');})()",
+            ContinuousStyleInjector.measureBlockOffsetsJs(maxRenderableHeightPx),
         ) { raw ->
             val entries = raw?.trim('"', ' ')
                 ?.split(',')
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?: emptyList()
-            val offsets = entries.map { (it.substringBefore('|').toIntOrNull() ?: 0).let { px -> (px * density).toInt() } }
+            // Offsets are already device px (JS scaled by window.devicePixelRatio); re-scaling by the
+            // Activity density here would re-introduce the cover-screen slice gap.
+            val offsets = entries.map { it.substringBefore('|').toIntOrNull() ?: 0 }
             val paths = entries.map { it.substringAfter('|', "") }
             callback(offsets, paths)
         }
@@ -446,6 +440,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!isCurrentChapterPage(url, expectedChapterUrl)) return
                 this@ChapterWebView.onPageFinished?.invoke()
+                refreshDevicePixelRatio()
                 // Body-font probe (issue #484): read the value the SELECTION_SPAN_TRACKER_JS
                 // installer stashed on `window.__riffleBookBodyFont` and route to the VM via
                 // [onBookBodyFont]. Empty means the probe found no body; skip.
@@ -475,7 +470,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                 // sees the same shape it would from the JS bridge's HeightBridge.onAnnotationTap.
                 val parts = com.riffle.feature.reader.highlights.parseAnnotationTapUrlParts(url)
                 if (parts != null) {
-                    val dpr = resources.displayMetrics.density
+                    val dpr = webViewDevicePixelRatio
                     val rect = if (parts.hasRect()) {
                         android.graphics.Rect(
                             (parts.cssLeft!! * dpr).toInt(),
@@ -943,7 +938,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
                 prog = obj.optDouble("p", 0.0)
                 before = obj.optString("bef", "")
                 after = obj.optString("aft", "")
-                val dpr = resources.displayMetrics.density
+                val dpr = webViewDevicePixelRatio
                 rect = android.graphics.Rect(
                     (obj.optDouble("l", 0.0) * dpr).toInt(),
                     (obj.optDouble("t", 0.0) * dpr).toInt(),
@@ -1040,7 +1035,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         @JavascriptInterface
         fun onAnnotationTap(id: String, cssLeft: Float, cssTop: Float, cssRight: Float, cssBottom: Float) {
             post {
-                val dpr = resources.displayMetrics.density
+                val dpr = webViewDevicePixelRatio
                 val rect = android.graphics.Rect(
                     (cssLeft * dpr).toInt(),
                     (cssTop * dpr).toInt(),
@@ -1054,7 +1049,7 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         @JavascriptInterface
         fun onAnnotationNoteTap(id: String, cssLeft: Float, cssTop: Float, cssRight: Float, cssBottom: Float) {
             post {
-                val dpr = resources.displayMetrics.density
+                val dpr = webViewDevicePixelRatio
                 val rect = android.graphics.Rect(
                     (cssLeft * dpr).toInt(),
                     (cssTop * dpr).toInt(),

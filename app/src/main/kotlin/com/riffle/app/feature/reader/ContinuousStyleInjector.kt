@@ -173,6 +173,27 @@ internal object ContinuousStyleInjector {
         append("src:url('$FONT_BASE/OpenDyslexic-Regular.otf') format('opentype');}\n")
     }
 
+    // IIFE: flattens the chapter body into render blocks (recursing into any element taller than the
+    // GPU raster cap) and returns each block's cumulative bottom offset in DEVICE px plus its
+    // child-index path, as "<devicePx>|<path>" entries joined by commas. The CSS→device conversion
+    // uses window.devicePixelRatio, NOT the Activity density: the two diverge on a foldable cover
+    // screen, where scaling by the Activity density over-sizes every slice slot (white-gap bug).
+    fun measureBlockOffsetsJs(maxRenderableHeightPx: Int): String =
+        "(function(){var n=document.body;if(!n)return '';" +
+            "while(n.children.length===1&&n.children[0].children.length>0)n=n.children[0];" +
+            "var dpr=window.devicePixelRatio||1;" +
+            "var cap=$maxRenderableHeightPx/dpr;" +
+            "var prev=n.querySelectorAll('[data-rfl-blk]');for(var p=0;p<prev.length;p++)prev[p].removeAttribute('data-rfl-blk');" +
+            "var flat=[];" +
+            "function visit(el,path){var r=el.getBoundingClientRect();" +
+            "if(r.height<=cap||el.children.length===0){flat.push([el,path]);}" +
+            "else{for(var i=0;i<el.children.length;i++)visit(el.children[i],path+(path?'/':'')+i);}}" +
+            "for(var i=0;i<n.children.length;i++)visit(n.children[i],''+i);" +
+            "var o=[];for(var k=0;k<flat.length;k++){flat[k][0].setAttribute('data-rfl-blk',k);" +
+            "var rr=flat[k][0].getBoundingClientRect();" +
+            "o.push(Math.ceil((rr.bottom+(window.pageYOffset||0))*dpr)+'|'+flat[k][1]);}" +
+            "return o.join(',');})()"
+
     /**
      * JS (an IIFE) that hides every sliceable block outside the 0-based inclusive range
      * [[firstChildIndex], [lastChildIndex]] so a sliced chapter's sub-WebView lays out only its own
