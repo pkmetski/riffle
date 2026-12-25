@@ -2492,11 +2492,14 @@ private fun EpubNavigatorView(
         }
     }
 
-    LaunchedEffect(highlightRenderer, searchResults, currentSearchIndex, reflowGeneration, pageLoadGeneration.value) {
-        highlightRenderer.applySearch(
-            searchResults.mapNotNull { runCatching { Locator.fromJSON(JSONObject(it.locatorJson)) }.getOrNull() },
-            currentSearchIndex,
-        )
+    // Parse the serialized matches once per result-set change, not on every reflow/pageLoad re-apply.
+    // The JSON is produced by the navigator from `Locator.toJSON()`, so parsing never drops an entry
+    // and `currentSearchIndex` stays aligned to this list.
+    val parsedSearchLocators = remember(searchResults) {
+        searchResults.mapNotNull { runCatching { Locator.fromJSON(JSONObject(it.locatorJson)) }.getOrNull() }
+    }
+    LaunchedEffect(highlightRenderer, parsedSearchLocators, currentSearchIndex, reflowGeneration, pageLoadGeneration.value) {
+        highlightRenderer.applySearch(parsedSearchLocators, currentSearchIndex)
     }
 
     // ---- Readaloud synced highlight + auto-follow ------------------------------------------

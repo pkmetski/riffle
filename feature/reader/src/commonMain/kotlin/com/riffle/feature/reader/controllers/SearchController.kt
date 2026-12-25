@@ -53,17 +53,18 @@ class SearchController(
     private var debounceJob: Job? = null
 
     /**
-     * Bind to the open navigator. Call once after the book is ready. Passing null is safe
-     * (search will produce empty results). Re-binding clears any in-flight search.
+     * Bind to the open navigator. Passing null is safe (search produces empty results).
+     *
+     * May be called more than once on the same controller: the Android host rebuilds its navigator on
+     * every reading-mode flip (paginated↔continuous) and re-binds the same per-book controller. A
+     * re-bind only repoints the navigator for subsequent queries — it deliberately does NOT reset the
+     * query, results or index, so an active search survives a mode flip (matching the pre-refactor
+     * behaviour, where search was bound to the mode-stable Publication). A new book always gets a
+     * freshly constructed controller on both hosts, so there is no stale state to clear here.
      */
     fun bind(navigator: EpubNavigatorInterface?) {
         this.navigator = navigator
-        _isSearchActive.value = false
-        _searchQuery.value = ""
-        _searchResults.value = emptyList()
-        _currentSearchIndex.value = -1
-        searchJob?.cancel()
-        debounceJob?.cancel()
+        if (debounceJob != null) return
 
         @OptIn(FlowPreview::class)
         debounceJob = scope.launch {

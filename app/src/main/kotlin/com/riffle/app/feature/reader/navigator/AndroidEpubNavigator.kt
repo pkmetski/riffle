@@ -155,9 +155,17 @@ internal class AndroidEpubNavigator(
         val iterator = service.search(query)
         try {
             while (true) {
-                val pageResult = iterator.next()
-                if (pageResult.isFailure) continue
-                val page = pageResult.getOrNull() ?: break
+                // Keep the OOM guard around Readium's result-set construction only, never around
+                // emit() — catching a throwable that crosses the emit boundary would violate flow
+                // exception transparency. A very common query can make Readium build an unbounded
+                // result set; stop gracefully with whatever has already been emitted.
+                val page = try {
+                    val pageResult = iterator.next()
+                    if (pageResult.isFailure) continue
+                    pageResult.getOrNull() ?: break
+                } catch (_: OutOfMemoryError) {
+                    break
+                }
                 val matches = page.locators.map { loc ->
                     NavigatorSearchMatch(
                         locatorJson = loc.toJSON().toString(),
@@ -166,9 +174,6 @@ internal class AndroidEpubNavigator(
                 }
                 if (matches.isNotEmpty()) emit(matches)
             }
-        } catch (_: OutOfMemoryError) {
-            // A very common query can make Readium build an unbounded result set. Stop gracefully
-            // with whatever has already been emitted rather than crashing the reader.
         } finally {
             iterator.close()
         }
