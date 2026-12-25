@@ -91,7 +91,11 @@ import com.riffle.feature.player.AudiobookPlayerViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
 import com.riffle.feature.reader.FigureLongPressPayload
+import com.riffle.app.feature.reader.navigator.AndroidEpubNavigator
+import com.riffle.feature.reader.EpubNavigatorInterface
 import com.riffle.feature.reader.FootnoteContent
+import com.riffle.feature.reader.LocatorJson
+import com.riffle.feature.reader.NavigatorSearchMatch
 import com.riffle.feature.reader.FootnoteResolver
 import com.riffle.feature.reader.decorations.FigureBorderDecoration
 import com.riffle.feature.reader.highlights.ReaderSource
@@ -561,6 +565,7 @@ fun EpubReaderScreen(
                         annotationNavigationEvents = viewModel.annotationNavigationEvents,
                         searchResults = searchResults,
                         currentSearchIndex = currentSearchIndex,
+                        bindSearch = viewModel::bindSearch,
                         // While Cadence is running, volume keys nudge WPM instead of turning pages
                         // (issue #403). We intercept at the outer flow: if Cadence is Running when
                         // an event arrives, we route it to viewModel.nudgeCadence and swallow the
@@ -1248,10 +1253,11 @@ private fun EpubNavigatorView(
     onViewportFractionMeasured: (href: String, fraction: Double) -> Unit,
     onNavigationEvents: Flow<Link>,
     serverLocatorEvents: Flow<Locator>,
-    searchNavigationEvents: Flow<Locator>,
+    searchNavigationEvents: Flow<LocatorJson>,
     annotationNavigationEvents: Flow<AnnotationSession.AnnotationNavigationEvent>,
-    searchResults: List<Locator>,
+    searchResults: List<NavigatorSearchMatch>,
     currentSearchIndex: Int,
+    bindSearch: (EpubNavigatorInterface) -> Unit,
     volumeNavEvents: Flow<VolumeNavEvent>,
     onTap: () -> Unit,
     onUserInteracted: () -> Unit,
@@ -1443,6 +1449,25 @@ private fun EpubNavigatorView(
             continuousPresenter?.detach()
         }
     }
+
+    // The platform-neutral navigator seam (#1490): wraps the current ReaderPresenter + open
+    // Publication so the shared SearchController runs its queries through EpubNavigatorInterface
+    // (navigator-agnostic, the same path iOS's ReadiumSwiftNavigator drives). The Readium-decoration
+    // and DOM-patch seams are wired for paginated/vertical (where the ReadiumPresenter owns them);
+    // the continuous equivalents land when the host rewires onto the navigator (#1492).
+    val epubNavigator: EpubNavigatorInterface = remember(state.publication, readerPresenter) {
+        AndroidEpubNavigator(
+            presenter = readerPresenter,
+            publication = state.publication,
+            scope = coroutineScope,
+            dispatchers = dispatchers,
+            applyReadiumDecorations = { decorations, group ->
+                readiumPresenter?.applyDecorations(decorations, group)
+            },
+            runDomPatchJs = { script -> readiumPresenter?.evaluateJavascript(script) },
+        )
+    }
+    LaunchedEffect(epubNavigator) { bindSearch(epubNavigator) }
 
     // The Readium fragment lives inside an AndroidView that stays mounted across every orientation
     // (the factory only runs once — see the "In Continuous mode the fragment is kept alive only to
@@ -2335,9 +2360,11 @@ private fun EpubNavigatorView(
     // Key on readerPresenter — same rationale as the returnNavEvents effect above. Tapping a search
     // result after a mode flip must drive the current visible navigator, not the stale one.
     LaunchedEffect(searchNavigationEvents, readerPresenter) {
-        searchNavigationEvents.collect { locator ->
+        searchNavigationEvents.collect { locatorJson ->
+            val locator = runCatching { Locator.fromJSON(JSONObject(locatorJson)) }.getOrNull()
+                ?: return@collect
             navigateWithCover(
-                NavigationTarget.ToLocatorJson(locator.toJSON().toString()),
+                NavigationTarget.ToLocatorJson(locatorJson),
                 NavigationOptions(landAtStartWhenNoTarget = false),
                 locator.href.toString(),
             )
@@ -2465,8 +2492,14 @@ private fun EpubNavigatorView(
         }
     }
 
-    LaunchedEffect(highlightRenderer, searchResults, currentSearchIndex, reflowGeneration, pageLoadGeneration.value) {
-        highlightRenderer.applySearch(searchResults, currentSearchIndex)
+    // Parse the serialized matches once per result-set change, not on every reflow/pageLoad re-apply.
+    // The JSON is produced by the navigator from `Locator.toJSON()`, so parsing never drops an entry
+    // and `currentSearchIndex` stays aligned to this list.
+    val parsedSearchLocators = remember(searchResults) {
+        searchResults.mapNotNull { runCatching { Locator.fromJSON(JSONObject(it.locatorJson)) }.getOrNull() }
+    }
+    LaunchedEffect(highlightRenderer, parsedSearchLocators, currentSearchIndex, reflowGeneration, pageLoadGeneration.value) {
+        highlightRenderer.applySearch(parsedSearchLocators, currentSearchIndex)
     }
 
     // ---- Readaloud synced highlight + auto-follow ------------------------------------------

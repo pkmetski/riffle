@@ -26,7 +26,7 @@ import com.riffle.feature.reader.ReaderSyncFactory
 import com.riffle.feature.reader.autoscroll.AutoScrollController
 import com.riffle.feature.reader.cadence.CadenceController
 import com.riffle.feature.reader.BookmarksController
-import com.riffle.app.feature.reader.controllers.SearchController
+import com.riffle.feature.reader.controllers.SearchController
 import com.riffle.feature.reader.VolumeKeyDispatcher
 import com.riffle.feature.reader.controllers.WakeLockController
 import com.riffle.app.feature.reader.highlights.HighlightsPdfExporter
@@ -413,7 +413,7 @@ val appKoinModule: Module = module {
 
     factory<SearchController.Factory> {
         SearchController.Factory { scope ->
-            SearchController(scope = scope, dispatchers = get())
+            SearchController(scope = scope)
         }
     }
 

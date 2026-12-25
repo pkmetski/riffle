@@ -53,7 +53,9 @@ import com.riffle.core.domain.EpubRepository
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.feature.reader.AnnotationSession
 import com.riffle.feature.reader.session.FormattingSession
+import com.riffle.feature.reader.LocatorJson
 import com.riffle.feature.reader.NavigatorPosition
+import com.riffle.feature.reader.NavigatorSearchMatch
 import com.riffle.feature.reader.computeTotalProgression
 import com.riffle.feature.reader.session.PositionOrchestrator
 import com.riffle.core.domain.LibraryObserver
@@ -349,7 +351,7 @@ class EpubReaderViewModel constructor(
     private val sidecarStore: com.riffle.core.data.ReadaloudSidecarStore,
     private val formattingSessionFactory: FormattingSession.Factory,
     private val bookmarksControllerFactory: com.riffle.feature.reader.BookmarksController.Factory,
-    private val searchControllerFactory: com.riffle.app.feature.reader.controllers.SearchController.Factory,
+    private val searchControllerFactory: com.riffle.feature.reader.controllers.SearchController.Factory,
     private val wakeLockControllerFactory: com.riffle.feature.reader.controllers.WakeLockController.Factory,
     private val volumeKeyDispatcher: VolumeKeyDispatcher,
     private val cadenceController: com.riffle.feature.reader.cadence.CadenceController,
@@ -435,8 +437,9 @@ class EpubReaderViewModel constructor(
     private val bookmarks: com.riffle.feature.reader.BookmarksController =
         bookmarksControllerFactory.create(viewModelScope, onScheduleSync = { scheduleAnnotationSync() })
 
-    // Search execution, debounce, result navigation. Bound to the Publication once the book opens.
-    private val search: com.riffle.app.feature.reader.controllers.SearchController =
+    // Search execution, debounce, result navigation. Bound to the host navigator once the reader
+    // screen constructs the AndroidEpubNavigator around the open publication (via [bindSearch]).
+    private val search: com.riffle.feature.reader.controllers.SearchController =
         searchControllerFactory.create(viewModelScope)
 
     // Position orchestrator — owns the canonical reading-position stream and all hot-path state
@@ -956,9 +959,16 @@ class EpubReaderViewModel constructor(
 
     val isSearchActive: StateFlow<Boolean> = search.isSearchActive
     val searchQuery: StateFlow<String> = search.searchQuery
-    val searchResults: StateFlow<List<Locator>> = search.searchResults
+    val searchResults: StateFlow<List<NavigatorSearchMatch>> = search.searchResults
     val currentSearchIndex: StateFlow<Int> = search.currentSearchIndex
-    val searchNavigationEvents: Flow<Locator> = search.searchNavigationEvents
+    val searchNavigationEvents: Flow<LocatorJson> = search.searchNavigationEvents
+
+    /**
+     * Bind the shared [SearchController] to the host navigator. Called by [EpubReaderScreen] once the
+     * [AndroidEpubNavigator] wrapping the open publication + presenter exists, so queries route
+     * through [EpubNavigatorInterface.search] (navigator-agnostic, shared with iOS).
+     */
+    fun bindSearch(navigator: com.riffle.feature.reader.EpubNavigatorInterface) = search.bind(navigator)
 
     /** True when the open publication is a lazy (per-chapter streaming) O'Reilly book.
      *  Lazy publications have no search service — use this to show a "Download to search" hint. */
@@ -1418,12 +1428,6 @@ class EpubReaderViewModel constructor(
                 title = pub.metadata.title ?: "Annotations",
                 initialLocator = initialLocator,
             )
-            // Bind the search controller to the elided Publication so queries typed into the
-            // reader's search top-bar actually execute. The FullBook path binds inside
-            // [onOpenReady]; the Highlights branch returns before that, and without this call
-            // [SearchController]'s debounce collector never starts and every keystroke is a
-            // no-op ("search does nothing in the elided view").
-            search.bind(pub)
             // Bind the annotation session so the highlight-actions popup works in Highlights mode
             // (a prior gap: this branch used to return before binding at all, leaving
             // highlightRenders permanently empty and recolor/delete/note edits silent no-ops).
@@ -1474,8 +1478,6 @@ class EpubReaderViewModel constructor(
         o: com.riffle.app.feature.reader.session.ReaderSessionLifecycle.OpenOutcome.Ready,
     ) {
         val pub = o.publication
-        // Bind the search controller to the new publication so it can execute queries.
-        search.bind(pub)
 
         // Mirror the resolved speed into the readaloud session before bind() so its startup state
         // uses the right value.
