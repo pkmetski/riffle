@@ -18,6 +18,7 @@ import com.riffle.feature.reader.VolumeNavEvent
 
 import com.riffle.core.domain.CfiSpineMap
 import com.riffle.core.domain.readOpfSpineHrefs
+import com.riffle.feature.reader.repairLegacyCfiPaths
 import com.riffle.feature.reader.repairReadingOrderNumberedCfis
 import com.riffle.core.domain.normalizeEpubHref
 import com.riffle.feature.reader.resolveCadenceStartRef
@@ -150,6 +151,8 @@ import com.riffle.feature.reader.findAdjacency
 import com.riffle.feature.reader.findAnyMergeableNeighbor
 import com.riffle.feature.reader.findEnclosedFiguresInHtml
 import com.riffle.feature.reader.highlightStartProgression
+import com.riffle.feature.reader.rangeStartDocPath
+import com.riffle.core.domain.CfiChapterDocument
 import com.riffle.feature.reader.highlightsWithEmphasisStyles
 import com.riffle.feature.reader.locateSnippetInBody
 import com.riffle.feature.reader.mergeEnclosedFigures
@@ -635,8 +638,7 @@ class EpubReaderViewModel constructor(
     // now live on [lifecycle] (issue #376). Reads route through lifecycle.publication.value and
     // lifecycle.matchedSync.value; teardown via lifecycle.onCleared().
     private val chapterHtmlCache = mutableMapOf<Int, String>()
-    private val chapterDocCache = mutableMapOf<Int, org.jsoup.nodes.Document>()
-    private val chapterTotalCharsCache = mutableMapOf<Int, Long>()
+    private val cfiChapterDocCache = mutableMapOf<Int, CfiChapterDocument>()
 
     // Key for the annotation render result cache — covers every field that affects the output of
     // annotationToRender so cache hits are only returned when the render would be byte-identical.
@@ -1285,8 +1287,7 @@ class EpubReaderViewModel constructor(
         // Clear per-chapter and render caches so reloadHighlightsView() picks up the rebuilt
         // spine rather than returning Documents/renders from the previous publication layout.
         chapterHtmlCache.clear()
-        chapterDocCache.clear()
-        chapterTotalCharsCache.clear()
+        cfiChapterDocCache.clear()
         annotationRenderCache.clear()
         // Highlights mode (ADR 0048): the reader displays a synthesised, elided Publication built
         // from this book's stored highlights rather than the real ABS EPUB container. Diverted
@@ -1594,8 +1595,14 @@ class EpubReaderViewModel constructor(
                 val rows = runCatching {
                     annotationStore.observeAnnotations(bookSourceId, itemId).first()
                 }.getOrDefault(emptyList())
+                val spineMap = cfiSpineMap()
                 val repaired = runCatching {
-                    repairReadingOrderNumberedCfis(rows, cfiSpineMap(), annotationStore::rewriteCfi)
+                    repairReadingOrderNumberedCfis(rows, spineMap, annotationStore::rewriteCfi) +
+                        repairLegacyCfiPaths(
+                            annotationStore.observeAnnotations(bookSourceId, itemId).first(),
+                            chapterHtml = { annotation -> spineMap.readingOrderIndex(annotation.cfi)?.let { readChapterHtml(it) } },
+                            rewriteCfi = annotationStore::rewriteCfi,
+                        )
                 }.getOrDefault(0)
                 if (repaired > 0) {
                     logger.d(LogChannel.HighlightMerge) {
@@ -2052,11 +2059,13 @@ class EpubReaderViewModel constructor(
         // (format: "docBase,startOffset,endOffset" after the resource assertion).
         // extractCfiDocPath strips the resource part first, so commas here are always range delimiters.
         val isRangeCfi = docPath != null && docPath.contains(',')
+        val pointDocPath = if (isRangeCfi) rangeStartDocPath(cfi) else docPath
+        // Once the CFI names a chapter, never fall back to the book-wide percentage: other clients and
+        // Readium measure it on different scales, so it can land a whole book-section away.
         val chapterProgression = when {
-            html == null -> null
-            isRangeCfi -> highlightStartProgression(cfi, html)
-            docPath != null -> cfiDocPathToProgression(docPath, html)
-            else -> null
+            link == null || html == null -> null
+            pointDocPath != null -> CfiChapterDocument(html).progressionAtOrNearest(pointDocPath) ?: 0.0
+            else -> 0.0
         }
         if (link == null || chapterProgression == null) return null
         // For continuous-mode navigation: if the CFI references a named DOM element, store its
@@ -3507,13 +3516,10 @@ class EpubReaderViewModel constructor(
         val spineIndex = cfiSpineMap().readingOrderIndex(a.cfi) ?: return emptyList()
         val link = pub.readingOrder.getOrNull(spineIndex) ?: return emptyList()
         val html = readChapterHtml(spineIndex) ?: return emptyList()
-        val doc = readChapterDoc(spineIndex, html)
-        // countBodyChars is O(DOM) but constant per chapter — cache it so N annotations in the
-        // same chapter only traverse the body once instead of N times.
-        val totalChars = chapterTotalCharsCache.getOrPut(spineIndex) {
-            com.riffle.core.domain.countBodyChars(doc.body())
-        }
-        val progression = highlightStartProgression(a.cfi, doc, totalChars) ?: return emptyList()
+        val cfiChapter = cfiChapterDocCache.getOrPut(spineIndex) { CfiChapterDocument(html) }
+        val progression = rangeStartDocPath(a.cfi)
+            ?.let { cfiChapter.progressionAt(it, expectedProgression = a.progression) }
+            ?: return emptyList()
         val href = link.href.toString()
         // Split points inside the snippet where a figure sits. Legacy rows without offsets → one
         // segment covering the whole snippet (v1 behaviour).
@@ -3579,8 +3585,6 @@ class EpubReaderViewModel constructor(
         }
     }
 
-    private fun readChapterDoc(spineIndex: Int, html: String): org.jsoup.nodes.Document =
-        chapterDocCache.getOrPut(spineIndex) { org.jsoup.Jsoup.parse(html) }
 
     override fun onCleared() {
         super.onCleared()

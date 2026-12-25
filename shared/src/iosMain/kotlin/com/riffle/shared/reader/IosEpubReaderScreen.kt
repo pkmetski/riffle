@@ -814,7 +814,12 @@ fun EpubReaderScreen(
     LaunchedEffect(navigator, spine.isUsable) {
         if (!spine.isUsable || source == ReaderSource.Highlights) return@LaunchedEffect
         runCatching {
-            annotationSession.repairSpineSteps(item.sourceId, item.id, navigator.cfiSpineMap(spine.hrefs))
+            annotationSession.repairStoredCfis(
+                item.sourceId,
+                item.id,
+                navigator.cfiSpineMap(spine.hrefs),
+                chapterHtml = { annotation -> navigator.readChapterHtml(annotation.chapterHref) },
+            )
         }
     }
 

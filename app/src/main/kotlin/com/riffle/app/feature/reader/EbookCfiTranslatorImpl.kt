@@ -3,7 +3,7 @@ package com.riffle.app.feature.reader
 import com.riffle.core.domain.epubCfiToSpineIndex
 import com.riffle.core.domain.normalizeEpubHref
 import com.riffle.core.domain.EbookCfiTranslator
-import com.riffle.core.domain.cfiDocPathToProgression
+import com.riffle.core.domain.CfiChapterDocument
 import com.riffle.core.domain.extractCfiDocPath
 import com.riffle.core.domain.progressionToCfiDocPath
 import org.json.JSONObject
@@ -29,7 +29,7 @@ internal class EbookCfiTranslatorImpl(private val epubFile: File) : EbookCfiTran
         val href = hrefs.getOrNull(spineIndex) ?: return null
         val html = readChapterHtml(hrefs, spineIndex) ?: return null
         val docPath = extractCfiDocPath(epubcfi) ?: return null
-        val progression = cfiDocPathToProgression(docPath, html) ?: return null
+        val progression = CfiChapterDocument(html).progressionAtOrNearest(docPath) ?: return null
         return JSONObject()
             .put("href", href)
             .put("type", "application/xhtml+xml")
