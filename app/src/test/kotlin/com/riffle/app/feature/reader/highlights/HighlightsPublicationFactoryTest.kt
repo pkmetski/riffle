@@ -601,8 +601,8 @@ class HighlightsPublicationFactoryTest {
 
     // Regression: the elided reader's search top-bar was a no-op because
     // [HighlightsPublicationFactory] never registered a [SearchService] on the synthesised
-    // [Publication]. [Publication.findService(SearchService::class)] returned null and
-    // [SearchController.performSearch] short-circuited to empty results on every keystroke.
+    // [Publication]. [Publication.findService(SearchService::class)] returned null and the
+    // navigator's search short-circuited to empty results on every keystroke.
     // Reverting the fix flips this red — the assertion pins that a search factory IS bound.
     @OptIn(ExperimentalReadiumApi::class)
     @Test

@@ -1,6 +1,8 @@
-package com.riffle.app.feature.reader.controllers
+package com.riffle.feature.reader.controllers
 
-import com.riffle.core.domain.DispatcherProvider
+import com.riffle.feature.reader.EpubNavigatorInterface
+import com.riffle.feature.reader.LocatorJson
+import com.riffle.feature.reader.NavigatorSearchMatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -11,25 +13,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.readium.r2.shared.ExperimentalReadiumApi
-import org.readium.r2.shared.publication.Locator
-import org.readium.r2.shared.publication.Publication
-import org.readium.r2.shared.publication.services.search.SearchService
 
 /**
- * Owns search execution, debounce, result navigation. Lifted from EpubReaderViewModel
- * as part of the VM split (#303).
+ * Owns search execution, debounce, and result navigation for both platform hosts.
  *
- * Note: a single [Publication] import is allowed by the plan because the controller needs to call
- * [Publication.findService] to reach the [SearchService]. Keep surface minimal — no other
- * Readium types appear in the public API beyond [Locator] (for navigation channel and results).
- *
- * MUST NOT import android.webkit.* or ContinuousReaderView.
+ * Navigator-agnostic by construction: queries run through [EpubNavigatorInterface.search] and
+ * results cross the seam as [NavigatorSearchMatch] (a [LocatorJson] + snippet), so no Readium
+ * `Locator`/`Publication` type appears in this class's API. That is what lets it live in
+ * `commonMain` and be driven by [com.riffle.shared.reader.ReadiumSwiftNavigator] on iOS and
+ * [AndroidEpubNavigator] on Android alike. MUST NOT import android.webkit.* or any Readium/host type.
  */
-class SearchController constructor(
+class SearchController(
     private val scope: CoroutineScope,
-    private val dispatchers: DispatcherProvider,
 ) {
 
     fun interface Factory {
@@ -42,26 +37,27 @@ class SearchController constructor(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
 
-    private val _searchResults = MutableStateFlow<List<Locator>>(emptyList())
-    val searchResults: StateFlow<List<Locator>> = _searchResults
+    private val _searchResults = MutableStateFlow<List<NavigatorSearchMatch>>(emptyList())
+    val searchResults: StateFlow<List<NavigatorSearchMatch>> = _searchResults
 
     private val _currentSearchIndex = MutableStateFlow(-1)
     val currentSearchIndex: StateFlow<Int> = _currentSearchIndex
 
-    private val _searchNavigationChannel = Channel<Locator>(Channel.BUFFERED)
-    val searchNavigationEvents: Flow<Locator> = _searchNavigationChannel.receiveAsFlow()
+    private val _searchNavigationChannel = Channel<LocatorJson>(Channel.BUFFERED)
 
-    private var publication: Publication? = null
+    /** Emits the [LocatorJson] of the result the host should scroll to, on each next/prev and the first hit. */
+    val searchNavigationEvents: Flow<LocatorJson> = _searchNavigationChannel.receiveAsFlow()
+
+    private var navigator: EpubNavigatorInterface? = null
     private var searchJob: Job? = null
     private var debounceJob: Job? = null
 
     /**
-     * Bind to the open [Publication]. Call once after the book is ready. Passing null is safe
+     * Bind to the open navigator. Call once after the book is ready. Passing null is safe
      * (search will produce empty results). Re-binding clears any in-flight search.
      */
-    fun bind(publication: Publication?) {
-        this.publication = publication
-        // Reset search state for the new book.
+    fun bind(navigator: EpubNavigatorInterface?) {
+        this.navigator = navigator
         _isSearchActive.value = false
         _searchQuery.value = ""
         _searchResults.value = emptyList()
@@ -106,7 +102,7 @@ class SearchController constructor(
         if (results.isEmpty()) return
         val next = (_currentSearchIndex.value + 1).coerceAtMost(results.size - 1)
         _currentSearchIndex.value = next
-        _searchNavigationChannel.trySend(results[next])
+        _searchNavigationChannel.trySend(results[next].locatorJson)
     }
 
     fun prevSearchResult() {
@@ -114,59 +110,43 @@ class SearchController constructor(
         if (results.isEmpty()) return
         val prev = (_currentSearchIndex.value - 1).coerceAtLeast(0)
         _currentSearchIndex.value = prev
-        _searchNavigationChannel.trySend(results[prev])
+        _searchNavigationChannel.trySend(results[prev].locatorJson)
     }
 
     // ---- Internal test helper ------------------------------------------------------------------
 
     /**
-     * Test-only: directly injects results + index, bypassing publication.search().
-     * Not part of the public contract — only visible within the package and tests.
+     * Test-only: directly injects results + index, bypassing [EpubNavigatorInterface.search].
+     * Not part of the public contract — only visible within the module and tests.
      */
-    internal fun setResultsForTest(results: List<Locator>, startIndex: Int) {
+    internal fun setResultsForTest(results: List<NavigatorSearchMatch>, startIndex: Int) {
         _searchResults.value = results
         _currentSearchIndex.value = startIndex
-        if (results.isNotEmpty()) _searchNavigationChannel.trySend(results[startIndex])
+        if (results.isNotEmpty()) _searchNavigationChannel.trySend(results[startIndex].locatorJson)
     }
 
     // ---- Private -------------------------------------------------------------------------------
 
-    @OptIn(ExperimentalReadiumApi::class)
     private suspend fun performSearch(query: String) {
         // Drain any pending navigation events buffered from the previous search.
         while (_searchNavigationChannel.tryReceive().isSuccess) { /* drain */ }
-        val pub = publication ?: return
-        val service = pub.findService(SearchService::class)
-        if (service == null) {
+        val nav = navigator ?: run {
             _searchResults.value = emptyList()
             _currentSearchIndex.value = -1
             return
         }
-        val results = try {
-            withContext(dispatchers.io) {
-                val iterator = service.search(query)
-                val acc = mutableListOf<Locator>()
-                try {
-                    while (true) {
-                        val pageResult = iterator.next()
-                        if (pageResult.isFailure) continue
-                        val page = pageResult.getOrNull() ?: break
-                        acc.addAll(page.locators)
-                    }
-                } finally {
-                    iterator.close()
-                }
-                acc
+        _searchResults.value = emptyList()
+        _currentSearchIndex.value = -1
+        val acc = mutableListOf<NavigatorSearchMatch>()
+        nav.search(query).collect { batch ->
+            if (batch.isEmpty()) return@collect
+            val wasEmpty = acc.isEmpty()
+            acc.addAll(batch)
+            _searchResults.value = acc.toList()
+            if (wasEmpty) {
+                _currentSearchIndex.value = 0
+                _searchNavigationChannel.trySend(acc[0].locatorJson)
             }
-        } catch (_: OutOfMemoryError) {
-            emptyList()
-        }
-        _searchResults.value = results
-        if (results.isEmpty()) {
-            _currentSearchIndex.value = -1
-        } else {
-            _currentSearchIndex.value = 0
-            _searchNavigationChannel.trySend(results[0])
         }
     }
 }

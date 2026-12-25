@@ -124,7 +124,6 @@ import com.riffle.feature.reader.NavigatorPageDirection
 import com.riffle.feature.reader.NavigatorPageLoad
 import com.riffle.feature.reader.NavigatorPosition
 import com.riffle.feature.reader.NavigatorRect
-import com.riffle.feature.reader.NavigatorSearchMatch
 import com.riffle.feature.reader.PositionSaveCoordinator
 import com.riffle.feature.reader.PullBoundaryGestureState
 import com.riffle.feature.reader.ReadaloudSession
@@ -150,6 +149,7 @@ import com.riffle.feature.reader.cadence.CadenceSession
 import com.riffle.feature.reader.cadenceDecoration
 import com.riffle.feature.reader.chapterMapUiState
 import com.riffle.feature.reader.chapterMapVisible
+import com.riffle.feature.reader.controllers.SearchController
 import com.riffle.feature.reader.highlights.ChapterElision
 import com.riffle.feature.reader.highlights.ReaderSource
 import com.riffle.feature.reader.highlights.buildChapterElisionsFromAnnotations
@@ -199,7 +199,6 @@ import com.riffle.shared.generated.resources.ui_could_not_download_book
 import com.riffle.shared.generated.resources.ui_error
 import com.riffle.shared.generated.resources.ui_no_highlights_to_show
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -295,10 +294,6 @@ fun EpubReaderScreen(
     var locatorHref by remember { mutableStateOf<String?>(null) }
     // Full href of the last TOC entry the user explicitly tapped (may include #fragment).
     var lastTocNavigatedHref by remember { mutableStateOf<String?>(null) }
-    var searchOpen by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<NavigatorSearchMatch>>(emptyList()) }
-    var searchJob by remember { mutableStateOf<Job?>(null) }
     var chapterMap by remember { mutableStateOf(ChapterMapUiState.Empty) }
     // Continuous-mode override: the chapter-map cursor position derived from the real-time scroll
     // probe (120 ms cadence), which is more frequent than Readium's 300 ms post-scroll-end
@@ -318,6 +313,16 @@ fun EpubReaderScreen(
     val scope = rememberCoroutineScope()
     val bridge = remember { bridgeFactory.create().also { it.setItemId(item.id) } }
     val navigator = remember(bridge) { ReadiumSwiftNavigator(bridge) }
+
+    // Shared full-text search (#1490): the same SearchController Android drives, bound to this
+    // navigator so queries, debounce, result list and prev/next clamp are identical across platforms.
+    val searchController = remember(navigator) { SearchController(scope) }
+    LaunchedEffect(searchController) { searchController.bind(navigator) }
+    val searchOpen by searchController.isSearchActive.collectAsState()
+    val searchQuery by searchController.searchQuery.collectAsState()
+    val searchResults by searchController.searchResults.collectAsState()
+    val searchResultIndex by searchController.currentSearchIndex.collectAsState()
+
     val spineRef = remember { mutableStateOf(SpinePositions.Empty) }
     val annotationSession = remember(navigator) {
         annotationSessionFactory.create(
@@ -503,7 +508,6 @@ fun EpubReaderScreen(
         )
     }
     val isImmersive by immersiveState.isImmersive.collectAsState()
-    var searchResultIndex by remember { mutableStateOf(0) }
     var footnotePopupState by remember { mutableStateOf<com.riffle.feature.reader.FootnotePopupState?>(null) }
     var returnToPositionTarget by remember { mutableStateOf<String?>(null) }
     // Styles picked on a selection before it is persisted. Applied by `createHighlight`.
@@ -1072,9 +1076,13 @@ fun EpubReaderScreen(
                 )
             },
         )
-        // Navigate to the current result each time the index changes.
-        searchResults.getOrNull(searchResultIndex)?.let { match ->
-            goTo(NavigatorNavigationTarget.ToLocatorJson(match.locatorJson))
+    }
+
+    // Navigation to the current result is driven by the shared SearchController's navigation events
+    // (on first hit and each prev/next), the same path Android's EpubReaderScreen collects.
+    LaunchedEffect(searchController) {
+        searchController.searchNavigationEvents.collect { locatorJson ->
+            goTo(NavigatorNavigationTarget.ToLocatorJson(locatorJson))
         }
     }
 
@@ -1730,9 +1738,9 @@ fun EpubReaderScreen(
             title = item.title,
             isReady = localPath != null,
             onBack = onBack,
-            onSearch = { searchOpen = true; tocOpen = false; annotationsPanelOpen = false },
-            onToc = { tocOpen = !tocOpen; searchOpen = false; annotationsPanelOpen = false },
-            onAnnotations = { annotationsPanelOpen = !annotationsPanelOpen; tocOpen = false; searchOpen = false },
+            onSearch = { searchController.openSearch(); tocOpen = false; annotationsPanelOpen = false },
+            onToc = { tocOpen = !tocOpen; searchController.closeSearch(); annotationsPanelOpen = false },
+            onAnnotations = { annotationsPanelOpen = !annotationsPanelOpen; tocOpen = false; searchController.closeSearch() },
             onFormat = { settingsOpen = true },
             extraActions = {
                 if (prefsForChrome != null &&
@@ -1843,38 +1851,17 @@ fun EpubReaderScreen(
             },
         )
 
-        // Search bar (replaces the BasicTextField list approach — results nav via prev/next).
+        // Search bar (results nav via prev/next). Query debounce, execution, result list and
+        // index clamp are all owned by the shared SearchController (#1490), same as Android.
         if (searchOpen) {
             SharedSearchTopBar(
                 query = searchQuery,
                 resultCount = searchResults.size,
                 currentIndex = searchResultIndex,
-                onQueryChange = { q ->
-                    searchQuery = q
-                    searchResults = emptyList()
-                    searchResultIndex = 0
-                    searchJob?.cancel()
-                    searchJob = null
-                    if (q.length >= 2) {
-                        searchJob = scope.launch {
-                            delay(300)
-                            navigator.search(q).collect { batch ->
-                                searchResults = searchResults + batch
-                            }
-                        }
-                    }
-                },
-                onPrev = {
-                    if (searchResults.isNotEmpty()) {
-                        searchResultIndex = (searchResultIndex - 1 + searchResults.size) % searchResults.size
-                    }
-                },
-                onNext = {
-                    if (searchResults.isNotEmpty()) {
-                        searchResultIndex = (searchResultIndex + 1) % searchResults.size
-                    }
-                },
-                onClose = { searchOpen = false; searchQuery = ""; searchResults = emptyList(); searchResultIndex = 0 },
+                onQueryChange = { q -> searchController.onSearchQueryChanged(q) },
+                onPrev = { searchController.prevSearchResult() },
+                onNext = { searchController.nextSearchResult() },
+                onClose = { searchController.closeSearch() },
                 onNavigateBack = onBack,
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
             )
