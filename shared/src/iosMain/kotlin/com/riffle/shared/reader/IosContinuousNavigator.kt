@@ -29,7 +29,7 @@ class IosContinuousNavigator(
     override fun measureChapterHeightPx(chapterIndex: Int): Int? =
         bridge.measuredHeightPx(chapterIndex).takeIf { it > 0 }
 
-    override fun scrollToY(y: Int, smooth: Boolean) = bridge.scrollToY(y, smooth)
+    override fun scrollToY(y: Int, smooth: Boolean) = bridge.scrollToY(yPx = y, smooth = smooth)
 
     override fun releasePaintGate() = bridge.releasePaintGate()
 

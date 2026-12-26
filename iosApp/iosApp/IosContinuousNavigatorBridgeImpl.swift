@@ -40,8 +40,8 @@ import Riffle
         Int32(scrollView?.seamMeasuredHeightPx(chapterIndex: Int(chapterIndex)) ?? -1)
     }
 
-    func scrollToY(y: Int32, smooth: Bool) {
-        scrollView?.seamScrollToY(Int(y), smooth: smooth)
+    func scrollToY(yPx: Int32, smooth: Bool) {
+        scrollView?.seamScrollToY(Int(yPx), smooth: smooth)
     }
 
     func releasePaintGate() {

@@ -24,7 +24,7 @@ interface IosContinuousNavigatorBridge {
     /** Measured content height in device px, or `-1` before the chapter has measured. */
     fun measuredHeightPx(chapterIndex: Int): Int
 
-    fun scrollToY(y: Int, smooth: Boolean)
+    fun scrollToY(yPx: Int, smooth: Boolean)
 
     fun releasePaintGate()
 

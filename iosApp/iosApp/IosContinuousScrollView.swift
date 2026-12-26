@@ -53,6 +53,8 @@ final class IosContinuousScrollView: UIView {
     private var loadedWebViews: [Int: WKWebView] = [:]
     private var heightMeasured: [Int: Bool] = [:]
 
+    var continuousNavigatorSeam: IosContinuousNavigator?
+
     private var currentPrefs: IosReaderPreferences?
     private var isScrolling = false
     private var hasReportedScrollStart = false
@@ -969,8 +971,8 @@ extension IosContinuousScrollView {
         return Int(slotHeights[index])
     }
 
-    func seamScrollToY(_ y: Int, smooth: Bool) {
-        outerScrollView.setContentOffset(CGPoint(x: 0, y: CGFloat(y)), animated: smooth)
+    func seamScrollToY(_ yPx: Int, smooth: Bool) {
+        outerScrollView.setContentOffset(CGPoint(x: 0, y: CGFloat(yPx)), animated: smooth)
     }
 
     func seamReleasePaintGate() {
