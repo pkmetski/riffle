@@ -14,6 +14,7 @@ internal object AndroidContentDirs {
 
     fun rootFor(namespace: String, filesDir: File, cacheDir: File): File = when (namespace) {
         NS_EPUB_CACHE -> cacheDir.resolve("epubs")
+        NS_EPUB_METADATA_TMP -> cacheDir.resolve("epub-metadata-tmp")
         NS_EPUB_DOWNLOADS -> filesDir.resolve("downloads/epubs")
         NS_PDF_CACHE -> cacheDir.resolve("pdfs")
         NS_PDF_DOWNLOADS -> filesDir.resolve("downloads/pdfs")

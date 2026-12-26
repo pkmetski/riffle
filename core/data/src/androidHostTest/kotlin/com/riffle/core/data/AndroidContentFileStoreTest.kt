@@ -36,6 +36,7 @@ class AndroidContentFileStoreTest {
         val store = AndroidContentFileStore(filesDir = filesDir, cacheDir = cacheDir)
 
         assertEquals(File(cacheDir, "epubs/src/item.epub").absolutePath, store.resolve(NS_EPUB_CACHE, "src/item.epub"))
+        assertEquals(File(cacheDir, "epub-metadata-tmp/src/item.epub").absolutePath, store.resolve(NS_EPUB_METADATA_TMP, "src/item.epub"))
         assertEquals(File(filesDir, "downloads/epubs/src/item.epub").absolutePath, store.resolve(NS_EPUB_DOWNLOADS, "src/item.epub"))
         assertEquals(File(cacheDir, "pdfs/src/item.pdf").absolutePath, store.resolve(NS_PDF_CACHE, "src/item.pdf"))
         assertEquals(File(filesDir, "downloads/pdfs/src/item.pdf").absolutePath, store.resolve(NS_PDF_DOWNLOADS, "src/item.pdf"))

@@ -149,8 +149,13 @@ open class EpubRepositoryImpl(
         }.getOrNull()
     }
 
-    private fun metadataTmpPath(sourceId: String, itemId: String): String =
-        fileStore.resolve(NS_EPUB_METADATA_TMP, "$sourceId/$itemId.epub")
+    // A unique suffix per call: two concurrent metadata extractions of the same item must not
+    // share one temp file (the caller reads + deletes it outside lockFor), or one caller's delete
+    // or re-write would corrupt the other's Readium parse.
+    private fun metadataTmpPath(sourceId: String, itemId: String): String {
+        val token = kotlin.random.Random.nextLong().toULong().toString(16)
+        return fileStore.resolve(NS_EPUB_METADATA_TMP, "$sourceId/$itemId.$token.epub")
+    }
 
     override suspend fun openEpub(item: LibraryItem): EpubOpenResult {
         val download = downloadPath(item.sourceId, item.id).toPath()
