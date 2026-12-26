@@ -4,7 +4,7 @@ import com.riffle.core.data.ToReadRepository
 import com.riffle.core.domain.AudiobookChapter
 import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.models.EbookFormat
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.JvmPdfRepository
 import com.riffle.core.models.Library
 import com.riffle.core.models.LibraryItem
@@ -115,7 +115,7 @@ class LibraryItemDetailViewModelTocTest {
         override suspend fun removeFromToRead(libraryItemId: String, libraryId: String): Boolean = true
     }
 
-    private class FakeEpubRepo : JvmEpubRepository {
+    private class FakeEpubRepo : OpenableEpubRepository {
         override suspend fun openEpub(item: LibraryItem): com.riffle.core.domain.EpubOpenResult = throw UnsupportedOperationException()
         override suspend fun downloadEpub(item: LibraryItem, onProgress: (Long, Long) -> Unit): com.riffle.core.domain.EpubDownloadResult = com.riffle.core.domain.EpubDownloadResult.Success
         override suspend fun removeDownload(sourceId: String, itemId: String) {}

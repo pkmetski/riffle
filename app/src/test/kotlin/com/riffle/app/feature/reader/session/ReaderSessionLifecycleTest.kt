@@ -12,7 +12,7 @@ import com.riffle.core.models.AudiobookIdentityResult
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.EpubRepository
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.ListeningPreferencesStore
@@ -46,7 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
-import java.io.File
+import okio.Path.Companion.toPath
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReaderSessionLifecycleTest {
@@ -86,7 +86,7 @@ class ReaderSessionLifecycleTest {
 
     private class FakeEpubRepository(
         private val outcome: EpubOpenResult,
-    ) : JvmEpubRepository {
+    ) : OpenableEpubRepository {
         override suspend fun openEpub(item: LibraryItem): EpubOpenResult = outcome
         override suspend fun downloadEpub(item: LibraryItem, onProgress: (Long, Long) -> Unit) =
             error("not needed")
@@ -259,7 +259,7 @@ class ReaderSessionLifecycleTest {
     private class RecordingEpubRepository(
         private val outcome: EpubOpenResult,
         private val onOpen: (() -> Unit)? = null,
-    ) : JvmEpubRepository {
+    ) : OpenableEpubRepository {
         var openCalls = 0
         override suspend fun openEpub(item: LibraryItem): EpubOpenResult {
             openCalls++
@@ -281,8 +281,8 @@ class ReaderSessionLifecycleTest {
             items = mapOf(("srv-abs" to "item-1") to ebookItem),
             activeItems = mapOf("item-1" to ebookItem),
         ),
-        epubRepository: JvmEpubRepository = FakeEpubRepository(
-            EpubOpenResult.Success(epubFile = File("/tmp/dummy.epub"), lastPosition = null),
+        epubRepository: OpenableEpubRepository = FakeEpubRepository(
+            EpubOpenResult.Success(epubFile = "/tmp/dummy.epub".toPath(), lastPosition = null),
         ),
         sourceRepository: SourceRepository = FakeServerRepository(activeServer),
         readaloudLinkRepository: ReadaloudLinkRepository = FakeReadaloudLinkRepository(),
@@ -345,7 +345,7 @@ class ReaderSessionLifecycleTest {
     fun `open invokes both itemProgressPuller and epubRepository before resolveReady`() = runTest {
         val puller = RecordingItemProgressPuller {}
         val repo = RecordingEpubRepository(
-            EpubOpenResult.Success(epubFile = File("/tmp/dummy.epub"), lastPosition = null),
+            EpubOpenResult.Success(epubFile = "/tmp/dummy.epub".toPath(), lastPosition = null),
         )
         val (lifecycle, _) = makeLifecycle(epubRepository = repo, itemProgressPuller = puller)
 
@@ -367,7 +367,7 @@ class ReaderSessionLifecycleTest {
             kotlinx.coroutines.delay(60_000L)
         }
         val repo = RecordingEpubRepository(
-            EpubOpenResult.Success(epubFile = File("/tmp/dummy.epub"), lastPosition = null),
+            EpubOpenResult.Success(epubFile = "/tmp/dummy.epub".toPath(), lastPosition = null),
         )
         val (lifecycle, _) = makeLifecycle(epubRepository = repo, itemProgressPuller = slowPuller)
 
@@ -396,7 +396,7 @@ class ReaderSessionLifecycleTest {
         val capturedLocator = mockk<Locator>(relaxed = true)
         val (lifecycle, _) = makeLifecycle(
             epubRepository = FakeEpubRepository(
-                EpubOpenResult.Success(epubFile = File("/tmp/dummy.epub"), lastPosition = null),
+                EpubOpenResult.Success(epubFile = "/tmp/dummy.epub".toPath(), lastPosition = null),
             ),
             itemProgressPuller = puller,
             readingPositionStore = positionStore,
@@ -429,7 +429,7 @@ class ReaderSessionLifecycleTest {
             }
         }
         val repo = RecordingEpubRepository(
-            EpubOpenResult.Success(epubFile = File("/tmp/dummy.epub"), lastPosition = null),
+            EpubOpenResult.Success(epubFile = "/tmp/dummy.epub".toPath(), lastPosition = null),
         )
         val (lifecycle, _) = makeLifecycle(epubRepository = repo, itemProgressPuller = throwingPuller)
 

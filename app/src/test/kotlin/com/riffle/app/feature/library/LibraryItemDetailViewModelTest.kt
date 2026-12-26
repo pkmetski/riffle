@@ -18,7 +18,7 @@ import com.riffle.core.domain.AudiobookCacheRepository
 import com.riffle.core.domain.AudiobookDownloadRepository
 import com.riffle.core.domain.JvmAudiobookCacheRepository
 import com.riffle.core.domain.JvmAudiobookDownloadRepository
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.JvmPdfRepository
 import com.riffle.core.domain.AudiobookDownloadResult
 import com.riffle.core.domain.AudiobookSession
@@ -166,7 +166,7 @@ class LibraryItemDetailViewModelTest {
         // When set, downloadEpub suspends on this gate before completing — models an in-flight
         // download so a test can observe InProgress and then release it.
         private val gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
-    ) : JvmEpubRepository {
+    ) : OpenableEpubRepository {
         private var downloaded = initialDownloaded
         private val cached = cachedIds.toMutableSet()
         override suspend fun openEpub(item: LibraryItem): EpubOpenResult = throw UnsupportedOperationException()

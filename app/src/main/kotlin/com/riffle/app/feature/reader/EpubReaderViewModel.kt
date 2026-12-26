@@ -3894,7 +3894,7 @@ class EpubReaderViewModel constructor(
         container.startBackgroundPrefetch(onAllCached = { epub ->
             // Write the assembled EPUB to the cache store so the book shows as available offline.
             // The guard inside cacheEpub() prevents double-writes on subsequent opens.
-            (epubRepository as? com.riffle.core.domain.JvmEpubRepository)
+            (epubRepository as? com.riffle.core.domain.OpenableEpubRepository)
                 ?.cacheEpub(sourceId, itemId, epub)
         })
         _isLazyPublication.value = true

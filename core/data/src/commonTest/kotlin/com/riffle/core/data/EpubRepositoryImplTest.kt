@@ -11,7 +11,10 @@ import com.riffle.core.catalog.CatalogRoot
 import com.riffle.core.catalog.FacetSelection
 import com.riffle.core.catalog.SortKey
 import com.riffle.core.common.FileStore
+import com.riffle.core.domain.ContentCacheAccessStore
+import com.riffle.core.domain.ContentCacheKey
 import com.riffle.core.domain.EpubDownloadResult
+import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.LibraryItem
@@ -26,6 +29,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EpubRepositoryImplTest {
@@ -195,5 +199,178 @@ class EpubRepositoryImplTest {
         val result = repo(null, tempRoot()).downloadEpub(item) { _, _ -> }
 
         assertTrue(result is EpubDownloadResult.NetworkError, "expected NetworkError when no catalog, got $result")
+    }
+
+    // ─── Lifted open path (#1491) — exercised on both jvmTest and iosSimulatorArm64Test ───
+
+    private class FixedPositionStore(private val value: String?) : ReadingPositionStore {
+        override suspend fun save(sourceId: String, itemId: String, payload: String) {}
+        override suspend fun load(sourceId: String, itemId: String): String? = value
+        override suspend fun loadLocalUpdatedAt(sourceId: String, itemId: String): Long = 0L
+        override suspend fun loadLastSyncedAt(sourceId: String, itemId: String): Long = 0L
+        override suspend fun updateLocalTimestamp(sourceId: String, itemId: String, millis: Long) {}
+        override suspend fun acceptServer(sourceId: String, itemId: String, payload: String, serverStamp: Long) {}
+        override suspend fun markSyncedAt(sourceId: String, itemId: String, stamp: Long) {}
+    }
+
+    private class RecordingAccessStore : ContentCacheAccessStore {
+        val accessed = mutableListOf<ContentCacheKey>()
+        override suspend fun markAccessed(key: ContentCacheKey) { accessed += key }
+        override suspend fun markAccessedAt(key: ContentCacheKey, timestampMs: Long) { accessed += key }
+        override suspend fun lastAccessedAt(key: ContentCacheKey): Long? = null
+        override suspend fun lastAccessedAtBulk(keys: Set<ContentCacheKey>): Map<ContentCacheKey, Long?> = emptyMap()
+        override suspend fun forget(key: ContentCacheKey) {}
+    }
+
+    private fun openableRepo(
+        catalog: Catalog?,
+        root: String,
+        positionStore: ReadingPositionStore = NoOpPositionStore,
+        accessStore: ContentCacheAccessStore = RecordingAccessStore(),
+    ): EpubRepositoryImpl =
+        EpubRepositoryImpl(
+            fileStore = FakeFileStore(root),
+            catalogRegistry = registry(catalog),
+            positionStore = positionStore,
+            contentCacheAccessStore = accessStore,
+        )
+
+    @Test
+    fun openEpubOnCacheMissFetchesCachesAndReturnsSuccess() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val r = openableRepo(catalog, root)
+
+        val result = r.openEpub(item)
+
+        assertTrue(result is EpubOpenResult.Success, "expected Success, got $result")
+        assertEquals(1, catalog.callCount, "a cache miss must issue exactly one fetch")
+        assertTrue(r.isCached(item.sourceId, item.id), "the fetched file must be written to cache")
+        assertTrue(
+            FileSystem.SYSTEM.exists((result as EpubOpenResult.Success).epubFile),
+            "the returned path must exist on disk",
+        )
+    }
+
+    @Test
+    fun openEpubOnCacheHitMakesNoFetch() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val cachePath = "$root/$NS_EPUB_CACHE/source-1/item-1.epub".toPath()
+        FileSystem.SYSTEM.createDirectories(cachePath.parent!!)
+        FileSystem.SYSTEM.write(cachePath) { write(epubBytes) }
+
+        val result = openableRepo(catalog, root).openEpub(item)
+
+        assertTrue(result is EpubOpenResult.Success, "expected Success, got $result")
+        assertEquals(0, catalog.callCount, "a cache hit must not fetch")
+    }
+
+    @Test
+    fun openEpubOnDownloadHitMakesNoFetch() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val downloadPath = "$root/$NS_EPUB_DOWNLOADS/source-1/item-1.epub".toPath()
+        FileSystem.SYSTEM.createDirectories(downloadPath.parent!!)
+        FileSystem.SYSTEM.write(downloadPath) { write(epubBytes) }
+
+        val result = openableRepo(catalog, root).openEpub(item)
+
+        assertTrue(result is EpubOpenResult.Success, "expected Success, got $result")
+        assertEquals(0, catalog.callCount, "a download hit must not fetch")
+    }
+
+    @Test
+    fun openEpubReturnsLastSavedPosition() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val r = openableRepo(catalog, root, positionStore = FixedPositionStore("epubcfi(/6/4!/4/1:0)"))
+
+        val result = r.openEpub(item) as EpubOpenResult.Success
+
+        assertEquals("epubcfi(/6/4!/4/1:0)", result.lastPosition)
+    }
+
+    @Test
+    fun openEpubFreshFetchMarksCacheAccessed() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val accessStore = RecordingAccessStore()
+        openableRepo(catalog, root, accessStore = accessStore).openEpub(item)
+
+        assertEquals(1, accessStore.accessed.size, "a fresh fetch must mark the cache entry accessed")
+        assertEquals(item.sourceId, accessStore.accessed.first().sourceId)
+        assertEquals(item.id, accessStore.accessed.first().itemId)
+    }
+
+    @Test
+    fun openEpubReturnsNetworkErrorWhenNoCatalog() = runTest {
+        val result = openableRepo(null, tempRoot()).openEpub(item)
+
+        assertTrue(result is EpubOpenResult.NetworkError, "expected NetworkError when no catalog, got $result")
+    }
+
+    @Test
+    fun openEpubForMetadataOnCacheMissWritesTemporaryFileWithoutCaching() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val r = openableRepo(catalog, root)
+
+        val result = r.openEpubForMetadata(item) as EpubOpenResult.Success
+
+        assertTrue(result.temporary, "a metadata open on a miss must be temporary")
+        assertTrue(FileSystem.SYSTEM.exists(result.epubFile), "the temp file must exist")
+        assertFalse(r.isCached(item.sourceId, item.id), "metadata open must not populate the cache store")
+        assertFalse(r.isDownloaded(item.sourceId, item.id), "metadata open must not populate the downloads store")
+    }
+
+    @Test
+    fun openEpubForMetadataOnCacheHitReusesCachedFile() = runTest {
+        val catalog = SpyCatalog(epubBytes)
+        val root = tempRoot()
+        val cachePath = "$root/$NS_EPUB_CACHE/source-1/item-1.epub".toPath()
+        FileSystem.SYSTEM.createDirectories(cachePath.parent!!)
+        FileSystem.SYSTEM.write(cachePath) { write(epubBytes) }
+
+        val result = openableRepo(catalog, root).openEpubForMetadata(item) as EpubOpenResult.Success
+
+        assertFalse(result.temporary, "a cache hit must not be temporary")
+        assertEquals(cachePath.toString(), result.epubFile.toString())
+        assertEquals(0, catalog.callCount, "a cache hit must not fetch")
+    }
+
+    @Test
+    fun cacheEpubWritesBytesWhenNotAlreadyLocal() = runTest {
+        val root = tempRoot()
+        val r = openableRepo(null, root)
+
+        r.cacheEpub(item.sourceId, item.id, epubBytes)
+
+        assertTrue(r.isCached(item.sourceId, item.id), "cacheEpub must write to the cache store")
+    }
+
+    @Test
+    fun cacheEpubIsNoopWhenAlreadyDownloaded() = runTest {
+        val root = tempRoot()
+        val r = openableRepo(null, root)
+        val downloadPath = "$root/$NS_EPUB_DOWNLOADS/source-1/item-1.epub".toPath()
+        FileSystem.SYSTEM.createDirectories(downloadPath.parent!!)
+        FileSystem.SYSTEM.write(downloadPath) { write(epubBytes) }
+
+        r.cacheEpub(item.sourceId, item.id, byteArrayOf(9, 9, 9))
+
+        assertFalse(r.isCached(item.sourceId, item.id), "cacheEpub must not write a cache copy when already downloaded")
+    }
+
+    @Test
+    fun loadLastPositionHrefExtractsHrefFromStoredLocator() = runTest {
+        val r = openableRepo(null, tempRoot(), positionStore = FixedPositionStore("{\"href\":\"/OEBPS/ch1.xhtml\",\"locations\":{}}"))
+
+        assertEquals("OEBPS/ch1.xhtml", r.loadLastPositionHref(item.sourceId, item.id))
+    }
+
+    @Test
+    fun loadLastPositionHrefReturnsNullWhenNoPosition() = runTest {
+        assertNull(openableRepo(null, tempRoot()).loadLastPositionHref(item.sourceId, item.id))
     }
 }

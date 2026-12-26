@@ -2,7 +2,7 @@ package com.riffle.app.feature.reader
 
 import com.riffle.core.domain.EpubMetadataExtractor
 import com.riffle.core.domain.EpubOpenResult
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.PublicationMetrics
 import com.riffle.core.domain.PublicationMetricsRepository
 import com.riffle.core.domain.TocRepository
@@ -61,7 +61,7 @@ internal fun countEpubPositionsFromArchive(
 }
 
 class ExtractEpubTocUseCase constructor(
-    private val epubRepository: JvmEpubRepository,
+    private val epubRepository: OpenableEpubRepository,
     private val publicationOpener: PublicationOpener,
     private val assetRetriever: AssetRetriever,
     private val tocRepository: TocRepository,
@@ -108,7 +108,7 @@ class ExtractEpubTocUseCase constructor(
             is EpubOpenResult.Success -> r
             else -> return@withContext Details(matchingCachedEntries.orEmpty(), matchingPositionCount, matchingEpubVersion)
         }
-        val file = opened.epubFile
+        val file = File(opened.epubFile.toString())
 
         try {
             // Use "" as a sentinel meaning "extracted but version attribute absent", so a version-less

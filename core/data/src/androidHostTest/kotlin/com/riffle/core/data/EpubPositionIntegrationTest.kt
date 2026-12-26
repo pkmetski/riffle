@@ -57,7 +57,7 @@ class EpubPositionIntegrationTest {
         source.shutdown()
     }
 
-    private fun buildRepo(): JvmEpubRepositoryImpl {
+    private fun buildRepo(): EpubRepositoryImpl {
         val sourceRepo = object : SourceRepository {
             val activeServer = Source(
                 id = "source-1",
@@ -75,7 +75,7 @@ class EpubPositionIntegrationTest {
             override suspend fun remove(sourceId: String) = Unit
             override suspend fun getSourceVersion(sourceId: String): String? = null
         }
-        return JvmEpubRepositoryImpl(
+        return EpubRepositoryImpl(
             fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepo, mapOf("source-1" to "test-token")),
             positionStore = ReadingPositionStoreImpl(sharedPositionDao, com.riffle.core.domain.TestClock(System.currentTimeMillis())),
@@ -185,7 +185,7 @@ class EpubPositionIntegrationTest {
             override suspend fun remove(sourceId: String) = Unit
             override suspend fun getSourceVersion(sourceId: String): String? = null
         }
-        val repo2 = JvmEpubRepositoryImpl(
+        val repo2 = EpubRepositoryImpl(
             fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(differentActiveSourceRepo, mapOf("source-1" to "test-token", "source-2" to "test-token")),
             positionStore = ReadingPositionStoreImpl(sharedPositionDao, com.riffle.core.domain.TestClock(System.currentTimeMillis())),

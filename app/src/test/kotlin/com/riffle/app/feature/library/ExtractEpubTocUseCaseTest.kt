@@ -5,7 +5,7 @@ import com.riffle.app.feature.reader.ExtractEpubTocUseCase
 import com.riffle.app.feature.reader.countEpubPositionsFromArchive
 import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.EpubRepository
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.PublicationMetrics
 import com.riffle.core.domain.PublicationMetricsRepository
 import com.riffle.core.domain.TocRepository
@@ -22,6 +22,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import okio.Path.Companion.toPath
 import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -46,7 +47,7 @@ import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.streamer.PublicationOpener
 
 class ExtractEpubTocUseCaseTest {
-    private val epubRepository = mockk<JvmEpubRepository>()
+    private val epubRepository = mockk<OpenableEpubRepository>()
     private val publicationOpener = mockk<PublicationOpener>()
     private val assetRetriever = mockk<AssetRetriever>()
     private val tocRepository = mockk<TocRepository>()
@@ -247,7 +248,7 @@ class ExtractEpubTocUseCaseTest {
         coEvery { publicationMetricsRepository.get("srv1", "item1") } returns null
         coEvery { publicationMetricsRepository.save(any(), any(), any()) } returns Unit
         coEvery { epubRepository.openEpubForMetadata(any()) } returns
-            EpubOpenResult.Success(file, null, temporary = true)
+            EpubOpenResult.Success(file.path.toPath(), null, temporary = true)
         coEvery { assetRetriever.retrieve(any<AbsoluteUrl>()) } returns Try.Success(asset)
         coEvery {
             publicationOpener.open(asset, allowUserInteraction = false)

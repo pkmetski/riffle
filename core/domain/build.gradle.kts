@@ -15,6 +15,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.koin.core)
+            // okio.Path is part of EpubOpenResult's public API (the lifted EPUB-open result),
+            // so it is exposed via api rather than implementation.
+            api(libs.okio)
             // Kotlin Multiplatform port of jsoup — used by the shared Ksoup-backed DOM/CFI
             // translators (KsoupEpubCfiTranslator, KsoupEpubChapterDomOps). Replaces the former
             // parallel jvmMain org.jsoup + iosMain ksoup split.

@@ -9,8 +9,10 @@ import com.riffle.core.catalog.CatalogItem
 import com.riffle.core.catalog.CatalogRegistry
 import com.riffle.core.catalog.CatalogRoot
 import com.riffle.core.common.FileStore
+import com.riffle.core.data.EpubRepositoryImpl
 import com.riffle.core.domain.ContentCacheAccessStore
 import com.riffle.core.domain.ContentCacheKey
+import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.Source
@@ -151,10 +153,38 @@ class IosEpubDownloaderTest {
         override suspend fun forSourceId(sourceId: String): Catalog? = catalog
     }
 
+    private object NoopPositionStore : ReadingPositionStore {
+        override suspend fun save(sourceId: String, itemId: String, payload: String) {}
+        override suspend fun load(sourceId: String, itemId: String): String? = null
+        override suspend fun loadLocalUpdatedAt(sourceId: String, itemId: String): Long = 0L
+        override suspend fun loadLastSyncedAt(sourceId: String, itemId: String): Long = 0L
+        override suspend fun updateLocalTimestamp(sourceId: String, itemId: String, millis: Long) {}
+        override suspend fun acceptServer(sourceId: String, itemId: String, payload: String, serverStamp: Long) {}
+        override suspend fun markSyncedAt(sourceId: String, itemId: String, stamp: Long) {}
+    }
+
+    // The remote fetch step delegates to the shared OpenableEpubRepository (#1491); the repo shares
+    // the same CatalogRegistry, FileStore and access store as the downloader so caching and
+    // markAccessed assertions observe a single code path.
+    private fun downloaderFor(
+        catalog: Catalog?,
+        store: FileStore,
+        accessStore: ContentCacheAccessStore,
+    ): IosEpubDownloader {
+        val reg = registry(catalog)
+        val repo = EpubRepositoryImpl(
+            fileStore = store,
+            catalogRegistry = reg,
+            positionStore = NoopPositionStore,
+            contentCacheAccessStore = accessStore,
+        )
+        return IosEpubDownloader(reg, store, accessStore, repo)
+    }
+
     @Test
     fun catalogItemCreatesTheSourceIdSubdirectoryAndReturnsTheCachePath() = runTest {
         val store = TempFileStore()
-        val path = IosEpubDownloader(registry(catalog(epubBytes)), store, RecordingAccessStore()).localPath(catalogItem)
+        val path = downloaderFor(catalog(epubBytes), store, RecordingAccessStore()).localPath(catalogItem)
 
         assertNotNull(path, "localPath must return a non-null path when the catalog delivers bytes")
         assertTrue(
@@ -169,13 +199,13 @@ class IosEpubDownloaderTest {
 
     @Test
     fun catalogItemReturnsNullWhenTheCatalogThrows() = runTest {
-        val path = IosEpubDownloader(registry(failingCatalog()), TempFileStore(), RecordingAccessStore()).localPath(catalogItem)
+        val path = downloaderFor(failingCatalog(), TempFileStore(), RecordingAccessStore()).localPath(catalogItem)
         assertNull(path, "a catalog error must yield null so the reader shows the error UI")
     }
 
     @Test
     fun catalogItemReturnsNullWhenNoCatalogIsRegisteredForTheSource() = runTest {
-        val path = IosEpubDownloader(registry(null), TempFileStore(), RecordingAccessStore()).localPath(catalogItem)
+        val path = downloaderFor(null, TempFileStore(), RecordingAccessStore()).localPath(catalogItem)
         assertNull(path, "no catalog for source must yield null")
     }
 
@@ -193,7 +223,7 @@ class IosEpubDownloaderTest {
             }
             override suspend fun connectivityCheck(): CatalogHealth = CatalogHealth(isReachable = true)
         }
-        val downloader = IosEpubDownloader(registry(countingCatalog), store, RecordingAccessStore())
+        val downloader = downloaderFor(countingCatalog, store, RecordingAccessStore())
 
         val first = downloader.localPath(catalogItem)
         assertNotNull(first, "first call must download and cache")
@@ -210,7 +240,7 @@ class IosEpubDownloaderTest {
     @Test
     fun absItemDownloadsViaCatalogAndCreatesSourceIdSubdirectory() = runTest {
         val store = TempFileStore()
-        val path = IosEpubDownloader(registry(catalog(epubBytes)), store, RecordingAccessStore()).localPath(absItem)
+        val path = downloaderFor(catalog(epubBytes), store, RecordingAccessStore()).localPath(absItem)
 
         assertNotNull(path, "ABS item must return a non-null path when the catalog delivers bytes")
         assertTrue(
@@ -225,7 +255,7 @@ class IosEpubDownloaderTest {
 
     @Test
     fun absItemReturnsNullWhenCatalogThrows() = runTest {
-        val path = IosEpubDownloader(registry(failingCatalog()), TempFileStore(), RecordingAccessStore()).localPath(absItem)
+        val path = downloaderFor(failingCatalog(), TempFileStore(), RecordingAccessStore()).localPath(absItem)
         assertNull(path, "a catalog error on an ABS item must yield null so the reader shows the error UI")
     }
 
@@ -233,7 +263,7 @@ class IosEpubDownloaderTest {
     fun cacheHitCallsMarkAccessed_soCleanerUsesLastReadTimeNotCreationTime() = runTest {
         val store = TempFileStore()
         val accessStore = RecordingAccessStore()
-        val downloader = IosEpubDownloader(registry(catalog(epubBytes)), store, accessStore)
+        val downloader = downloaderFor(catalog(epubBytes), store, accessStore)
 
         downloader.localPath(catalogItem)
         accessStore.accessed.clear()
@@ -249,7 +279,7 @@ class IosEpubDownloaderTest {
     fun freshDownloadCallsMarkAccessed_soCleanerDoesNotEvictJustCachedFile() = runTest {
         val store = TempFileStore()
         val accessStore = RecordingAccessStore()
-        val downloader = IosEpubDownloader(registry(catalog(epubBytes)), store, accessStore)
+        val downloader = downloaderFor(catalog(epubBytes), store, accessStore)
 
         val path = downloader.localPath(catalogItem)
 
