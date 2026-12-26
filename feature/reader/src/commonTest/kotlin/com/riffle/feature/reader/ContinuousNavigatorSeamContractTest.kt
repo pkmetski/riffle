@@ -129,6 +129,10 @@ class ContinuousNavigatorSeamContractTest {
         assertTrue(js.contains("el.textContent="), "replaces content so repeat calls do not stack styles")
         assertTrue(js.contains("\\\"x\\\""), "double quotes in the css are escaped for the JS string literal")
         assertTrue(js.contains("\\n"), "newlines in the css are escaped")
+
+        val withLineSep = continuousSliceCssInjectionJs("a{}\u2028b{}")
+        assertTrue(withLineSep.contains("\\u2028"), "U+2028 is escaped so it cannot break the JS string literal")
+        assertFalse(withLineSep.contains("\u2028"), "no raw line separator survives into the script")
     }
 
     @Test

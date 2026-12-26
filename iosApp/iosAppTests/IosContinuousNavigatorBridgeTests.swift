@@ -60,6 +60,21 @@ final class IosContinuousNavigatorBridgeTests: XCTestCase {
         XCTAssertEqual(view.loadedChapterIndices, before, "append is idempotent for a present slot")
     }
 
+    func testAppendAndEvictAreEdgeOnly() {
+        let view = makeScrollView()
+        let bridge = IosContinuousNavigatorBridgeImpl(scrollView: view)
+        let loaded = view.loadedChapterIndices
+        guard let maxIdx = loaded.max() else { return XCTFail("window should be loaded") }
+
+        bridge.appendSlot(chapterIndex: maxIdx + 5)
+        XCTAssertFalse(view.loadedChapterIndices.contains(maxIdx + 5), "non-edge append is a no-op")
+
+        if loaded.count >= 3, let mid = loaded.sorted().dropFirst().first {
+            bridge.evictSlot(chapterIndex: mid)
+            XCTAssertTrue(view.loadedChapterIndices.contains(mid), "evicting an interior slot is a no-op")
+        }
+    }
+
     func testMeasuredHeightPxUsesSentinelBeforeMeasurement() {
         let view = makeScrollView()
         let bridge = IosContinuousNavigatorBridgeImpl(scrollView: view)

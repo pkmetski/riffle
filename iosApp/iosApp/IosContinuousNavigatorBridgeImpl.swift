@@ -1,14 +1,9 @@
 import UIKit
 import Riffle
 
-/// Swift implementation of `IosContinuousNavigatorBridge` (#1507), backed by an
-/// `IosContinuousScrollView`. A thin delegate: every method forwards to one of the scroll view's
-/// `seam*` accessors. `IosContinuousNavigator` (Kotlin) wraps this to satisfy the shared
-/// `ContinuousNavigatorSeam`.
-///
-/// Holds the scroll view weakly — the view is owned by the Readium bridge's host view hierarchy,
-/// so the navigator must not keep it alive. When the view is gone, reads return the "absent"
-/// sentinels and writes are no-ops.
+/// Swift `IosContinuousNavigatorBridge` (#1507) over `IosContinuousScrollView`'s `seam*` accessors.
+/// Weak scroll-view ref (owned by the Readium bridge's view hierarchy); once gone, reads return the
+/// "absent" sentinels and writes are no-ops.
 @objc final class IosContinuousNavigatorBridgeImpl: NSObject, IosContinuousNavigatorBridge {
 
     private weak var scrollView: IosContinuousScrollView?

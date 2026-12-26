@@ -75,12 +75,7 @@ internal class ContinuousReaderView @JvmOverloads constructor(
         onViewportFractionMeasured = { href, fraction -> onViewportFractionMeasured?.invoke(href, fraction) },
     )
 
-    /**
-     * Continuous reader seam (#1507). Routes the controller's current view operations and this
-     * view's scroll primitives through [com.riffle.feature.reader.ContinuousNavigatorSeam] so the
-     * orchestration decisions lifted to `commonMain` in #1508–#1510 have a platform-neutral surface
-     * to drive. Behaviour-neutral: the controller keeps owning the window; this only exposes it.
-     */
+    /** Continuous-reader seam (#1507) over the controller + scroll port; foundation for #1508–#1510. */
     internal val continuousNavigator: com.riffle.feature.reader.ContinuousNavigatorSeam =
         com.riffle.app.feature.reader.navigator.AndroidContinuousNavigator(
             loadedIndices = { controller.loadedChapterIndices },

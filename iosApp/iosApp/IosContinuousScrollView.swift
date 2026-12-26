@@ -925,10 +925,9 @@ private extension Comparable {
 
 // MARK: - ContinuousNavigatorSeam view operations (#1507)
 //
-// Thin accessors over the existing loadedWebViews / slotOffsets / slotHeights maps and the outer
-// scroll view, exposed so IosContinuousNavigatorBridgeImpl can present them behind the shared
-// ContinuousNavigatorSeam. No new behaviour: appendSlot/evictSlot mirror loadWindow's per-index
-// load/evict, and releasePaintGate reveals the content container (already visible today).
+// Thin accessors over the existing loadedWebViews / slotOffsets / slotHeights maps for
+// IosContinuousNavigatorBridgeImpl. append/evict stay edge-only (contiguous window) to match
+// AndroidContinuousNavigator's semantics.
 
 extension IosContinuousScrollView {
 
@@ -942,6 +941,10 @@ extension IosContinuousScrollView {
 
     func seamAppendSlot(chapterIndex index: Int) {
         guard index >= 0, index < spineHrefs.count, loadedWebViews[index] == nil else { return }
+        let isWindowEdge = loadedWebViews.isEmpty
+            || index == (loadedWebViews.keys.max() ?? index) + 1
+            || index == (loadedWebViews.keys.min() ?? index) - 1
+        guard isWindowEdge else { return }
         let webView = makeWebView()
         loadedWebViews[index] = webView
         contentContainer.addSubview(webView)
@@ -951,6 +954,7 @@ extension IosContinuousScrollView {
 
     func seamEvictSlot(chapterIndex index: Int) {
         guard let webView = loadedWebViews[index] else { return }
+        guard index == loadedWebViews.keys.min() || index == loadedWebViews.keys.max() else { return }
         webView.removeFromSuperview()
         loadedWebViews.removeValue(forKey: index)
         compensationGate.end(index)

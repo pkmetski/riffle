@@ -1,14 +1,9 @@
 package com.riffle.shared.reader
 
 /**
- * Swift-implemented seam over `IosContinuousScrollView`'s per-chapter view operations, consumed by
- * [IosContinuousNavigator] (#1507). Mirrors the [IosEpubNavigatorBridge] pattern: the Swift side
- * (`IosContinuousNavigatorBridgeImpl`) delegates to the scroll view's existing `loadedWebViews`,
- * offset/height maps and scroll ops.
- *
- * Signatures stay primitive (`Int`, `String`) so nothing but value types crosses the Kotlin/Native
- * boundary: loaded indices come back as a comma-separated string, and "absent" is encoded as `-1`
- * rather than null, matching the slim-wire convention the EPUB bridge uses.
+ * Swift-implemented seam over `IosContinuousScrollView` for [IosContinuousNavigator] (#1507).
+ * Signatures stay primitive so only value types cross the K/N boundary: loaded indices as a
+ * comma-separated string, "absent" as `-1`.
  */
 interface IosContinuousNavigatorBridge {
 

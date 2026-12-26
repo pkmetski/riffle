@@ -2689,9 +2689,7 @@ internal class ContinuousWindowController(
         }
     }
 
-    // Continuous navigator seam (#1507): thin exposure of the controller's current view operations
-    // so AndroidContinuousNavigator can present them behind feature:reader's ContinuousNavigatorSeam.
-    // No new behaviour — each routes to the same append/prepend/evict/measure/scroll/paint-gate ops.
+    // Continuous navigator seam (#1507): thin exposure of existing view ops for AndroidContinuousNavigator.
 
     internal val loadedChapterIndices: Set<Int>
         get() = (topIndex until topIndex + webViews.size).toSet()

@@ -4,15 +4,7 @@ import com.riffle.feature.reader.ContinuousNavigatorSeam
 import com.riffle.feature.reader.ContinuousSlotGeometry
 import com.riffle.feature.reader.continuousSliceCssInjectionJs
 
-/**
- * iOS implementation of [ContinuousNavigatorSeam] (#1507). A thin delegate over
- * [IosContinuousNavigatorBridge], which the Swift side backs with `IosContinuousScrollView`'s
- * existing view operations. The Android reference actual is
- * [com.riffle.app.feature.reader.navigator.AndroidContinuousNavigator].
- *
- * Slice CSS is injected through the shared [continuousSliceCssInjectionJs], so both platforms stamp
- * the identical `<style>` element — the parity convergence this seam exists to enable.
- */
+/** iOS [ContinuousNavigatorSeam] actual: thin delegate over the Swift-backed [IosContinuousNavigatorBridge]. */
 class IosContinuousNavigator(
     private val bridge: IosContinuousNavigatorBridge,
 ) : ContinuousNavigatorSeam {
@@ -35,7 +27,7 @@ class IosContinuousNavigator(
         bridge.evaluateChapterJs(chapterIndex, continuousSliceCssInjectionJs(css))
 
     override fun measureChapterHeightPx(chapterIndex: Int): Int? =
-        bridge.measuredHeightPx(chapterIndex).takeIf { it >= 0 }
+        bridge.measuredHeightPx(chapterIndex).takeIf { it > 0 }
 
     override fun scrollToY(y: Int, smooth: Boolean) = bridge.scrollToY(y, smooth)
 
