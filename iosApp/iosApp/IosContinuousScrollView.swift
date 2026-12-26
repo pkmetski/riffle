@@ -922,3 +922,64 @@ private extension Comparable {
         min(max(self, range.lowerBound), range.upperBound)
     }
 }
+
+// MARK: - ContinuousNavigatorSeam view operations (#1507)
+//
+// Thin accessors over the existing loadedWebViews / slotOffsets / slotHeights maps and the outer
+// scroll view, exposed so IosContinuousNavigatorBridgeImpl can present them behind the shared
+// ContinuousNavigatorSeam. No new behaviour: appendSlot/evictSlot mirror loadWindow's per-index
+// load/evict, and releasePaintGate reveals the content container (already visible today).
+
+extension IosContinuousScrollView {
+
+    var seamLoadedSlotIndicesCsv: String {
+        loadedChapterIndices.sorted().map(String.init).joined(separator: ",")
+    }
+
+    var seamViewportHeightPx: Int { Int(outerScrollView.bounds.height) }
+
+    var seamCurrentScrollY: Int { Int(outerScrollView.contentOffset.y) }
+
+    func seamAppendSlot(chapterIndex index: Int) {
+        guard index >= 0, index < spineHrefs.count, loadedWebViews[index] == nil else { return }
+        let webView = makeWebView()
+        loadedWebViews[index] = webView
+        contentContainer.addSubview(webView)
+        positionWebView(webView, at: index)
+        loadChapter(index: index, in: webView)
+    }
+
+    func seamEvictSlot(chapterIndex index: Int) {
+        guard let webView = loadedWebViews[index] else { return }
+        webView.removeFromSuperview()
+        loadedWebViews.removeValue(forKey: index)
+        compensationGate.end(index)
+    }
+
+    func seamEvaluateChapterJs(chapterIndex index: Int, script: String) {
+        loadedWebViews[index]?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    func seamMeasuredHeightPx(chapterIndex index: Int) -> Int {
+        guard index >= 0, index < slotHeights.count, heightMeasured[index] == true else { return -1 }
+        return Int(slotHeights[index])
+    }
+
+    func seamScrollToY(_ y: Int, smooth: Bool) {
+        outerScrollView.setContentOffset(CGPoint(x: 0, y: CGFloat(y)), animated: smooth)
+    }
+
+    func seamReleasePaintGate() {
+        contentContainer.isHidden = false
+    }
+
+    func seamSlotTopPx(chapterIndex index: Int) -> Int {
+        guard loadedWebViews[index] != nil, index >= 0, index < slotOffsets.count else { return -1 }
+        return Int(slotOffsets[index])
+    }
+
+    func seamSlotHeightPx(chapterIndex index: Int) -> Int {
+        guard loadedWebViews[index] != nil, index >= 0, index < slotHeights.count else { return -1 }
+        return Int(slotHeights[index])
+    }
+}

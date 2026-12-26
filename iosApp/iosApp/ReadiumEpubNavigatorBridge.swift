@@ -48,6 +48,9 @@ private let emptySpineJson = "{\"hrefs\":[],\"positionCounts\":[]}"
     var pendingPreferences: EPUBPreferences = EPUBPreferences()
     var cachedLocator: Locator?
     var continuousScrollView: IosContinuousScrollView?
+    /// Shared continuous-reader seam (#1507) over `continuousScrollView`. The behaviour-neutral
+    /// foundation the orchestration lifted to commonMain in #1508–#1510 will drive; built on attach.
+    var continuousNavigator: IosContinuousNavigator?
     var pendingIsContinuousMode = false
     var chapterCache = IosReaderChapterCache(cacheDir: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0])
     var cachedItemId: String = ""

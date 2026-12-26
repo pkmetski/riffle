@@ -88,6 +88,7 @@ extension ReadiumEpubNavigatorBridge {
         }
 
         continuousScrollView = csv
+        continuousNavigator = IosContinuousNavigator(bridge: IosContinuousNavigatorBridgeImpl(scrollView: csv))
 
         // Write path: on background, save the current chapter's bytes + height so the next
         // cold open can serve from cache without reading from the EPUB zip.
