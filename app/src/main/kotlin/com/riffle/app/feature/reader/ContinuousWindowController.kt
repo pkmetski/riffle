@@ -12,6 +12,8 @@ import com.riffle.core.logging.NoopLogger
 import com.riffle.feature.reader.AboveSlotCompensationGate
 import com.riffle.feature.reader.ContinuousMemoryPolicy
 import com.riffle.feature.reader.ContinuousPositionTracker
+import com.riffle.feature.reader.ContinuousSlotGeometry
+import com.riffle.feature.reader.continuousSliceCssInjectionJs
 import org.readium.r2.shared.publication.Publication
 import com.riffle.feature.reader.AnnotationHighlight
 
@@ -2686,6 +2688,43 @@ internal class ContinuousWindowController(
             ContinuousPositionTracker.ChapterSlot(wv.chapterHref, top, h).also { top += h }
         }
     }
+
+    // Continuous navigator seam (#1507): thin exposure of existing view ops for AndroidContinuousNavigator.
+
+    internal val loadedChapterIndices: Set<Int>
+        get() = (topIndex until topIndex + webViews.size).toSet()
+
+    internal fun seamAppendSlot(chapterIndex: Int) {
+        if (chapterIndex in topIndex until topIndex + webViews.size) return
+        when {
+            webViews.isEmpty() -> appendChapter(chapterIndex)
+            chapterIndex == topIndex + webViews.size -> appendChapter(chapterIndex)
+            chapterIndex == topIndex - 1 -> prependChapter(chapterIndex)
+        }
+    }
+
+    internal fun seamEvictSlot(chapterIndex: Int) {
+        if (webViews.isEmpty()) return
+        when (chapterIndex) {
+            topIndex -> removeTop()
+            topIndex + webViews.size - 1 -> removeBottom()
+        }
+    }
+
+    internal fun seamInjectSliceCss(chapterIndex: Int, css: String) {
+        val wv = webViews.getOrNull(chapterIndex - topIndex) ?: return
+        wv.evaluateJavascript(continuousSliceCssInjectionJs(css), null as ((String?) -> Unit)?)
+    }
+
+    internal fun seamMeasuredHeightPx(chapterIndex: Int): Int? =
+        measuredHeights.getOrNull(chapterIndex - topIndex)?.takeIf { it > 0 }
+
+    internal fun seamSlotGeometry(chapterIndex: Int): ContinuousSlotGeometry? {
+        val slot = buildWindow().getOrNull(chapterIndex - topIndex) ?: return null
+        return ContinuousSlotGeometry(topPx = slot.top, heightPx = slot.height)
+    }
+
+    internal fun seamReleasePaintGate() = releasePaintGate()
 
     private fun webViewIndexFor(href: String): Int? {
         val i = webViews.indexOfFirst { it.chapterHref == href }

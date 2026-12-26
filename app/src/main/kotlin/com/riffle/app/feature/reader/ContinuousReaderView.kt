@@ -75,6 +75,21 @@ internal class ContinuousReaderView @JvmOverloads constructor(
         onViewportFractionMeasured = { href, fraction -> onViewportFractionMeasured?.invoke(href, fraction) },
     )
 
+    /** Continuous-reader seam (#1507) over the controller + scroll port; foundation for #1508–#1510. */
+    internal val continuousNavigator: com.riffle.feature.reader.ContinuousNavigatorSeam =
+        com.riffle.app.feature.reader.navigator.AndroidContinuousNavigator(
+            loadedIndices = { controller.loadedChapterIndices },
+            viewportHeight = { port.viewportHeightPx },
+            scrollY = { port.currentScrollY },
+            appendSlotOp = { index -> controller.seamAppendSlot(index) },
+            evictSlotOp = { index -> controller.seamEvictSlot(index) },
+            injectSliceCssOp = { index, css -> controller.seamInjectSliceCss(index, css) },
+            measureChapterHeightOp = { index -> controller.seamMeasuredHeightPx(index) },
+            scrollToYOp = { y, smooth -> if (smooth) port.smoothScrollTo(y) else port.scrollTo(y) },
+            releasePaintGateOp = { controller.seamReleasePaintGate() },
+            slotGeometryOp = { index -> controller.seamSlotGeometry(index) },
+        )
+
     /**
      * Chapters kept behind the viewport before the sliding window shifts forward. Full-book
      * continuous mode uses the controller's memory-capped default (1); the elided (Highlights-

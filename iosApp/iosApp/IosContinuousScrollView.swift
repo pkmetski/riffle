@@ -53,6 +53,8 @@ final class IosContinuousScrollView: UIView {
     private var loadedWebViews: [Int: WKWebView] = [:]
     private var heightMeasured: [Int: Bool] = [:]
 
+    var continuousNavigatorSeam: IosContinuousNavigator?
+
     private var currentPrefs: IosReaderPreferences?
     private var isScrolling = false
     private var hasReportedScrollStart = false
@@ -920,5 +922,70 @@ final class IosAboveSlotCompensationGate {
 private extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+// MARK: - ContinuousNavigatorSeam view operations (#1507)
+//
+// Thin accessors over the existing loadedWebViews / slotOffsets / slotHeights maps for
+// IosContinuousNavigatorBridgeImpl. append/evict stay edge-only (contiguous window) to match
+// AndroidContinuousNavigator's semantics.
+
+extension IosContinuousScrollView {
+
+    var seamLoadedSlotIndicesCsv: String {
+        loadedChapterIndices.sorted().map(String.init).joined(separator: ",")
+    }
+
+    var seamViewportHeightPx: Int { Int(outerScrollView.bounds.height) }
+
+    var seamCurrentScrollY: Int { Int(outerScrollView.contentOffset.y) }
+
+    func seamAppendSlot(chapterIndex index: Int) {
+        guard index >= 0, index < spineHrefs.count, loadedWebViews[index] == nil else { return }
+        let isWindowEdge = loadedWebViews.isEmpty
+            || index == (loadedWebViews.keys.max() ?? index) + 1
+            || index == (loadedWebViews.keys.min() ?? index) - 1
+        guard isWindowEdge else { return }
+        let webView = makeWebView()
+        loadedWebViews[index] = webView
+        contentContainer.addSubview(webView)
+        positionWebView(webView, at: index)
+        loadChapter(index: index, in: webView)
+    }
+
+    func seamEvictSlot(chapterIndex index: Int) {
+        guard let webView = loadedWebViews[index] else { return }
+        guard index == loadedWebViews.keys.min() || index == loadedWebViews.keys.max() else { return }
+        webView.removeFromSuperview()
+        loadedWebViews.removeValue(forKey: index)
+        compensationGate.end(index)
+    }
+
+    func seamEvaluateChapterJs(chapterIndex index: Int, script: String) {
+        loadedWebViews[index]?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    func seamMeasuredHeightPx(chapterIndex index: Int) -> Int {
+        guard index >= 0, index < slotHeights.count, heightMeasured[index] == true else { return -1 }
+        return Int(slotHeights[index])
+    }
+
+    func seamScrollToY(_ yPx: Int, smooth: Bool) {
+        outerScrollView.setContentOffset(CGPoint(x: 0, y: CGFloat(yPx)), animated: smooth)
+    }
+
+    func seamReleasePaintGate() {
+        contentContainer.isHidden = false
+    }
+
+    func seamSlotTopPx(chapterIndex index: Int) -> Int {
+        guard loadedWebViews[index] != nil, index >= 0, index < slotOffsets.count else { return -1 }
+        return Int(slotOffsets[index])
+    }
+
+    func seamSlotHeightPx(chapterIndex index: Int) -> Int {
+        guard loadedWebViews[index] != nil, index >= 0, index < slotHeights.count else { return -1 }
+        return Int(slotHeights[index])
     }
 }
