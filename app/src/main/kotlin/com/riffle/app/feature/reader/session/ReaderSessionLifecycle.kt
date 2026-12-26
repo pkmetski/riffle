@@ -11,7 +11,7 @@ import com.riffle.core.models.AudioIdentity
 import com.riffle.core.domain.AudioIdentityResolver
 import com.riffle.core.domain.AudioPlaybackPreferencesStore
 import com.riffle.core.domain.EpubOpenResult
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.ListeningPreferencesStore
@@ -48,7 +48,7 @@ class ReaderSessionLifecycle constructor(
     private val openPublication: suspend (File) -> Publication?,
     private val cfiStringToLocator: suspend (String) -> Locator?,
     private val libraryObserver: LibraryObserver,
-    private val epubRepository: JvmEpubRepository,
+    private val epubRepository: OpenableEpubRepository,
     private val sourceRepository: SourceRepository,
     private val readaloudLinkRepository: ReadaloudLinkRepository,
     private val audioIdentityResolver: AudioIdentityResolver,
@@ -155,11 +155,12 @@ class ReaderSessionLifecycle constructor(
                 epubResult is EpubOpenResult.Offline -> OpenOutcome.Error("Book not available offline")
                 else -> {
                     epubResult as EpubOpenResult.Success
-                    val pub = openPublication(epubResult.epubFile)
+                    val resolvedFile = File(epubResult.epubFile.toString())
+                    val pub = openPublication(resolvedFile)
                     if (pub == null) {
                         OpenOutcome.Error("Failed to open EPUB")
                     } else {
-                        epubFile = epubResult.epubFile
+                        epubFile = resolvedFile
                         // Re-read position after puller completes — position captured concurrently
                         // with the puller may be stale (the puller's DB write wins).
                         val lastPosition = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

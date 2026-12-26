@@ -12,7 +12,7 @@ import com.riffle.core.domain.CbzRepository
 import com.riffle.core.domain.EpubDownloadResult
 import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.EpubRepository
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.common.Clock
 import com.riffle.core.domain.LibraryItemOfflineAvailabilityImpl
 import com.riffle.core.domain.LibraryObserver
@@ -172,7 +172,7 @@ class LibraryFilterEngineThreadingTest {
     @Test
     fun `offline availability sweep runs on the compute dispatcher, never the collector thread`() = runTest {
         val sweepThreads = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-        val recordingEpubRepo = object : JvmEpubRepository {
+        val recordingEpubRepo = object : OpenableEpubRepository {
             override suspend fun openEpub(item: LibraryItem) = EpubOpenResult.Offline
             override suspend fun downloadEpub(item: LibraryItem, onProgress: (Long, Long) -> Unit) = EpubDownloadResult.Success
             override suspend fun removeDownload(sourceId: String, itemId: String) {}

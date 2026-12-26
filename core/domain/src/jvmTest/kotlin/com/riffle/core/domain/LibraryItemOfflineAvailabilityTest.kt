@@ -33,7 +33,7 @@ class LibraryItemOfflineAvailabilityTest {
     )
 
     private fun availability(
-        epubRepository: JvmEpubRepository = FakeEpubRepository(),
+        epubRepository: OpenableEpubRepository = FakeEpubRepository(),
         pdfRepository: JvmPdfRepository = FakePdfRepository(),
         cbzRepository: JvmCbzRepository = FakeCbzRepository(),
         audiobookDownloadRepository: JvmAudiobookDownloadRepository = FakeAudiobookDownloadRepository(),
@@ -186,7 +186,7 @@ class LibraryItemOfflineAvailabilityTest {
     private class FakeEpubRepository(
         private val downloaded: Boolean = false,
         private val cached: Boolean = false,
-    ) : JvmEpubRepository {
+    ) : OpenableEpubRepository {
         override fun isDownloaded(sourceId: String, itemId: String) = downloaded
         override fun isCached(sourceId: String, itemId: String) = cached
         override suspend fun openEpub(item: LibraryItem) = error("unused")

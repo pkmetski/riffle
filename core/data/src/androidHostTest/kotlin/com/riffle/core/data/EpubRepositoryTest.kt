@@ -3,7 +3,7 @@ package com.riffle.core.data
 import com.riffle.core.domain.DefaultDispatcherProvider
 import com.riffle.core.domain.EpubDownloadResult
 import com.riffle.core.domain.EpubOpenResult
-import com.riffle.core.domain.JvmEpubRepository
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.LocalAvailabilityEvents
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.SourceRepository
@@ -44,7 +44,7 @@ class EpubRepositoryTest {
     private lateinit var cacheStore: LocalStoreImpl
     private lateinit var downloadsStore: LocalStoreImpl
     private lateinit var positionStore: FakePositionStore
-    private lateinit var repo: JvmEpubRepository
+    private lateinit var repo: OpenableEpubRepository
 
     private val epubBytes = "PK fake epub content".toByteArray()
 
@@ -58,7 +58,7 @@ class EpubRepositoryTest {
         downloadsStore = LocalStoreImpl(downloadsDir, ".epub", com.riffle.core.domain.DefaultDispatcherProvider)
         positionStore = FakePositionStore()
         val sourceRepo = fakeServerRepository(source.url("/").toString().trimEnd('/'))
-        repo = JvmEpubRepositoryImpl(
+        repo = EpubRepositoryImpl(
             fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepo, mapOf("source-1" to "test-token")),
             positionStore = positionStore,
@@ -164,7 +164,7 @@ class EpubRepositoryTest {
     @Test
     fun `openEpub with cache miss notifies local availability changed`() = runTest {
         val events = RecordingLocalAvailabilityEvents()
-        repo = JvmEpubRepositoryImpl(
+        repo = EpubRepositoryImpl(
             fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(fakeServerRepository(source.url("/").toString().trimEnd('/')), mapOf("source-1" to "test-token")),
             positionStore = positionStore,
@@ -183,12 +183,12 @@ class EpubRepositoryTest {
         val result = repo.openEpubForMetadata(item()) as EpubOpenResult.Success
 
         assertTrue(result.temporary)
-        assertTrue(result.epubFile.exists())
+        assertTrue(java.io.File(result.epubFile.toString()).exists())
         assertEquals(1, source.requestCount)
         assertFalse(repo.isCached("source-1", "item-1"))
         assertFalse(repo.isDownloaded("source-1", "item-1"))
 
-        result.epubFile.delete()
+        java.io.File(result.epubFile.toString()).delete()
     }
 
     @Test
@@ -197,7 +197,7 @@ class EpubRepositoryTest {
         val result = repo.openEpubForMetadata(item()) as EpubOpenResult.Success
 
         assertFalse(result.temporary)
-        assertEquals(cached, result.epubFile)
+        assertEquals(cached.absolutePath, result.epubFile.toString())
         assertEquals(0, source.requestCount)
     }
 
@@ -425,8 +425,8 @@ class EpubRepositoryTest {
         serverType = ServerType.AUDIOBOOKSHELF,
     )
 
-    private fun repoWith(sourceRepository: SourceRepository, tokens: Map<String, String>): JvmEpubRepository =
-        JvmEpubRepositoryImpl(
+    private fun repoWith(sourceRepository: SourceRepository, tokens: Map<String, String>): OpenableEpubRepository =
+        EpubRepositoryImpl(
             fileStore = TestNamespaceFileStore(mapOf(NS_EPUB_DOWNLOADS to downloadsDir, NS_EPUB_CACHE to cacheDir)),
             catalogRegistry = TestCatalogRegistry(sourceRepository, tokens),
             positionStore = positionStore,

@@ -60,6 +60,7 @@ import com.riffle.core.data.DeviceLabelStoreImpl
 import com.riffle.core.data.DeviceMetaSentinelWriter
 import com.riffle.core.data.DownloadsRepositoryImpl
 import com.riffle.core.data.EmphasisPreferencesStoreImpl
+import com.riffle.core.data.EpubRepositoryImpl
 import com.riffle.core.data.FilesdirFileStore
 import com.riffle.core.data.FormattingPreferencesStoreImpl
 import com.riffle.core.data.FormattingPreferencesStoreProviderImpl
@@ -67,7 +68,6 @@ import com.riffle.core.data.HighlightColorPreferencesStoreImpl
 import com.riffle.core.data.HighlightsResumeStoreImpl
 import com.riffle.core.data.ItemProgressPuller
 import com.riffle.core.data.JvmCbzRepositoryImpl
-import com.riffle.core.data.JvmEpubRepositoryImpl
 import com.riffle.core.data.JvmPdfRepositoryImpl
 import com.riffle.core.data.KeystoreEncryptedKeyValueStore
 import com.riffle.core.data.KeystoreTokenStorage
@@ -208,7 +208,6 @@ import com.riffle.core.domain.HighlightColorPreferencesStore
 import com.riffle.core.domain.HighlightsResumeStore
 import com.riffle.core.domain.JvmAudiobookCacheRepository
 import com.riffle.core.domain.JvmCbzRepository
-import com.riffle.core.domain.JvmEpubRepository
 import com.riffle.core.domain.JvmPdfRepository
 import com.riffle.core.domain.JvmReadaloudAudioRepository
 import com.riffle.core.domain.LastOpenedLibraryStore
@@ -223,6 +222,7 @@ import com.riffle.core.domain.LibraryVisibilityPreferencesStore
 import com.riffle.core.domain.ListeningPreferencesStore
 import com.riffle.core.domain.LocalAvailabilityEvents
 import com.riffle.core.domain.LocalStore
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.PdfRepository
 import com.riffle.core.domain.ProgressReconciler
 import com.riffle.core.domain.PublicationMetricsRepository
@@ -751,8 +751,8 @@ private val coreDataRepositoriesModule = module {
     single<PublicationMetricsRepository> { PublicationMetricsRepositoryImpl(get(), get(), get(), get()) }
     single<AnnotationsLibraryRepository> { AnnotationsLibraryRepositoryImpl(get(), get(), get()) }
 
-    single<JvmEpubRepository> {
-        JvmEpubRepositoryImpl(
+    single<OpenableEpubRepository> {
+        EpubRepositoryImpl(
             fileStore = get<AndroidContentFileStore>(),
             catalogRegistry = get(),
             positionStore = get(),
@@ -760,7 +760,7 @@ private val coreDataRepositoriesModule = module {
             contentCacheAccessStore = get(),
         )
     }
-    single<EpubRepository> { get<JvmEpubRepository>() }
+    single<EpubRepository> { get<OpenableEpubRepository>() }
 
     single<JvmPdfRepository> {
         JvmPdfRepositoryImpl(

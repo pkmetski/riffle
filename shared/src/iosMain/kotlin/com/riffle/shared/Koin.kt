@@ -131,6 +131,7 @@ import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryItemOfflineAvailabilityImpl
 import com.riffle.core.domain.LibraryVisibilityPreferencesStore
 import com.riffle.core.domain.LocalAvailabilityEvents
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.PdfRepository
 import com.riffle.core.domain.PublicationMetricsRepository
 import com.riffle.core.domain.ReadaloudAudioRepository
@@ -537,7 +538,7 @@ private fun iosLibraryModule(
 
     // EPUB reader
     single<IosEpubNavigatorBridgeFactory> { navigatorBridgeFactory }
-    single { IosEpubDownloader(get(), get(), get()) }
+    single { IosEpubDownloader(get(), get(), get(), get()) }
     single<IosPublicationInspector> { publicationInspector }
     single<IosElidedPdfBridge> { elidedPdfBridge }
     single { TocRepositoryImpl(get(), get()) }
@@ -1074,9 +1075,16 @@ private fun iosLibraryModule(
     single<AnnotationsLibraryRepository> { AnnotationsLibraryRepositoryImpl(annotationDao = get(), libraryItemDao = get(), sourceRepository = get()) }
 
     // LibraryItemDetailViewModel dependencies — real implementations on iOS
-    single<EpubRepository> {
-        EpubRepositoryImpl(fileStore = get(), catalogRegistry = get(), positionStore = get(), localAvailabilityEvents = get())
+    single<OpenableEpubRepository> {
+        EpubRepositoryImpl(
+            fileStore = get(),
+            catalogRegistry = get(),
+            positionStore = get(),
+            localAvailabilityEvents = get(),
+            contentCacheAccessStore = get(),
+        )
     }
+    single<EpubRepository> { get<OpenableEpubRepository>() }
     single<EbookCfiTranslatorFactory> { IosEbookCfiTranslatorFactory(get()) }
     single<PdfRepository> {
         PdfRepositoryImpl(fileStore = get(), catalogRegistry = get(), positionStore = get(), localAvailabilityEvents = get())
