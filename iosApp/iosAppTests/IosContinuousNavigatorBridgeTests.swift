@@ -66,11 +66,11 @@ final class IosContinuousNavigatorBridgeTests: XCTestCase {
         let loaded = view.loadedChapterIndices
         guard let maxIdx = loaded.max() else { return XCTFail("window should be loaded") }
 
-        bridge.appendSlot(chapterIndex: maxIdx + 5)
+        bridge.appendSlot(chapterIndex: Int32(maxIdx + 5))
         XCTAssertFalse(view.loadedChapterIndices.contains(maxIdx + 5), "non-edge append is a no-op")
 
         if loaded.count >= 3, let mid = loaded.sorted().dropFirst().first {
-            bridge.evictSlot(chapterIndex: mid)
+            bridge.evictSlot(chapterIndex: Int32(mid))
             XCTAssertTrue(view.loadedChapterIndices.contains(mid), "evicting an interior slot is a no-op")
         }
     }
@@ -101,7 +101,7 @@ final class IosContinuousNavigatorBridgeTests: XCTestCase {
         view.simulateHeightMeasuredForTest(href: "chapter1.xhtml", heightPx: 4000)
         let bridge = IosContinuousNavigatorBridgeImpl(scrollView: view)
 
-        bridge.scrollToY(y: 300, smooth: false)
+        bridge.scrollToY(yPx: 300, smooth: false)
         XCTAssertEqual(bridge.currentScrollY(), 300)
     }
 
