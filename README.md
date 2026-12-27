@@ -88,7 +88,7 @@ Riffle lets you browse your library, read EPUB, PDF, and CBZ files, listen to au
 - Attach notes to highlights for personal commentary
 - Bookmark pages for quick return
 - Search across all highlights, notes, and bookmarks in your library
-- Highlights, notes, and bookmarks sync across devices automatically for Audiobookshelf users; Komga users can optionally configure a WebDAV server for the same.
+- Highlights, notes, and bookmarks sync across devices automatically for Audiobookshelf and Kavita users (Kavita syncs natively against the server); Komga users can optionally configure a WebDAV server for the same.
 - Reading and listening progress for Chitanka and Project Gutenberg syncs across devices via an optional WebDAV server — configure once and your position follows you to every device
 
 ### Listening
@@ -105,6 +105,7 @@ Riffle lets you browse your library, read EPUB, PDF, and CBZ files, listen to au
 ### Sources
 - **Audiobookshelf** and **Storyteller** self-hosted servers — full read, listen, and sync
 - **Komga** self-hosted server — browse, read, and sync comics, manga, and ebooks (EPUB, PDF, CBZ) from any [Komga](https://komga.org/) instance with Basic-auth credentials; page-based reading progress syncs bidirectionally across devices; annotation sync available via optional WebDAV
+- **Kavita** self-hosted server — browse, read, and sync comics, manga, and ebooks (EPUB, PDF, CBZ) from any [Kavita](https://www.kavitareader.com/) instance using an API key; page-based reading progress syncs bidirectionally across devices; highlights, notes, and bookmarks sync natively against the server, shared across every device signed in to the same account
 - **Chitanka** (chitanka.info + gramofonche.chitanka.info) — anonymous, zero-config access to the Bulgarian public catalogue of EPUB ebooks and MP3 audiobooks; browsable by category, genre, and series; reading and listening progress syncs across devices via optional WebDAV
 - **Project Gutenberg** (via Gutendex) — anonymous, zero-config access to ~70,000 public-domain EPUBs; browsable by language, subject, and author; reading progress syncs across devices via optional WebDAV
 - **O'Reilly** — read or listen to any title in your O'Reilly subscription; ebook chapters stream on demand and cache locally for instant re-reads; audiobooks stream via Kaltura with per-chapter progress; books download to device for offline access
@@ -135,7 +136,7 @@ Riffle lets you browse your library, read EPUB, PDF, and CBZ files, listen to au
 ## Requirements
 
 - Android 7.0 (API 24) or higher
-- One or more of: a running [Audiobookshelf](https://www.audiobookshelf.org/), [Storyteller](https://storyteller-platform.gitlab.io/storyteller), or [Komga](https://komga.org/) server, internet access for Chitanka or Project Gutenberg, or EPUB, PDF, or CBZ files on your device
+- One or more of: a running [Audiobookshelf](https://www.audiobookshelf.org/), [Storyteller](https://storyteller-platform.gitlab.io/storyteller), [Komga](https://komga.org/), or [Kavita](https://www.kavitareader.com/) server, internet access for Chitanka or Project Gutenberg, or EPUB, PDF, or CBZ files on your device
 
 ## Distribution
 
