@@ -221,6 +221,63 @@ final class IosContinuousScrollViewSeamTests: XCTestCase {
         view.webView(WKWebView(), decidePolicyFor: mockAction) { pol in policy = pol }
         XCTAssertEqual(policy, .cancel, "Internal epub link should be cancelled (handled by navigateTo)")
     }
+
+    // MARK: - #1508: window/eviction decisions routed through the shared ContinuousWindowPolicy
+
+    /// Opening mid-spine loads exactly the shared policy's radius window (centre ± radius), driving
+    /// IosContinuousScrollView.loadWindow through ContinuousWindowPolicy.windowBounds. iOS counterpart
+    /// of the Android ChapterWindowManager/ContinuousWindowController window coverage; the pure
+    /// decision is also pinned by ContinuousWindowPolicyTest on iosSimulatorArm64Test.
+    func testWindowLoadsRadiusAroundInitialChapterViaSharedPolicy() {
+        let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.setupSlots(
+            spineHrefs: ["c0.xhtml", "c1.xhtml", "c2.xhtml", "c3.xhtml", "c4.xhtml", "c5.xhtml"],
+            initialHref: "c3.xhtml",
+            initialProgression: 0,
+            prefs: makePrefs()
+        )
+        view.layoutIfNeeded()
+        XCTAssertEqual(
+            view.loadedChapterIndices, Set([1, 2, 3, 4, 5]),
+            "Opening at index 3 must load the shared policy radius window 3 ± 2"
+        )
+    }
+
+    /// The radius window clamps to the spine start when opening at chapter 0.
+    func testWindowClampsAtSpineStartViaSharedPolicy() {
+        let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.setupSlots(
+            spineHrefs: ["c0.xhtml", "c1.xhtml", "c2.xhtml", "c3.xhtml", "c4.xhtml", "c5.xhtml"],
+            initialHref: "c0.xhtml",
+            initialProgression: 0,
+            prefs: makePrefs()
+        )
+        view.layoutIfNeeded()
+        XCTAssertEqual(
+            view.loadedChapterIndices, Set([0, 1, 2]),
+            "Opening at index 0 must clamp the shared policy window to [0, radius]"
+        )
+    }
+
+    /// Drives the shared eviction-guard decision on the iOS runtime through the exact Swift interop
+    /// IosContinuousScrollView.loadWindow uses: the pending initial chapter is never evicted while it
+    /// is outside the window and its initial scroll has not been applied, but is once it has.
+    func testSharedPolicyEvictionGuardKeepsPendingInitialChapter() {
+        let bounds = ContinuousWindowPolicy.companion.windowBounds(centerIndex: 0, spineCount: 20)
+        let pending: Int32 = 12
+        XCTAssertFalse(
+            ContinuousWindowPolicy.companion.shouldEvictSlot(
+                index: pending, bounds: bounds, pendingInitialIndex: pending, initialScrollApplied: false
+            ),
+            "pending initial chapter must survive until its initial scroll lands"
+        )
+        XCTAssertTrue(
+            ContinuousWindowPolicy.companion.shouldEvictSlot(
+                index: pending, bounds: bounds, pendingInitialIndex: pending, initialScrollApplied: true
+            ),
+            "once the initial scroll is applied the pending exemption drops"
+        )
+    }
 }
 
 // MARK: - R-08: IosAboveSlotCompensationGate unit tests

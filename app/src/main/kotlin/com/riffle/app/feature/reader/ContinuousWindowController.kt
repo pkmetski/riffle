@@ -13,6 +13,7 @@ import com.riffle.feature.reader.AboveSlotCompensationGate
 import com.riffle.feature.reader.ContinuousMemoryPolicy
 import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.feature.reader.ContinuousSlotGeometry
+import com.riffle.feature.reader.ContinuousWindowPolicy
 import com.riffle.feature.reader.continuousSliceCssInjectionJs
 import org.readium.r2.shared.publication.Publication
 import com.riffle.feature.reader.AnnotationHighlight
@@ -21,7 +22,7 @@ import com.riffle.feature.reader.AnnotationHighlight
  * The sliding-window state machine behind [ContinuousReaderView].
  *
  * Owns `topIndex`, the live `webViews` list, the parallel `measuredHeights`, the pending-initial-
- * scroll / landing-hold / reapply state, the [ChapterWindowManager] shift decisions, the recycled-
+ * scroll / landing-hold / reapply state, the [ContinuousWindowPolicy] shift decisions, the recycled-
  * WebView pool, and the append/prepend/remove chapter operations. Talks to [NestedScrollView]-flavour
  * scroll primitives via [ContinuousScrollPort] so the algorithm is decoupled from the concrete View —
  * a first step toward JVM-testing the window state in isolation (issue #390).
@@ -119,7 +120,7 @@ internal class ContinuousWindowController(
         internal const val PAGE_SCROLL_DURATION_MS = 300
 
         /**
-         * Upper bound on the loaded window when [ChapterWindowManager.Decision.AppendOnly] is
+         * Upper bound on the loaded window when [ContinuousWindowPolicy.Decision.AppendOnly] is
          * growing it to escape a fits-in-viewport wall-off. Real front-matter sequences (praise,
          * "selected works from…", title, copyright, dedication, contents, author's note) top out
          * well under this; the cap only exists to prevent a pathological all-tiny-chapters book
@@ -326,7 +327,7 @@ internal class ContinuousWindowController(
     private var shiftPending = false
 
     /** Owns the shift-direction algorithm and the justShiftedForward oscillation guard. */
-    private val windowManager = ChapterWindowManager(DEFAULT_CHAPTERS_BEHIND)
+    private val windowManager = ContinuousWindowPolicy(DEFAULT_CHAPTERS_BEHIND)
 
     /**
      * Direction of the active manual navigation. A short part-title page can leave the viewport
@@ -905,7 +906,7 @@ internal class ContinuousWindowController(
      * off globally and [syncChapterPreRaster] re-enables it only for short boundary chapters.
      */
     private val globalPreRasterEnabled: Boolean by lazy {
-        ContinuousMemoryPolicy.shouldEnableOffscreenPreRaster(
+        ContinuousWindowPolicy.shouldEnableOffscreenPreRaster(
             totalMemoryBytes = deviceTotalMemoryBytes(context),
             isLowRamDevice = deviceIsLowRam(context),
             isEmulator = deviceIsEmulator(),
@@ -932,7 +933,7 @@ internal class ContinuousWindowController(
             if (!sliceDefs.containsKey(wv)) {
                 val intersects = slotTop < scrollY + vh && slotTop + h > scrollY
                 wv.applyOffscreenPreRaster(
-                    ContinuousMemoryPolicy.shouldPreRasterChapter(
+                    ContinuousWindowPolicy.shouldPreRasterChapter(
                         globalPreRasterEnabled = false,
                         intersectsViewport = intersects,
                         chapterHeightPx = h,
@@ -2118,7 +2119,7 @@ internal class ContinuousWindowController(
 
     /**
      * True from a backward prepend until its chapter reports a real measured height. Passed to
-     * [ChapterWindowManager.decide] to hold further ShiftBackwards: each prepend enters at a
+     * [ContinuousWindowPolicy.decide] to hold further ShiftBackwards: each prepend enters at a
      * screen-sized blank placeholder, and on a slow device a large chapter takes seconds to load —
      * without this gate a few quick backward pulls stack unmeasured placeholders until every
      * rendered chapter has been evicted and the screen is solid white (field repro 2026-08-04).
@@ -2402,7 +2403,7 @@ internal class ContinuousWindowController(
                 initialTopAwaitingMeasure,
         )
         when (decision) {
-            ChapterWindowManager.Decision.ShiftBackward -> {
+            ContinuousWindowPolicy.Decision.ShiftBackward -> {
                 // Consume the navigation before scroll compensation posts another shift check.
                 // Keep the gesture guard armed until the next ACTION_DOWN so later MOVE events
                 // from this same pull cannot prepend every earlier resource in succession.
@@ -2425,7 +2426,7 @@ internal class ContinuousWindowController(
                 prependChapter(topIndex)
                 shiftInProgress = false
             }
-            ChapterWindowManager.Decision.ShiftForward -> {
+            ContinuousWindowPolicy.Decision.ShiftForward -> {
                 shiftInProgress = true
                 removeTop()
                 // removeTop calls scrollBy(-h) to keep visible content in place. During smooth-tail
@@ -2438,11 +2439,11 @@ internal class ContinuousWindowController(
                 if (nextIndex < allChapters.size) appendChapter(nextIndex)
                 shiftInProgress = false
             }
-            ChapterWindowManager.Decision.AppendOnly -> {
+            ContinuousWindowPolicy.Decision.AppendOnly -> {
                 // Grow the window without dropping the top: the fits-in-viewport wall-off case
                 // (short front-matter chapters totalling less than one viewport) needs more content
                 // loaded so the user can scroll off the initial page, but must NOT lose the
-                // chapters they opened at. See ChapterWindowManager.Decision.AppendOnly.
+                // chapters they opened at. See ContinuousWindowPolicy.Decision.AppendOnly.
                 shiftInProgress = true
                 val nextIndex = topIndex + webViews.size
                 if (nextIndex < allChapters.size) appendChapter(nextIndex)
@@ -2460,7 +2461,7 @@ internal class ContinuousWindowController(
                     }
                 }
             }
-            ChapterWindowManager.Decision.Hold -> {}
+            ContinuousWindowPolicy.Decision.Hold -> {}
         }
     }
 
@@ -2614,7 +2615,7 @@ internal class ContinuousWindowController(
         logger.d(LogChannel.Oom) {
             "[DEBUG-OOM] continuous.onTrimMemory level=$level webViews=${webViews.size} pool=${recycledViews.size}"
         }
-        if (ContinuousMemoryPolicy.shouldShrinkOnTrim(level, webViews.size)) {
+        if (ContinuousWindowPolicy.shouldShrinkOnTrim(level, webViews.size)) {
             shrinkToViewportChapter()
         }
         // Lowered from UI_HIDDEN so foreground critical pressure also dumps the pooled shells.
@@ -2631,7 +2632,7 @@ internal class ContinuousWindowController(
         if (window.isEmpty()) return
         val (href, _) = ContinuousPositionTracker.locatorAt(port.currentScrollY, port.viewportHeightPx, window)
         val viewportWindowIndex = allChapters.indexOfFirst { it.link.href.toString() == href } - topIndex
-        val eviction = ContinuousMemoryPolicy.eviction(webViews.size, viewportWindowIndex)
+        val eviction = ContinuousWindowPolicy.eviction(webViews.size, viewportWindowIndex)
         if (eviction.top == 0 && eviction.bottom == 0) return
         shiftInProgress = true
         port.abortFling()

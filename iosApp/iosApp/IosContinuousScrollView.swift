@@ -79,10 +79,7 @@ final class IosContinuousScrollView: UIView {
     // loaded across a simulated contentOffset-reset-to-0 that would otherwise evict it.
     internal var loadedChapterIndices: Set<Int> { Set(loadedWebViews.keys) }
 
-    // Window radius of 2 keeps ±2 chapters live. This means a chapter 2 ahead starts loading
-    // while the user is still reading the previous one, eliminating the 1-2 second blank flash
-    // that occurred when only the immediate neighbour was preloaded (radius=1).
-    private let windowRadius = 2
+    // Window radius (±chapters kept live) is the shared decision ContinuousWindowPolicy.CONTINUOUS_WINDOW_RADIUS.
     private let defaultSlotHeight: CGFloat = 2000
 
     // MARK: - Setup
@@ -295,17 +292,17 @@ final class IosContinuousScrollView: UIView {
     // MARK: - Window management
 
     private func loadWindow(around centerIndex: Int) {
-        let low = max(0, centerIndex - windowRadius)
-        let high = min(spineHrefs.count - 1, centerIndex + windowRadius)
+        // Window bounds and the eviction guard are the shared ContinuousWindowPolicy decisions
+        // (Android is the source of truth); this view only performs the resulting load/evict.
+        let bounds = ContinuousWindowPolicy.companion.windowBounds(centerIndex: Int32(centerIndex), spineCount: Int32(spineHrefs.count))
+        let (low, high) = (Int(bounds.low), Int(bounds.high))
 
-        // Evict WebViews outside the new window, but never evict the pending initial chapter
-        // before its height is measured and the initial scroll is applied. Without this guard,
-        // a transient contentOffset reset to 0 (from a UIScrollView layout pass) causes
-        // updatePosition → loadWindow(0), which evicts the target chapter before its
-        // onHeightMeasured fires — leaving the view permanently at the beginning.
+        // Evict WebViews outside the new window. The policy never evicts the pending initial
+        // chapter before its initial scroll is applied: a transient contentOffset reset to 0 (from
+        // a UIScrollView layout pass) would otherwise evict the target chapter before its height
+        // measures, leaving the view permanently at the beginning.
         let keysToEvict = loadedWebViews.keys.filter { key in
-            guard key < low || key > high else { return false }
-            return initialScrollApplied || key != pendingInitialIndex
+            ContinuousWindowPolicy.companion.shouldEvictSlot(index: Int32(key), bounds: bounds, pendingInitialIndex: Int32(pendingInitialIndex), initialScrollApplied: initialScrollApplied)
         }
         for key in keysToEvict {
             loadedWebViews[key]?.removeFromSuperview()
@@ -314,13 +311,15 @@ final class IosContinuousScrollView: UIView {
             compensationGate.end(key)
         }
 
-        for idx in low...high {
-            guard loadedWebViews[idx] == nil else { continue }
-            let webView = makeWebView()
-            loadedWebViews[idx] = webView
-            contentContainer.addSubview(webView)
-            positionWebView(webView, at: idx)
-            loadChapter(index: idx, in: webView)
+        if low <= high {
+            for idx in low...high {
+                guard loadedWebViews[idx] == nil else { continue }
+                let webView = makeWebView()
+                loadedWebViews[idx] = webView
+                contentContainer.addSubview(webView)
+                positionWebView(webView, at: idx)
+                loadChapter(index: idx, in: webView)
+            }
         }
 
         // Ensure the pending initial chapter is always loaded even when outside the current
