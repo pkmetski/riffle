@@ -126,6 +126,9 @@ class KavitaCatalog(
         if (format == BookFormat.Audiobook || format == BookFormat.Unsupported) {
             throw KavitaHttpException(code = 415, url = itemId, message = "Unsupported format $format")
         }
+        // The handle's bearer token is consumed later by an external downloader that cannot react to a
+        // 401, so refresh a stale JWT up front rather than hand out one that is about to expire.
+        http.ensureFreshToken()
         return CatalogFileHandle.Stream(
             url = apiUrl("Download/chapter?chapterId=${itemId.encodeURLParameter()}"),
             headers = mapOf(
@@ -146,13 +149,22 @@ class KavitaCatalog(
             throw KavitaHttpException(code = 415, url = itemId, message = "Unsupported format $format")
         }
         val url = apiUrl("Download/chapter?chapterId=${itemId.encodeURLParameter()}")
-        return bytesClient.prepareGet(url) {
-            header(HttpHeaders.Authorization, "Bearer ${http.currentJwt()}")
-            header(HttpHeaders.Accept, "application/octet-stream, application/epub+zip, application/pdf, application/x-cbz")
-        }.execute { response ->
-            if (!response.status.isSuccess()) {
-                throw KavitaHttpException(code = response.status.value, url = url, message = response.status.description)
-            }
+        return streamDownload(url, allowReauth = true, block)
+    }
+
+    private suspend fun <T> streamDownload(
+        url: String,
+        allowReauth: Boolean,
+        block: suspend (CatalogFileStream) -> T,
+    ): T = bytesClient.prepareGet(url) {
+        header(HttpHeaders.Authorization, "Bearer ${http.currentJwt()}")
+        header(HttpHeaders.Accept, "application/octet-stream, application/epub+zip, application/pdf, application/x-cbz")
+    }.execute { response ->
+        if (response.status.value == 401 && allowReauth && http.reauthenticate()) {
+            streamDownload(url, allowReauth = false, block)
+        } else if (!response.status.isSuccess()) {
+            throw KavitaHttpException(code = response.status.value, url = url, message = response.status.description)
+        } else {
             val length = response.contentLength() ?: -1L
             val responseChannel = response.bodyAsChannel()
             val stream = object : CatalogFileStream {

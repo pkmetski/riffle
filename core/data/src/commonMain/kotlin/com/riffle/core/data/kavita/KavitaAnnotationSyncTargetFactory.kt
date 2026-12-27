@@ -25,7 +25,8 @@ class KavitaAnnotationSyncTargetFactory(
 ) {
     suspend fun create(source: Source): KavitaAnnotationSyncTarget? {
         if (source.type != SourceType.KAVITA) return null
-        val ownerUserId = source.absUserId?.takeIf { it.isNotBlank() }?.toIntOrNull() ?: return null
+        val remoteUserId = source.absUserId?.takeIf { it.isNotBlank() } ?: return null
+        val ownerUserId = remoteUserId.toIntOrNull() ?: return null
         val apiKey = tokenStorage.getPassword(source.id)?.takeIf { it.isNotBlank() } ?: return null
         val jwt = tokenStorage.getToken(source.id)?.takeIf { it.isNotBlank() }
             ?: exchangeKavitaApiKeyForJwt(httpClient, source.url.value, apiKey, userAgent)
@@ -40,7 +41,7 @@ class KavitaAnnotationSyncTargetFactory(
         return KavitaAnnotationSyncTarget(
             api = KavitaHttpAnnotationApi(http, source.url.value),
             ownerUserId = ownerUserId,
-            accountNamespace = "${KavitaWebSourceDescriptor.KAVITA_NAMESPACE_PREFIX}$ownerUserId",
+            accountNamespace = "${KavitaWebSourceDescriptor.KAVITA_NAMESPACE_PREFIX}$remoteUserId",
         )
     }
 }

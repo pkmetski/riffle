@@ -17,9 +17,11 @@ import com.riffle.core.domain.DeviceFileSummary
 import com.riffle.core.domain.NamespaceDeviceListing
 import com.riffle.core.domain.NamespaceSummary
 import com.riffle.core.models.AnnotationFileHeader
+import com.riffle.core.models.HighlightColor
 import com.riffle.core.models.W3CAnnotation
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
-import kotlin.concurrent.Volatile
 import kotlin.math.roundToInt
 
 /**
@@ -57,8 +59,10 @@ class KavitaAnnotationSyncTarget(
 
     private val syntheticFilename = AnnotationFilenames.forDevice(KAVITA_DEVICE_ID)
 
-    @Volatile
-    private var listingCache: MutableMap<Int, CachedListing> = mutableMapOf()
+    // One target instance can service overlapping chapters (a background annotation sweep while a
+    // book is open), so the two caches are guarded by a Mutex rather than mutated bare.
+    private val cacheMutex = Mutex()
+    private val listingCache: MutableMap<Int, CachedListing> = mutableMapOf()
     private val pageHtmlCache: MutableMap<Pair<Int, Int>, String?> = mutableMapOf()
 
     private data class CachedListing(val fetchedAtMs: Long, val annotations: List<KavitaAnnotation>)
@@ -194,21 +198,23 @@ class KavitaAnnotationSyncTarget(
 
     private suspend fun listForChapter(chapterId: Int): List<KavitaAnnotation> {
         val now = clock()
-        listingCache[chapterId]?.let { if (now - it.fetchedAtMs < listingCacheTtlMs) return it.annotations }
+        cacheMutex.withLock {
+            listingCache[chapterId]?.let { if (now - it.fetchedAtMs < listingCacheTtlMs) return it.annotations }
+        }
         val fresh = api.listForChapter(chapterId)
-        listingCache[chapterId] = CachedListing(now, fresh)
+        cacheMutex.withLock { listingCache[chapterId] = CachedListing(now, fresh) }
         return fresh
     }
 
-    private fun invalidate(chapterId: Int) {
-        listingCache.remove(chapterId)
+    private suspend fun invalidate(chapterId: Int) {
+        cacheMutex.withLock { listingCache.remove(chapterId) }
     }
 
     private suspend fun bookPageHtml(chapterId: Int, page: Int): String? {
         val key = chapterId to page
-        if (pageHtmlCache.containsKey(key)) return pageHtmlCache[key]
+        cacheMutex.withLock { if (pageHtmlCache.containsKey(key)) return pageHtmlCache[key] }
         val html = runCatching { api.bookPageHtml(chapterId, page) }.getOrNull()
-        pageHtmlCache[key] = html
+        cacheMutex.withLock { pageHtmlCache[key] = html }
         return html
     }
 
@@ -351,12 +357,24 @@ class KavitaAnnotationSyncTarget(
         private const val ANCHOR_PREFIX = "riffle-anchor:"
 
         // Riffle's four highlight colors ↔ Kavita's 0-4 slots. Slot 4 has no Riffle color; it maps
-        // back to the default on import.
-        private val COLOR_BY_SLOT = listOf("yellow", "green", "blue", "red", "yellow")
-        private val SLOT_BY_COLOR = mapOf("yellow" to 0, "green" to 1, "blue" to 2, "red" to 3)
+        // back to the default on import. Tokens come from the canonical HighlightColor palette so a
+        // future swatch change (as happened once with pink→red) cannot silently drift here.
+        private val COLOR_BY_SLOT = listOf(
+            HighlightColor.YELLOW.token,
+            HighlightColor.GREEN.token,
+            HighlightColor.BLUE.token,
+            HighlightColor.RED.token,
+            HighlightColor.DEFAULT.token,
+        )
+        private val SLOT_BY_COLOR = mapOf(
+            HighlightColor.YELLOW.token to 0,
+            HighlightColor.GREEN.token to 1,
+            HighlightColor.BLUE.token to 2,
+            HighlightColor.RED.token to 3,
+        )
 
-        private fun slotToColor(slot: Int): String = COLOR_BY_SLOT.getOrElse(slot) { AnnotationEntity.COLOR_YELLOW }
-        private fun colorToSlot(color: String?): Int = SLOT_BY_COLOR[color] ?: 0
+        private fun slotToColor(slot: Int): String = COLOR_BY_SLOT.getOrElse(slot) { HighlightColor.DEFAULT.token }
+        private fun colorToSlot(color: String?): Int = SLOT_BY_COLOR[HighlightColor.fromToken(color).token] ?: 0
 
         private val anchorJson = Json {
             ignoreUnknownKeys = true

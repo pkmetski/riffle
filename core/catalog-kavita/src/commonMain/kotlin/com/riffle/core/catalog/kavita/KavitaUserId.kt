@@ -1,8 +1,10 @@
 package com.riffle.core.catalog.kavita
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -15,15 +17,23 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * malformed or lacks the claim — callers then defer the sync namespace until a later probe. Used by
  * both the add-source authenticator and the annotation-sync remote-user-id resolver so they agree.
  */
+fun kavitaUserIdFromJwt(jwt: String): String? =
+    kavitaJwtPayload(jwt)
+        ?.let { obj -> runCatching { obj["nameid"]?.jsonPrimitive?.content }.getOrNull() }
+        ?.takeIf { it.isNotBlank() }
+
+/** Unix-epoch seconds from the JWT `exp` claim, or null when absent/malformed. */
+fun kavitaJwtExpiryEpochSeconds(jwt: String): Long? =
+    kavitaJwtPayload(jwt)?.let { obj -> runCatching { obj["exp"]?.jsonPrimitive?.long }.getOrNull() }
+
 @OptIn(ExperimentalEncodingApi::class)
-fun kavitaUserIdFromJwt(jwt: String): String? {
+private fun kavitaJwtPayload(jwt: String): JsonObject? {
     val segments = jwt.split('.')
     if (segments.size < 2) return null
     val payloadJson = runCatching {
-        val bytes = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
             .decode(segments[1].trimEnd('='))
-        bytes.decodeToString()
+            .decodeToString()
     }.getOrNull() ?: return null
-    val obj = runCatching { Json.parseToJsonElement(payloadJson).jsonObject }.getOrNull() ?: return null
-    return runCatching { obj["nameid"]?.jsonPrimitive?.content }.getOrNull()?.takeIf { it.isNotBlank() }
+    return runCatching { Json.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
 }

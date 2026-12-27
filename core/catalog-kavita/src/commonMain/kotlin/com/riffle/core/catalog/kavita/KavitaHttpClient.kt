@@ -15,6 +15,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.util.date.getTimeMillis
 import kotlin.concurrent.Volatile
 
 /**
@@ -36,6 +37,24 @@ class KavitaHttpClient(
 
     /** The current bearer token. Updated in place when a 401 forces a re-exchange. */
     fun currentJwt(): String = jwt
+
+    /** Re-exchange the stored API key for a fresh JWT, updating [currentJwt]. Returns true on success. */
+    suspend fun reauthenticate(): Boolean {
+        val fresh = exchangeKavitaApiKeyForJwt(client, baseUrl, apiKey, userAgent) ?: return false
+        jwt = fresh
+        return true
+    }
+
+    /**
+     * Proactively refresh the JWT when it is expired or within [TOKEN_REFRESH_SKEW_SECONDS] of expiry.
+     * Used by handle-based download paths ([KavitaCatalog.fetchFile]) that hand the bearer token to an
+     * external downloader and so cannot react to a downstream 401 the way [withReauth] does.
+     */
+    suspend fun ensureFreshToken() {
+        val exp = kavitaJwtExpiryEpochSeconds(jwt) ?: return
+        val nowSeconds = getTimeMillis() / 1000
+        if (nowSeconds >= exp - TOKEN_REFRESH_SKEW_SECONDS) reauthenticate()
+    }
 
     suspend fun getString(url: String): String {
         val response = withReauth {
@@ -111,8 +130,7 @@ class KavitaHttpClient(
     private suspend inline fun withReauth(request: () -> HttpResponse): HttpResponse {
         val first = request()
         if (first.status.value != 401) return first
-        val fresh = exchangeKavitaApiKeyForJwt(client, baseUrl, apiKey, userAgent) ?: return first
-        jwt = fresh
+        if (!reauthenticate()) return first
         return request()
     }
 
@@ -129,6 +147,10 @@ class KavitaHttpClient(
             )
         }
         return bodyStr
+    }
+
+    private companion object {
+        const val TOKEN_REFRESH_SKEW_SECONDS = 30L
     }
 }
 

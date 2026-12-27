@@ -16,9 +16,11 @@ import com.riffle.feature.source.ui.generated.resources.source_oreilly_name
 import com.riffle.feature.source.ui.generated.resources.source_project_gutenberg_name
 import com.riffle.feature.source.ui.generated.resources.source_radio_es_name
 import com.riffle.feature.source.ui.generated.resources.ui_add_audiobookshelf
+import com.riffle.feature.source.ui.generated.resources.ui_add_kavita
 import com.riffle.feature.source.ui.generated.resources.ui_add_komga
 import com.riffle.feature.source.ui.generated.resources.ui_add_storyteller
 import com.riffle.feature.source.ui.generated.resources.ui_edit_audiobookshelf
+import com.riffle.feature.source.ui.generated.resources.ui_edit_kavita
 import com.riffle.feature.source.ui.generated.resources.ui_edit_komga
 import com.riffle.feature.source.ui.generated.resources.ui_edit_storyteller
 import com.riffle.feature.source.ui.generated.resources.ui_local_files
@@ -36,6 +38,8 @@ import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_picke
 import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_subtitle
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_subtitle
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_api_key_label
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_picker_blurb
@@ -61,6 +65,7 @@ data class AddSourceFormResources(
     val urlLabel: StringResource,
     val helpText: StringResource,
     val removeLabel: StringResource,
+    val passwordLabel: StringResource? = null,
 )
 
 internal fun sourceDisplayNameRes(type: SourceType): StringResource = when (type) {
@@ -122,9 +127,14 @@ internal fun addSourceFormResources(type: SourceType, serverType: ServerType): A
             helpText = Res.string.ui_source_komga_help_text,
             removeLabel = Res.string.ui_remove_source,
         )
-        // Kavita uses the shared credential form via its descriptor's AddSourceCopy fallback
-        // (API-key field), so it needs no dedicated resource map here.
-        SourceType.KAVITA,
+        SourceType.KAVITA -> AddSourceFormResources(
+            addTitle = Res.string.ui_add_kavita,
+            editTitle = Res.string.ui_edit_kavita,
+            urlLabel = Res.string.ui_source_url,
+            helpText = Res.string.ui_source_kavita_help_text,
+            removeLabel = Res.string.ui_remove_source,
+            passwordLabel = Res.string.ui_source_kavita_api_key_label,
+        )
         // O'Reilly authenticates via a WebView login screen, not the shared credential form.
         SourceType.OREILLY,
         SourceType.LOCAL_FILES,
@@ -196,5 +206,6 @@ internal fun localizedAddSourceCopy(
         urlLabel = stringResource(resources.urlLabel),
         helpText = stringResource(resources.helpText),
         removeLabel = stringResource(resources.removeLabel),
+        passwordLabel = resources.passwordLabel?.let { stringResource(it) } ?: fallback.passwordLabel,
     )
 }

@@ -36,6 +36,10 @@
     <string name="ui_add_komga">Добавете Komga</string>
     <string name="ui_edit_komga">Редактирайте Komga</string>
     <string name="ui_source_komga_help_text">Преглеждайте и четете библиотеката си в Komga (комикси, манга и електронни книги) от всеки Komga сървър.</string>
+    <string name="ui_add_kavita">Добавете Kavita</string>
+    <string name="ui_edit_kavita">Редактирайте Kavita</string>
+    <string name="ui_source_kavita_help_text">Преглеждайте и четете библиотеката си в Kavita (комикси, манга и електронни книги) и синхронизирайте напредъка на четене и анотациите. Генерирайте API ключ в Kavita от Акаунт → API ключове.</string>
+    <string name="ui_source_kavita_api_key_label">API ключ</string>
     <string name="ui_edit_webdav">Редактирайте WebDAV</string>
     <string name="ui_add_webdav">Добавете WebDAV</string>
     <string name="ui_webdav_url">URL на WebDAV</string>

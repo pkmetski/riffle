@@ -3,10 +3,14 @@ package com.riffle.feature.source.ui
 import com.riffle.core.models.ServerType
 import com.riffle.core.models.SourceType
 import com.riffle.feature.source.ui.generated.resources.Res
+import com.riffle.feature.source.ui.generated.resources.ui_add_kavita
 import com.riffle.feature.source.ui.generated.resources.ui_add_komga
+import com.riffle.feature.source.ui.generated.resources.ui_edit_kavita
 import com.riffle.feature.source.ui.generated.resources.ui_edit_komga
 import com.riffle.feature.source.ui.generated.resources.ui_remove_source
 import com.riffle.feature.source.ui.generated.resources.ui_source_abs_picker_blurb
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_api_key_label
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_local_files_picker_blurb
@@ -27,6 +31,18 @@ class WebSourceUiTest {
         assertEquals(Res.string.ui_source_url, form.urlLabel)
         assertEquals(Res.string.ui_source_komga_help_text, form.helpText)
         assertEquals(Res.string.ui_remove_source, form.removeLabel)
+    }
+
+    @Test
+    fun `Kavita add-source form resolves through localized resources with API-key label`() {
+        val form = addSourceFormResources(SourceType.KAVITA, ServerType.AUDIOBOOKSHELF)!!
+
+        assertEquals(Res.string.ui_add_kavita, form.addTitle)
+        assertEquals(Res.string.ui_edit_kavita, form.editTitle)
+        assertEquals(Res.string.ui_source_url, form.urlLabel)
+        assertEquals(Res.string.ui_source_kavita_help_text, form.helpText)
+        assertEquals(Res.string.ui_remove_source, form.removeLabel)
+        assertEquals(Res.string.ui_source_kavita_api_key_label, form.passwordLabel)
     }
 
     @Test

@@ -36,6 +36,10 @@
     <string name="ui_add_komga">Añadir Komga</string>
     <string name="ui_edit_komga">Editar Komga</string>
     <string name="ui_source_komga_help_text">Explora y lee tu biblioteca de Komga (cómics, manga y ebooks) desde cualquier servidor Komga.</string>
+    <string name="ui_add_kavita">Añadir Kavita</string>
+    <string name="ui_edit_kavita">Editar Kavita</string>
+    <string name="ui_source_kavita_help_text">Explora y lee tu biblioteca de Kavita (cómics, manga y ebooks), y sincroniza el progreso de lectura y las anotaciones. Genera una clave de API en Kavita en Cuenta → Claves de API.</string>
+    <string name="ui_source_kavita_api_key_label">Clave de API</string>
     <string name="ui_edit_webdav">Editar WebDAV</string>
     <string name="ui_add_webdav">Añadir WebDAV</string>
     <string name="ui_webdav_url">URL de WebDAV</string>

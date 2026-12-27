@@ -32,4 +32,16 @@ class KavitaUserIdTest {
         assertNull(kavitaUserIdFromJwt("not-a-jwt"))
         assertNull(kavitaUserIdFromJwt(""))
     }
+
+    @Test
+    fun decodesExpiryClaim() {
+        val jwt = jwtWithPayload("""{"nameid":"2","exp":1893456000}""")
+        assertEquals(1893456000L, kavitaJwtExpiryEpochSeconds(jwt))
+    }
+
+    @Test
+    fun returnsNullExpiryWhenClaimMissingOrMalformed() {
+        assertNull(kavitaJwtExpiryEpochSeconds(jwtWithPayload("""{"nameid":"2"}""")))
+        assertNull(kavitaJwtExpiryEpochSeconds("not-a-jwt"))
+    }
 }
