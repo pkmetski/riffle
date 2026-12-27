@@ -97,6 +97,7 @@ import com.riffle.core.domain.DeviceLabelResolver
 import com.riffle.core.domain.DeviceLabelStore
 import com.riffle.core.domain.EbookCfiTranslatorFactory
 import com.riffle.core.domain.EmphasisPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.FormattingPreferencesStore
 import com.riffle.core.domain.HighlightColorPreferencesStore
 import com.riffle.core.domain.HighlightsResumeStore
@@ -332,6 +333,9 @@ val iosDataModule = module {
     single<WakeLockPreferencesStore> { com.riffle.core.data.WakeLockPreferencesStore() }
     single<AutoDownloadNextInSeriesPreferencesStore> {
         com.riffle.core.data.AutoDownloadNextInSeriesPreferencesStore()
+    }
+    single<EpubLengthPrefetchPreferencesStore> {
+        com.riffle.core.data.EpubLengthPrefetchPreferencesStore()
     }
     single<CoverGridDensityStore> { IosCoverGridDensityStoreImpl(get<CoverGridScaleDao>()) }
     single<LibraryFilterPreferencesStore> { LibraryFilterPreferencesStoreImpl(IosKeyValueStore()) }

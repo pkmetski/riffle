@@ -48,6 +48,10 @@ interface LibraryObserver {
      *  Used by the Riffle hub offline path to surface locally-cached items regardless of progress. */
     fun observeAllLibraryItemsAllSources(): Flow<List<LibraryItem>> = flowOf(emptyList())
 
+    /** EPUB items across every Source whose length proxy ([LibraryItem.pageCount]) is still null.
+     *  Drives the background length prefetcher so sort-by-length can rank never-opened books. */
+    fun observeEpubItemsMissingLength(): Flow<List<LibraryItem>> = flowOf(emptyList())
+
     /** Continue-series items across ALL configured Sources and libraries. Drives the [Riffle] screen. */
     fun observeContinueSeriesItemsAllSources(): Flow<List<LibraryItem>> = flowOf(emptyList())
 

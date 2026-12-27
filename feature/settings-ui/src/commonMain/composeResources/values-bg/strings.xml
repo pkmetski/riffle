@@ -124,6 +124,8 @@
     <string name="ui_keep_screen_on_while_reading">Дръж екрана включен при четене</string>
     <string name="ui_auto_download_next_in_series">Автоматично изтегляне на следващата в поредицата</string>
     <string name="ui_auto_download_next_in_series_desc">Когато отворите книга или комикс, следващата в поредицата се изтегля през Wi-Fi, за да е готова офлайн.</string>
+    <string name="ui_epub_length_prefetch">Предварително изчисляване на дължината на книгите</string>
+    <string name="ui_epub_length_prefetch_desc">На заден план изтегля през Wi-Fi неотваряните EPUB файлове, за да измери дължината им и да позволи подреждане по дължина. Всеки файл се изтрива след измерването.</string>
     <string name="ui_light_app_reader_theme">Тема за четеца при светло приложение</string>
     <string name="ui_light_app_theme">Тема при светло приложение</string>
     <string name="ui_line_spacing">Разстояние между редовете</string>

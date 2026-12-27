@@ -11,5 +11,7 @@ data class EpubDetails(
 
 interface EpubTocExtractor {
     suspend fun extract(item: LibraryItem): List<TocEntry>
-    suspend fun extractDetails(item: LibraryItem): EpubDetails
+
+    // temporary=true deletes any file fetched purely for metadata (already-local files are kept).
+    suspend fun extractDetails(item: LibraryItem, temporary: Boolean = false): EpubDetails
 }

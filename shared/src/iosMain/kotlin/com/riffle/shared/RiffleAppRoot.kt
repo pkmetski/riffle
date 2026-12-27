@@ -20,6 +20,7 @@ import com.riffle.core.sync.ForegroundSyncDriver
 import com.riffle.feature.designsystem.LocalCoverLoadReporter
 import com.riffle.feature.designsystem.LoggingCoverLoadReporter
 import com.riffle.feature.designsystem.RiffleTheme
+import com.riffle.feature.library.EpubLengthPrefetcher
 import com.riffle.feature.source.ui.OpenInImportMessages
 import com.riffle.feature.source.ui.RiffleMessageScaffold
 import com.riffle.feature.source.ui.rememberTransientMessages
@@ -83,6 +84,13 @@ fun RiffleAppRoot(content: @Composable () -> Unit) {
                 isOnline = connectivity.isOnline,
             )
         }
+        // Backfill EPUB lengths in the background (Wi-Fi only) when opted in. The service gates on
+        // its own off-by-default preference, so start() is safe to call unconditionally. Mirrors
+        // Android's RiffleApplication.onCreate kick.
+        withContext(Dispatchers.Default) {
+            runCatching { KoinPlatform.getKoin().get<EpubLengthPrefetcher>().start() }
+        }
+
         // Auto-rescan local-file folders on every foreground, mirroring Android's
         // LocalFilesFolderWatcher.lifecycleObserver.onStart(). Each scan is idempotent; fires
         // asynchronously so the foreground event is not delayed.

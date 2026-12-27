@@ -17,6 +17,9 @@ class IosConnectivityObserver : ConnectivityObserver {
     private val _isOnline = MutableStateFlow(true)
     override val isOnline: StateFlow<Boolean> = _isOnline
 
+    private val _meteredState = MutableStateFlow(false)
+    override val meteredState: StateFlow<Boolean> = _meteredState
+
     private var currentPath: nw_path_t? = null
 
     init {
@@ -24,6 +27,7 @@ class IosConnectivityObserver : ConnectivityObserver {
         nw_path_monitor_set_update_handler(monitor) { path ->
             currentPath = path
             _isOnline.value = nw_path_get_status(path) == nw_path_status_satisfied
+            _meteredState.value = nw_path_is_expensive(path)
         }
         val queue = dispatch_queue_create("riffle.connectivity", null)
         nw_path_monitor_set_queue(monitor, queue)

@@ -86,6 +86,7 @@ fun SettingsScreen(
     val globalComicFormatting by viewModel.globalComicFormatting.collectAsState()
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
     val autoDownloadNextInSeries by viewModel.autoDownloadNextInSeries.collectAsState()
+    val epubLengthPrefetch by viewModel.epubLengthPrefetch.collectAsState()
     val volumeKeyNavigationEnabled by viewModel.volumeKeyNavigationEnabled.collectAsState()
     val invertVolumeKeys by viewModel.invertVolumeKeys.collectAsState()
     val appTheme by viewModel.appTheme.collectAsState()
@@ -190,6 +191,8 @@ fun SettingsScreen(
                     onInvertVolumeKeysChange = viewModel::setInvertVolumeKeys,
                     autoDownloadNextInSeries = autoDownloadNextInSeries,
                     onAutoDownloadNextInSeriesChange = viewModel::setAutoDownloadNextInSeries,
+                    epubLengthPrefetch = epubLengthPrefetch,
+                    onEpubLengthPrefetchChange = viewModel::setEpubLengthPrefetch,
                     showVolumeKeyRows = platformHooks.supportsVolumeKeyNavigation(),
                 )
                 HorizontalDivider()

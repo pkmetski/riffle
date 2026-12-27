@@ -93,6 +93,9 @@ class LibraryRepositoryImplObserverTest {
         override fun observeAllSources(): Flow<List<LibraryItemEntity>> =
             flowOf(rows.values.toList())
 
+        override fun observeItemsMissingPageCount(ebookFormat: String): Flow<List<LibraryItemEntity>> =
+            flowOf(rows.values.filter { it.pageCount == null && it.ebookFormat == ebookFormat })
+
         override fun observeByLibraryId(sourceId: String, libraryId: String): Flow<List<LibraryItemEntity>> =
             flowOf(rows.values.filter { it.sourceId == sourceId && it.libraryId == libraryId })
 
@@ -293,6 +296,17 @@ class LibraryRepositoryImplObserverTest {
             .observeAllLibraryItemsAllSources().first()
 
         assertEquals(listOf("item-all"), result.map { it.id })
+    }
+
+    @Test
+    fun observeEpubItemsMissingLengthMapsDaoRowsToDomain() = runTest {
+        val dao = RecordingLibraryItemDao()
+        dao.seed(item("src-1", "needs-length"))
+
+        val result = repo(listOf(absSource("src-1")), itemDao = dao)
+            .observeEpubItemsMissingLength().first()
+
+        assertEquals(listOf("needs-length"), result.map { it.id })
     }
 
     // ── getSeriesIdForItem — regression: was hardcoded null on iOS ───────────────

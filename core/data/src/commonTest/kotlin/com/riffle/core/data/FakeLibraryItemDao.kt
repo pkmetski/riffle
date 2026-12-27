@@ -252,6 +252,12 @@ internal class FakeLibraryItemDao : LibraryItemDao {
     override fun observeAllSources(): Flow<List<LibraryItemEntity>> =
         MutableStateFlow(roomData.values.flatMap { it.value })
 
+    override fun observeItemsMissingPageCount(ebookFormat: String): Flow<List<LibraryItemEntity>> =
+        MutableStateFlow(
+            roomData.values.flatMap { it.value }
+                .filter { it.pageCount == null && it.ebookFormat == ebookFormat }
+        )
+
     /** Test helper: inject items for a given source into the fake, keyed by their libraryId. */
     fun emit(sourceId: String, items: List<LibraryItemEntity>) {
         items.groupBy { it.libraryId }.forEach { (libraryId, group) ->

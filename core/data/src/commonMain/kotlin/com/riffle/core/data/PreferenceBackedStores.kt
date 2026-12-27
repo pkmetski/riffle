@@ -3,6 +3,7 @@ package com.riffle.core.data
 import com.riffle.core.domain.AppTheme
 import com.riffle.core.domain.AppThemeStore
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.WakeLockPreferencesStore
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,14 @@ internal fun autoDownloadNextInSeriesPreferencesStore(
     prefs: PreferenceStore<Boolean>,
 ): AutoDownloadNextInSeriesPreferencesStore =
     object : AutoDownloadNextInSeriesPreferencesStore {
+        override val enabled: Flow<Boolean> = prefs.flow
+        override suspend fun setEnabled(value: Boolean) = prefs.update(value)
+    }
+
+internal fun epubLengthPrefetchPreferencesStore(
+    prefs: PreferenceStore<Boolean>,
+): EpubLengthPrefetchPreferencesStore =
+    object : EpubLengthPrefetchPreferencesStore {
         override val enabled: Flow<Boolean> = prefs.flow
         override suspend fun setEnabled(value: Boolean) = prefs.update(value)
     }

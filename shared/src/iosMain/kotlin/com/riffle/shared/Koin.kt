@@ -202,6 +202,7 @@ import com.riffle.feature.library.BookImportManagerImpl
 import com.riffle.feature.library.CollectionDetailViewModel
 import com.riffle.feature.library.CoverImageCopier
 import com.riffle.feature.library.DownloadManager
+import com.riffle.feature.library.EpubLengthPrefetcher
 import com.riffle.feature.library.EpubTocExtractor
 import com.riffle.feature.library.FetchAudiobookChaptersUseCase
 import com.riffle.feature.library.FilteredBooksViewModel
@@ -546,6 +547,16 @@ private fun iosLibraryModule(
     single { PublicationMetricsRepositoryImpl(get(), get(), get(), get()) }
     single<PublicationMetricsRepository> { get<PublicationMetricsRepositoryImpl>() }
     single<EpubTocExtractor> { IosEpubTocExtractor(get(), get(), get(), get()) }
+    single {
+        EpubLengthPrefetcher(
+            libraryObserver = get(),
+            extractor = get(),
+            connectivity = get(),
+            preferences = get(),
+            applicationScope = get(),
+            logger = get(),
+        )
+    }
 
     // PDF reader
     single<IosPdfNavigatorBridgeFactory> { pdfNavigatorBridgeFactory }
@@ -1006,6 +1017,7 @@ private fun iosLibraryModule(
             orderStore = get(),
             wakeLockPreferencesStore = get(),
             autoDownloadNextInSeriesPreferencesStore = get(),
+            epubLengthPrefetchPreferencesStore = get(),
             volumeKeyPreferencesStore = get(),
             listeningPreferencesStore = get(),
             appThemeStore = get(),

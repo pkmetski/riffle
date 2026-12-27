@@ -29,4 +29,7 @@ enum class LogChannel(val tag: String) {
 
     /** Navigator-level reader failures, e.g. the errors Readium reports through `presentError`. */
     Reader("RIFFLE_READER"),
+
+    /** Background EPUB length prefetcher that backfills library_items.pageCount for sort-by-length. */
+    LengthPrefetch("RIFFLE_LENPREFETCH"),
 }

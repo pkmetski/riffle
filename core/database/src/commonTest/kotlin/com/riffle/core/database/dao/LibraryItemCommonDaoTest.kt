@@ -184,6 +184,27 @@ class LibraryItemCommonDaoTest : DaoTestBase() {
         assertEquals(0.9f, db.libraryItemDao().getById(SOURCE_ID, ITEM_ID)!!.readingProgress)
     }
 
+    @Test
+    fun observeItemsMissingPageCountReturnsOnlyNullPageCountEpubs() = runTest {
+        seedSource(SOURCE_ID)
+        db.libraryItemDao().replaceAllForLibrary(
+            SOURCE_ID,
+            libraryId,
+            listOf(
+                makeItem("epub-missing", format = "epub", pageCount = null),
+                makeItem("epub-has-length", format = "epub", pageCount = 120),
+                makeItem("pdf-missing", format = "pdf", pageCount = null),
+                makeItem("cbz-missing", format = "cbz", pageCount = null),
+            ),
+        )
+        settleEmissions()
+
+        val missing = db.libraryItemDao().observeItemsMissingPageCount("epub").first()
+
+        assertEquals(1, missing.size, "Only null-pageCount EPUBs qualify")
+        assertEquals("epub-missing", missing.single().id)
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private fun makeItem(
@@ -191,6 +212,8 @@ class LibraryItemCommonDaoTest : DaoTestBase() {
         libId: String = libraryId,
         progress: Float = 0f,
         title: String = "Book $id",
+        format: String = "epub",
+        pageCount: Int? = null,
     ) = LibraryItemEntity(
         sourceId = SOURCE_ID,
         id = id,
@@ -200,7 +223,7 @@ class LibraryItemCommonDaoTest : DaoTestBase() {
         coverUrl = null,
         readingProgress = progress,
         ebookFileIno = null,
-        ebookFormat = "epub",
+        ebookFormat = format,
         hasAudio = false,
         audioDurationSec = 0.0,
         description = null,
@@ -215,7 +238,7 @@ class LibraryItemCommonDaoTest : DaoTestBase() {
         isbn = null,
         asin = null,
         finishedAt = null,
-        pageCount = null,
+        pageCount = pageCount,
         progressServerUpdatedAt = 0L,
     )
 }

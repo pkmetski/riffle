@@ -125,6 +125,7 @@ class KoinModuleVerificationTest {
         // the production app at startup while the harness (plain test Application)
         // stayed green.
         val fieldInjected = listOf(
+            "com.riffle.feature.library.EpubLengthPrefetcher", // RiffleApplication.onCreate
             "com.riffle.core.data.localfiles.LocalFilesFolderWatcher", // RiffleApplication.onCreate
             "com.riffle.app.feature.audio.MediaSourceRegistry", // AudioPlayerService
             "com.riffle.app.feature.audio.MediaItemRestorerRegistry", // AudioPlayerService

@@ -297,6 +297,11 @@ interface LibraryItemDao {
     @Query("UPDATE library_items SET pageCount = :pageCount WHERE sourceId = :sourceId AND id = :itemId AND pageCount IS NULL")
     suspend fun updatePageCountIfNull(sourceId: String, itemId: String, pageCount: Int)
 
+    /** Items of the given ebook format (across all Sources) whose length proxy is still null.
+     *  Drives the background length prefetcher; re-emits as new books sync and as pageCount fills. */
+    @Query("SELECT * FROM library_items WHERE pageCount IS NULL AND ebookFormat = :ebookFormat")
+    fun observeItemsMissingPageCount(ebookFormat: String): Flow<List<LibraryItemEntity>>
+
     /**
      * One-time backfill: copies the best available length proxy from [publication_metrics_cache]
      * into every [library_items] row whose [pageCount] is still null. Uses COALESCE so a real

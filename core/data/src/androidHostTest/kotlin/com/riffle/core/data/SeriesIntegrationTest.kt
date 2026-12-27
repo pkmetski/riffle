@@ -164,6 +164,7 @@ class SeriesIntegrationTest {
         override fun observeBySource(sourceId: String): Flow<List<LibraryItemEntity>> = kotlinx.coroutines.flow.flowOf(emptyList())
         override fun observeInProgressAllSources(): Flow<List<LibraryItemEntity>> = kotlinx.coroutines.flow.flowOf(emptyList())
         override fun observeAllSources(): Flow<List<LibraryItemEntity>> = kotlinx.coroutines.flow.flowOf(emptyList())
+        override fun observeItemsMissingPageCount(ebookFormat: String): Flow<List<LibraryItemEntity>> = kotlinx.coroutines.flow.flowOf(emptyList())
     }
 
     private class FakeCollectionDao : CollectionDao {

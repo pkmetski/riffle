@@ -2019,6 +2019,7 @@ class LibraryItemDetailViewModelTest {
         override suspend fun listMatchableBySourceType(serverType: String) = emptyList<com.riffle.core.database.MatchableItemRow>()
         override fun observeInProgressAllSources() = flowOf(emptyList<LibraryItemEntity>())
         override fun observeAllSources() = flowOf(emptyList<LibraryItemEntity>())
+        override fun observeItemsMissingPageCount(ebookFormat: String) = flowOf(emptyList<LibraryItemEntity>())
     }
 
     private class RecordingLibraryItemDao : LibraryItemDao by NoopLibraryItemDao {

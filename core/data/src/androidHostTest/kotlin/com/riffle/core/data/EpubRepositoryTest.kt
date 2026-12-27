@@ -3,8 +3,8 @@ package com.riffle.core.data
 import com.riffle.core.domain.DefaultDispatcherProvider
 import com.riffle.core.domain.EpubDownloadResult
 import com.riffle.core.domain.EpubOpenResult
-import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.LocalAvailabilityEvents
+import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.StoredItemRef
