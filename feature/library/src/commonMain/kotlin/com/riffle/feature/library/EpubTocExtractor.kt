@@ -12,10 +12,6 @@ data class EpubDetails(
 interface EpubTocExtractor {
     suspend fun extract(item: LibraryItem): List<TocEntry>
 
-    /**
-     * @param temporary when true, any file fetched purely to read metadata is deleted afterwards
-     * (no persistent cache growth) — used by the background length prefetcher. Already-local files
-     * are never deleted. Defaults to false so the on-demand detail-screen path keeps caching.
-     */
+    // temporary=true deletes any file fetched purely for metadata (already-local files are kept).
     suspend fun extractDetails(item: LibraryItem, temporary: Boolean = false): EpubDetails
 }

@@ -209,6 +209,33 @@ class ConnectivityObserverImpl constructor(
 
     override fun isMetered(): Boolean = connectivityManager.isActiveNetworkMetered
 
+    override val meteredState: StateFlow<Boolean> = callbackFlow {
+        trySend(connectivityManager.isActiveNetworkMetered)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(connectivityManager.isActiveNetworkMetered)
+            }
+
+            override fun onLost(network: Network) {
+                trySend(connectivityManager.isActiveNetworkMetered)
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) {
+                trySend(connectivityManager.isActiveNetworkMetered)
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        connectivityManager.registerNetworkCallback(request, callback)
+        awaitClose { connectivityManager.unregisterNetworkCallback(callback) }
+    }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, connectivityManager.isActiveNetworkMetered)
+
     private companion object {
         // 5s balances "banner appears quickly after going offline" and "low foreground cost."
         // The poll runs only while the app is in the foreground (ON_START/ON_STOP gated).

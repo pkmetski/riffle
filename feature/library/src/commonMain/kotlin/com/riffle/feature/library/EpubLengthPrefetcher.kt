@@ -7,6 +7,7 @@ import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.logging.LogChannel
 import com.riffle.core.logging.Logger
 import com.riffle.core.models.LibraryItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -16,16 +17,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
-/**
- * Backfills [LibraryItem.pageCount] for EPUBs that have never been opened, so sort-by-length can
- * rank them. Observes [LibraryObserver.observeEpubItemsMissingLength] and feeds each item through
- * [EpubTocExtractor.extractDetails] with `temporary = true` (the fetched file is deleted after the
- * length is read — no persistent space impact on either platform).
- *
- * Gated behind the off-by-default [EpubLengthPrefetchPreferencesStore] and on connectivity:
- * work only runs while online, and metered networks are skipped so nothing downloads on cellular.
- * Runs on [ApplicationScope] so it survives screen navigation and stops only on process death.
- */
 class EpubLengthPrefetcher(
     private val libraryObserver: LibraryObserver,
     private val extractor: EpubTocExtractor,
@@ -45,7 +36,11 @@ class EpubLengthPrefetcher(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal suspend fun run() {
-        combine(preferences.enabled, connectivity.isOnline) { enabled, online -> enabled && online }
+        combine(
+            preferences.enabled,
+            connectivity.isOnline,
+            connectivity.meteredState,
+        ) { enabled, online, metered -> enabled && online && !metered }
             .distinctUntilChanged()
             .flatMapLatest { active ->
                 if (!active) {
@@ -65,10 +60,15 @@ class EpubLengthPrefetcher(
             val key = item.sourceId to item.id
             if (key in failedKeys) continue
             if (connectivity.isMetered()) return
-            val details = runCatching { extractor.extractDetails(item, temporary = true) }
-                .onFailure { logger.w(LogChannel.LengthPrefetch, it) { "extract failed for ${item.sourceId}/${item.id}" } }
-                .getOrNull()
-            if (details?.totalPositions == null) {
+            val details = try {
+                extractor.extractDetails(item, temporary = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.w(LogChannel.LengthPrefetch, e) { "extract failed for ${item.sourceId}/${item.id}" }
+                continue
+            }
+            if (details.totalPositions == null) {
                 failedKeys += key
             }
             delay(interItemDelayMs)

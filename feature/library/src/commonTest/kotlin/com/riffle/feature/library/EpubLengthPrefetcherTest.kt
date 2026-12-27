@@ -33,9 +33,10 @@ class EpubLengthPrefetcherTest {
 
     private class MutableConnectivity(online: Boolean = true, metered: Boolean = false) : ConnectivityObserver {
         val onlineBacking = MutableStateFlow(online)
-        var meteredBacking = metered
+        val meteredBacking = MutableStateFlow(metered)
         override val isOnline: StateFlow<Boolean> = onlineBacking
-        override fun isMetered(): Boolean = meteredBacking
+        override val meteredState: StateFlow<Boolean> = meteredBacking
+        override fun isMetered(): Boolean = meteredBacking.value
     }
 
     private class MissingLengthObserver(
@@ -47,12 +48,14 @@ class EpubLengthPrefetcherTest {
 
     private class RecordingExtractor(
         private val nullPositionKeys: Set<Pair<String, String>> = emptySet(),
+        private val throwingKeys: Set<Pair<String, String>> = emptySet(),
     ) : EpubTocExtractor {
         val calls = mutableListOf<Pair<Pair<String, String>, Boolean>>()
         override suspend fun extract(item: LibraryItem) = extractDetails(item).tocEntries
         override suspend fun extractDetails(item: LibraryItem, temporary: Boolean): EpubDetails {
             val key = item.sourceId to item.id
             calls += key to temporary
+            if (key in throwingKeys) throw RuntimeException("transient failure for $key")
             val positions = if (key in nullPositionKeys) null else 100
             return EpubDetails(emptyList(), positions)
         }
@@ -139,12 +142,13 @@ class EpubLengthPrefetcherTest {
         testScheduler.advanceUntilIdle()
         assertTrue(extractor.calls.isEmpty(), "metered network must not download")
 
-        connectivity.meteredBacking = false
-        connectivity.onlineBacking.value = false
+        connectivity.meteredBacking.value = false
         testScheduler.advanceUntilIdle()
-        connectivity.onlineBacking.value = true
-        testScheduler.advanceUntilIdle()
-        assertEquals(listOf("a", "b"), extractor.calls.map { it.first.second }, "unmetered reconnect must resume")
+        assertEquals(
+            listOf("a", "b"),
+            extractor.calls.map { it.first.second },
+            "switching off metered must resume without any online transition",
+        )
         scope.cancel()
     }
 
@@ -165,6 +169,27 @@ class EpubLengthPrefetcherTest {
             listOf("a", "b", "c", "d"),
             extractor.calls.map { it.first.second },
             "a (failed) must not be retried; d (new) must be processed",
+        )
+        scope.cancel()
+    }
+
+    @Test
+    fun transientExtractionExceptionIsRetriedOnLaterEmission() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        val extractor = RecordingExtractor(throwingKeys = setOf("src" to "a"))
+        val observer = MissingLengthObserver(listOf(item("a"), item("b")))
+        prefetcher(observer, extractor, MutableConnectivity(), FakePrefetchStore(true), scope).start()
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("a", "b"), extractor.calls.map { it.first.second })
+
+        observer.backing.value = listOf(item("a"), item("d"))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(
+            listOf("a", "b", "a", "d"),
+            extractor.calls.map { it.first.second },
+            "a thrown (transient) failure must NOT blacklist the item; it is retried on the next emission",
         )
         scope.cancel()
     }
