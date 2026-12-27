@@ -294,24 +294,15 @@ final class IosContinuousScrollView: UIView {
     private func loadWindow(around centerIndex: Int) {
         // Window bounds and the eviction guard are the shared ContinuousWindowPolicy decisions
         // (Android is the source of truth); this view only performs the resulting load/evict.
-        let bounds = ContinuousWindowPolicy.companion.windowBounds(
-            centerIndex: Int32(centerIndex),
-            spineCount: Int32(spineHrefs.count)
-        )
-        let low = Int(bounds.low)
-        let high = Int(bounds.high)
+        let bounds = ContinuousWindowPolicy.companion.windowBounds(centerIndex: Int32(centerIndex), spineCount: Int32(spineHrefs.count))
+        let (low, high) = (Int(bounds.low), Int(bounds.high))
 
         // Evict WebViews outside the new window. The policy never evicts the pending initial
         // chapter before its initial scroll is applied: a transient contentOffset reset to 0 (from
         // a UIScrollView layout pass) would otherwise evict the target chapter before its height
         // measures, leaving the view permanently at the beginning.
         let keysToEvict = loadedWebViews.keys.filter { key in
-            ContinuousWindowPolicy.companion.shouldEvictSlot(
-                index: Int32(key),
-                bounds: bounds,
-                pendingInitialIndex: Int32(pendingInitialIndex),
-                initialScrollApplied: initialScrollApplied
-            )
+            ContinuousWindowPolicy.companion.shouldEvictSlot(index: Int32(key), bounds: bounds, pendingInitialIndex: Int32(pendingInitialIndex), initialScrollApplied: initialScrollApplied)
         }
         for key in keysToEvict {
             loadedWebViews[key]?.removeFromSuperview()
