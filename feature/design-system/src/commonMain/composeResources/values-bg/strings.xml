@@ -43,6 +43,7 @@
     <string name="ui_books">Книги</string>
     <string name="ui_cancel">Отказ</string>
     <string name="ui_clear_all">Изчистване на всички</string>
+    <string name="ui_close">Затвори</string>
     <string name="ui_close_readaloud">Затвори четене на глас</string>
     <string name="ui_collapse">Свиване</string>
     <string name="ui_current_page_and_remaining_pages">Текуща страница и оставащи страници</string>
