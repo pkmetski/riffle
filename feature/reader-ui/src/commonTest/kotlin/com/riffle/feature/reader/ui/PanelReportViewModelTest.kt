@@ -92,14 +92,65 @@ class PanelReportViewModelTest {
     }
 
     @Test
-    fun addDrawnPanel_addsAndClearsLast() = runTest {
+    fun addDrawnPanel_addsAndDeletesSelected() = runTest {
         val vm = makeVm()
         vm.addDrawnPanel(10, 10, 50, 50)
         assertEquals(1, vm.state.value.drawnPanels.size)
         vm.addDrawnPanel(20, 20, 60, 60)
         assertEquals(2, vm.state.value.drawnPanels.size)
-        vm.clearLastDrawnPanel()
+        vm.deleteSelectedDrawnPanel()
         assertEquals(1, vm.state.value.drawnPanels.size)
+    }
+
+    @Test
+    fun addDrawnPanel_selectsNewPanel() = runTest {
+        val vm = makeVm()
+        vm.addDrawnPanel(10, 10, 50, 50)
+        assertEquals(0, vm.state.value.selectedDrawnPanelIndex)
+        vm.addDrawnPanel(20, 20, 60, 60)
+        assertEquals(1, vm.state.value.selectedDrawnPanelIndex)
+    }
+
+    @Test
+    fun selectDrawnPanel_setsAndClearsSelection() = runTest {
+        val vm = makeVm()
+        vm.addDrawnPanel(10, 10, 50, 50)
+        vm.selectDrawnPanel(null)
+        assertNull(vm.state.value.selectedDrawnPanelIndex)
+        vm.selectDrawnPanel(0)
+        assertEquals(0, vm.state.value.selectedDrawnPanelIndex)
+    }
+
+    @Test
+    fun updateDrawnPanel_replacesRegion() = runTest {
+        val vm = makeVm()
+        vm.addDrawnPanel(10, 10, 50, 50)
+        vm.updateDrawnPanel(0, PanelRegion(x = 20, y = 20, width = 30, height = 30))
+        val p = vm.state.value.drawnPanels[0]
+        assertEquals(20, p.x)
+        assertEquals(30, p.width)
+    }
+
+    @Test
+    fun deleteSelectedDrawnPanel_removesSelectedAndClearsSelection() = runTest {
+        val vm = makeVm()
+        vm.addDrawnPanel(10, 10, 50, 50)
+        vm.addDrawnPanel(60, 60, 90, 90)
+        vm.selectDrawnPanel(0)
+        vm.deleteSelectedDrawnPanel()
+        assertEquals(1, vm.state.value.drawnPanels.size)
+        assertEquals(60, vm.state.value.drawnPanels[0].x)
+        assertNull(vm.state.value.selectedDrawnPanelIndex)
+    }
+
+    @Test
+    fun setFailureType_clearsDrawnSelection() = runTest {
+        val vm = makeVm()
+        vm.setFailureType(PanelDetectionFailureType.MissedPanel)
+        vm.addDrawnPanel(10, 10, 50, 50)
+        assertEquals(0, vm.state.value.selectedDrawnPanelIndex)
+        vm.setFailureType(PanelDetectionFailureType.SplitPanel)
+        assertNull(vm.state.value.selectedDrawnPanelIndex)
     }
 
     @Test

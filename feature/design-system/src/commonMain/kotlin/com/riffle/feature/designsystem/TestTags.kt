@@ -124,6 +124,9 @@ object TestTags {
     const val CBZ_PROGRESS_STATUS_BAR = "cbz_progress_status_bar"
     const val CBZ_PAGE_PROGRESS_CURRENT = "cbz_page_progress_current"
     const val CBZ_PAGE_PROGRESS_REMAINING = "cbz_page_progress_remaining"
+    const val PANEL_REPORT_CANVAS = "panel_report_canvas"
+    const val PANEL_REPORT_DELETE = "panel_report_delete"
+    const val PANEL_REPORT_CLOSE = "panel_report_close"
     fun cbzThumb(pageIndex: Int) = "cbz_thumb_$pageIndex"
 
     // ── iOS EPUB reader (IosEpubReaderScreen) ─────────────────────────────────

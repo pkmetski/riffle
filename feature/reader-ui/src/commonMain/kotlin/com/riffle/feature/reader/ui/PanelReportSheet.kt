@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +35,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,6 +48,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +59,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riffle.core.domain.comic.panel.PanelDetectionFailureType
+import com.riffle.core.domain.comic.panel.PanelRegion
+import com.riffle.feature.designsystem.TestTags
+import com.riffle.feature.designsystem.generated.resources.ui_close
+import com.riffle.feature.designsystem.generated.resources.ui_delete
 import com.riffle.feature.designsystem.generated.resources.ui_report_panel_detection_issue
 import com.riffle.feature.reader.ui.generated.resources.Res
 import com.riffle.feature.reader.ui.generated.resources.ui_clear_last
@@ -72,6 +82,7 @@ import com.riffle.feature.reader.ui.generated.resources.ui_panel_report_select_i
 import com.riffle.feature.reader.ui.generated.resources.ui_panel_report_tap_cut_off_panel
 import com.riffle.feature.reader.ui.generated.resources.ui_panel_report_tap_in_reading_order
 import com.riffle.feature.reader.ui.generated.resources.ui_submit_to_github
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 
@@ -101,6 +112,8 @@ fun PanelReportSheet(
     val state by viewModel.state.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val textMeasurer = rememberTextMeasurer()
+    val scope = rememberCoroutineScope()
+    val closeLabel = stringResource(DsRes.string.ui_close)
 
     val cutOffMode = state.failureType == PanelDetectionFailureType.CutPanelCutOff
     val drawMode = state.failureType == PanelDetectionFailureType.MissedPanel ||
@@ -111,17 +124,39 @@ fun PanelReportSheet(
     val orderMode = state.failureType == PanelDetectionFailureType.WrongPanelOrder
     val falsePanelMode = state.failureType == PanelDetectionFailureType.FalsePanel
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
+    ) {
         Column(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                stringResource(DsRes.string.ui_report_panel_detection_issue),
-                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(DsRes.string.ui_report_panel_detection_issue),
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                )
+                IconButton(
+                    onClick = {
+                        scope.launch { sheetState.hide() }
+                            .invokeOnCompletion { if (!sheetState.isVisible) onDismiss() }
+                    },
+                    modifier = Modifier
+                        .testTag(TestTags.PANEL_REPORT_CLOSE)
+                        .semantics { contentDescription = closeLabel },
+                ) {
+                    Text("✕", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                }
+            }
 
             var expanded by remember { mutableStateOf(false) }
             ExposedDropdownMenuBox(
@@ -167,6 +202,11 @@ fun PanelReportSheet(
 
             var dragStart by remember { mutableStateOf<Offset?>(null) }
             var dragCurrent by remember { mutableStateOf<Offset?>(null) }
+            var editIndex by remember { mutableStateOf<Int?>(null) }
+            var editPreview by remember { mutableStateOf<PanelRegion?>(null) }
+
+            val livePanels = rememberUpdatedState(state.drawnPanels)
+            val liveSelected = rememberUpdatedState(state.selectedDrawnPanelIndex)
 
             if (drawMode) {
                 val hint = when (state.failureType) {
@@ -198,13 +238,29 @@ fun PanelReportSheet(
                     .fillMaxWidth()
                     .aspectRatio(maskWidth.toFloat() / maskHeight.toFloat().coerceAtLeast(1f))
                     .border(1.dp, Color.Gray)
+                    .testTag(TestTags.PANEL_REPORT_CANVAS)
                     .onSizeChanged { canvasSize = it }
                     .pointerInput(cutOffMode, drawMode, orderMode, falsePanelMode, state.failureType, canvasSize) {
-                        when {
-                            cutOffMode -> awaitEachGesture {
+                        if (usesConsumingDrawGesture(state.failureType)) {
+                            val handleRadiusImagePx = if (scaleX > 0f) HANDLE_TOUCH_RADIUS.toPx() / scaleX else 0f
+                            awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 down.consume()
                                 val startPos = down.position
+                                val startImgX = if (scaleX > 0f) startPos.x / scaleX else 0f
+                                val startImgY = if (scaleY > 0f) startPos.y / scaleY else 0f
+                                val hit = hitTestDrawnPanels(
+                                    panels = livePanels.value,
+                                    selectedIndex = liveSelected.value,
+                                    imageX = startImgX,
+                                    imageY = startImgY,
+                                    handleRadiusImagePx = handleRadiusImagePx,
+                                )
+                                val original = when (hit) {
+                                    is PanelHitTarget.Handle -> livePanels.value.getOrNull(hit.index)
+                                    is PanelHitTarget.Body -> livePanels.value.getOrNull(hit.index)
+                                    PanelHitTarget.None -> null
+                                }
                                 var currentPos = startPos
                                 var crossedSlop = false
                                 while (true) {
@@ -213,65 +269,81 @@ fun PanelReportSheet(
                                     change.consume()
                                     if (!change.pressed) break
                                     currentPos = change.position
-                                    if (!crossedSlop) {
-                                        val dist = kotlin.math.sqrt(
-                                            (
-                                                (currentPos.x - startPos.x) * (currentPos.x - startPos.x) +
-                                                    (currentPos.y - startPos.y) * (currentPos.y - startPos.y)
-                                                ).toDouble(),
-                                        )
-                                        if (dist > viewConfiguration.touchSlop) {
-                                            crossedSlop = true
-                                            dragStart = startPos
+                                    if (!crossedSlop && (currentPos - startPos).getDistance() > viewConfiguration.touchSlop) {
+                                        crossedSlop = true
+                                    }
+                                    if (crossedSlop && scaleX > 0f && scaleY > 0f) {
+                                        when (hit) {
+                                            is PanelHitTarget.Handle -> original?.let { o ->
+                                                editIndex = hit.index
+                                                editPreview = resizePanel(
+                                                    region = o,
+                                                    handle = hit.handle,
+                                                    newCornerImageX = (currentPos.x / scaleX).toInt(),
+                                                    newCornerImageY = (currentPos.y / scaleY).toInt(),
+                                                    imageWidth = maskWidth,
+                                                    imageHeight = maskHeight,
+                                                    minSizeImagePx = PanelReportViewModel.MIN_DRAWN_SIZE_IMAGE_PX,
+                                                )
+                                            }
+                                            is PanelHitTarget.Body -> original?.let { o ->
+                                                editIndex = hit.index
+                                                editPreview = movePanel(
+                                                    region = o,
+                                                    dxImage = ((currentPos.x - startPos.x) / scaleX).toInt(),
+                                                    dyImage = ((currentPos.y - startPos.y) / scaleY).toInt(),
+                                                    imageWidth = maskWidth,
+                                                    imageHeight = maskHeight,
+                                                )
+                                            }
+                                            PanelHitTarget.None -> {
+                                                dragStart = startPos
+                                                dragCurrent = currentPos
+                                            }
                                         }
                                     }
-                                    if (crossedSlop) dragCurrent = currentPos
                                 }
                                 if (scaleX > 0f && scaleY > 0f) {
                                     if (!crossedSlop) {
-                                        val ix = (startPos.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
-                                        val iy = (startPos.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
-                                        viewModel.onTap(tappedImageX = ix, tappedImageY = iy)
+                                        when (hit) {
+                                            is PanelHitTarget.Handle -> viewModel.selectDrawnPanel(hit.index)
+                                            is PanelHitTarget.Body -> viewModel.selectDrawnPanel(hit.index)
+                                            PanelHitTarget.None -> if (cutOffMode) {
+                                                viewModel.onTap(
+                                                    tappedImageX = startImgX.toInt().coerceIn(0, maskWidth - 1),
+                                                    tappedImageY = startImgY.toInt().coerceIn(0, maskHeight - 1),
+                                                )
+                                            } else {
+                                                viewModel.selectDrawnPanel(null)
+                                            }
+                                        }
                                     } else {
-                                        val ix1 = (startPos.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
-                                        val iy1 = (startPos.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
-                                        val ix2 = (currentPos.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
-                                        val iy2 = (currentPos.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
-                                        viewModel.addDrawnPanel(ix1, iy1, ix2, iy2)
+                                        when (hit) {
+                                            is PanelHitTarget.Handle ->
+                                                editPreview?.let { viewModel.updateDrawnPanel(hit.index, it) }
+                                            is PanelHitTarget.Body ->
+                                                editPreview?.let { viewModel.updateDrawnPanel(hit.index, it) }
+                                            PanelHitTarget.None -> {
+                                                val ix1 = (startPos.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
+                                                val iy1 = (startPos.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
+                                                val ix2 = (currentPos.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
+                                                val iy2 = (currentPos.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
+                                                if (drawsRectangle || cutOffMode) {
+                                                    viewModel.addDrawnPanel(ix1, iy1, ix2, iy2)
+                                                } else {
+                                                    viewModel.addDrawnBoundary(ix1, iy1, ix2, iy2)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 dragStart = null
                                 dragCurrent = null
+                                editIndex = null
+                                editPreview = null
                             }
-                            drawMode -> detectDragGestures(
-                                onDragStart = { offset ->
-                                    dragStart = offset
-                                    dragCurrent = offset
-                                },
-                                onDrag = { _, drag -> dragCurrent = dragCurrent?.plus(drag) },
-                                onDragEnd = {
-                                    val s = dragStart
-                                    val e = dragCurrent
-                                    if (s != null && e != null && scaleX > 0f && scaleY > 0f) {
-                                        val ix1 = (s.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
-                                        val iy1 = (s.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
-                                        val ix2 = (e.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
-                                        val iy2 = (e.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
-                                        if (drawsRectangle) {
-                                            viewModel.addDrawnPanel(ix1, iy1, ix2, iy2)
-                                        } else {
-                                            viewModel.addDrawnBoundary(ix1, iy1, ix2, iy2)
-                                        }
-                                    }
-                                    dragStart = null
-                                    dragCurrent = null
-                                },
-                                onDragCancel = {
-                                    dragStart = null
-                                    dragCurrent = null
-                                },
-                            )
-                            else -> detectTapGestures { offset ->
+                        } else {
+                            detectTapGestures { offset ->
                                 if (scaleX > 0f && scaleY > 0f) {
                                     val ix = (offset.x / scaleX).toInt().coerceIn(0, maskWidth - 1)
                                     val iy = (offset.y / scaleY).toInt().coerceIn(0, maskHeight - 1)
@@ -322,12 +394,15 @@ fun PanelReportSheet(
                         drawCircle(color = Color.Magenta, radius = 10f, center = Offset(tx * scaleX, ty * scaleY))
                     }
 
-                    state.drawnPanels.forEach { p ->
-                        drawRect(
-                            color = Color(0xFF4CAF50),
-                            topLeft = Offset(p.x * scaleX, p.y * scaleY),
-                            size = Size(p.width * scaleX, p.height * scaleY),
-                            style = Stroke(width = 2f),
+                    val handleVisualPx = HANDLE_VISUAL_RADIUS.toPx()
+                    state.drawnPanels.forEachIndexed { i, p ->
+                        val region = if (editIndex == i) editPreview ?: p else p
+                        drawDrawnPanelOutline(
+                            region = region,
+                            scaleX = scaleX,
+                            scaleY = scaleY,
+                            selected = state.selectedDrawnPanelIndex == i,
+                            handleVisualRadiusPx = handleVisualPx,
                         )
                     }
 
@@ -344,13 +419,12 @@ fun PanelReportSheet(
                     val e = dragCurrent
                     if (s != null && e != null) {
                         if (drawsRectangle || cutOffMode) {
-                            drawRect(
-                                color = Color.Yellow,
-                                topLeft = Offset(minOf(s.x, e.x), minOf(s.y, e.y)),
-                                size = Size(kotlin.math.abs(e.x - s.x), kotlin.math.abs(e.y - s.y)),
-                                style = Stroke(width = 2f),
-                            )
+                            val tl = Offset(minOf(s.x, e.x), minOf(s.y, e.y))
+                            val sz = Size(kotlin.math.abs(e.x - s.x), kotlin.math.abs(e.y - s.y))
+                            drawRect(color = Color(0xE6000000), topLeft = tl, size = sz, style = Stroke(width = 4f))
+                            drawRect(color = Color.Yellow, topLeft = tl, size = sz, style = Stroke(width = 2f))
                         } else {
+                            drawLine(color = Color(0xE6000000), start = s, end = e, strokeWidth = 4f)
                             drawLine(color = Color.Yellow, start = s, end = e, strokeWidth = 2f)
                         }
                     }
@@ -361,14 +435,20 @@ fun PanelReportSheet(
                 val hasDrawn = state.drawnPanels.isNotEmpty() || state.drawnBoundaries.isNotEmpty()
                 if (hasDrawn) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        OutlinedButton(onClick = {
+                        OutlinedButton(modifier = Modifier.testTag(TestTags.PANEL_REPORT_DELETE), onClick = {
                             if (drawsRectangle || cutOffMode) {
-                                viewModel.clearLastDrawnPanel()
+                                viewModel.deleteSelectedDrawnPanel()
                             } else {
                                 viewModel.clearLastDrawnBoundary()
                             }
                         }) {
-                            Text(stringResource(Res.string.ui_clear_last))
+                            Text(
+                                if (drawsRectangle || cutOffMode) {
+                                    stringResource(DsRes.string.ui_delete)
+                                } else {
+                                    stringResource(Res.string.ui_clear_last)
+                                },
+                            )
                         }
                     }
                 }
@@ -442,8 +522,43 @@ internal fun drawsRectangle(failureType: PanelDetectionFailureType?): Boolean =
         failureType == PanelDetectionFailureType.SplitPanel ||
         failureType == PanelDetectionFailureType.MergedPanels
 
+internal fun usesConsumingDrawGesture(failureType: PanelDetectionFailureType?): Boolean =
+    drawsRectangle(failureType) || failureType == PanelDetectionFailureType.CutPanelCutOff
+
+private val HANDLE_VISUAL_RADIUS = 7.dp
+private val HANDLE_TOUCH_RADIUS = 24.dp
+
 private fun DrawScope.drawPanelReportOutline(topLeft: Offset, size: Size, style: PanelReportOutlineStyle) {
     drawRect(color = style.haloColor, topLeft = topLeft, size = size, style = Stroke(width = style.haloWidth))
     drawRect(color = style.contrastColor, topLeft = topLeft, size = size, style = Stroke(width = style.contrastWidth))
     drawRect(color = style.foregroundColor, topLeft = topLeft, size = size, style = Stroke(width = style.foregroundWidth))
+}
+
+private fun DrawScope.drawDrawnPanelOutline(
+    region: PanelRegion,
+    scaleX: Float,
+    scaleY: Float,
+    selected: Boolean,
+    handleVisualRadiusPx: Float,
+) {
+    val topLeft = Offset(region.x * scaleX, region.y * scaleY)
+    val size = Size(region.width * scaleX, region.height * scaleY)
+    val foreground = if (selected) Color(0xFF69F0AE) else Color(0xFF00C853)
+    val foregroundWidth = if (selected) 3.5f else 2.75f
+    drawRect(color = Color(0xE6000000), topLeft = topLeft, size = size, style = Stroke(width = foregroundWidth + 4f))
+    drawRect(color = Color.White, topLeft = topLeft, size = size, style = Stroke(width = foregroundWidth + 2f))
+    drawRect(color = foreground, topLeft = topLeft, size = size, style = Stroke(width = foregroundWidth))
+    if (selected) {
+        val corners = listOf(
+            topLeft,
+            Offset(topLeft.x + size.width, topLeft.y),
+            Offset(topLeft.x, topLeft.y + size.height),
+            Offset(topLeft.x + size.width, topLeft.y + size.height),
+        )
+        for (c in corners) {
+            drawCircle(color = Color(0xE6000000), radius = handleVisualRadiusPx + 2f, center = c)
+            drawCircle(color = Color.White, radius = handleVisualRadiusPx, center = c)
+            drawCircle(color = foreground, radius = (handleVisualRadiusPx - 2.5f).coerceAtLeast(1f), center = c)
+        }
+    }
 }
