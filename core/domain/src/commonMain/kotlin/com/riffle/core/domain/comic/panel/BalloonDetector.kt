@@ -19,7 +19,8 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         val glyphMinArea = (config.balloonGlyphMinArea * scale * scale).roundToInt()
         val glyphMaxArea = (config.balloonGlyphMaxArea * scale * scale).roundToInt()
         val ink = BooleanArray(n) { grid.get(it % w, it / w) < config.balloonDarkThreshold }
-        val wall = dilate(ink, w, h, dilation)
+        val outline = BooleanArray(n) { grid.get(it % w, it / w) < config.balloonOutlineThreshold }
+        val wall = dilate(outline, w, h, dilation)
         val sealed = sealedRegions(wall, w, h)
 
         val pageArea = w.toLong() * h

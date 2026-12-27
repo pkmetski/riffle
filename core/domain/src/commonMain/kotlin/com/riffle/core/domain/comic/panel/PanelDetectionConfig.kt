@@ -251,6 +251,11 @@ data class PanelDetectionConfig(
     /** A pixel is ink (outline/lettering) when its luma is strictly below this value. */
     val balloonDarkThreshold: Int = 115,
 
+    // Looser than the glyph ink so an anti-aliased/faded grey outline still seals (#1517); it only
+    // thickens the wall, never the glyph count or fill-uniformity measure.
+    /** A pixel counts toward the sealing wall when its luma is strictly below this value. */
+    val balloonOutlineThreshold: Int = 140,
+
     /** Dilation (px) applied to the ink mask to bridge thin gaps in a balloon outline. */
     val balloonDarkDilation: Int = 1,
 

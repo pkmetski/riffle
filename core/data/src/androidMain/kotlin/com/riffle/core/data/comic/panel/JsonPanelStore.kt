@@ -398,6 +398,11 @@ class JsonPanelStore constructor(
          *      row 2 is a genuine separate panel, not an unsplit diagonal continuation (issue #1487).
          *      v49 caches of such pages hold a tall merged left panel plus a false mid-right panel;
          *      re-detect.
+         * v51: BalloonDetector seals balloons with a mid-grey/anti-aliased outline using a looser
+         *      wall threshold (balloonOutlineThreshold) than the glyph ink, so an overflowing balloon
+         *      whose outline scanned to luma ~115-140 is recovered and its owner panel's crop grows to
+         *      include it (issue #1517). v50 caches of such pages hold a crop that cuts the balloon
+         *      off; re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
