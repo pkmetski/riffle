@@ -35,13 +35,6 @@ private fun Flow<LibraryItem?>.withGeneratedPdfCover(
     combine(store.changes.onStart { emit(Unit) }) { item, _ -> item?.withGeneratedPdfCover(store) }
         .flowOn(dispatchers.default)
 
-/**
- * Wraps a [LibraryObserver] so every emitted PDF item carries a [LibraryItem.generatedCoverUrl]
- * when a first-page cover has been generated, and requests generation (lazily, once) for coverless
- * PDFs that are available locally. Non-PDF items pass through untouched. This is the single place
- * browse-time cover generation and the display fallback URL are wired in for every consumer —
- * grid, detail, and series.
- */
 class CoverAwareLibraryObserver(
     private val delegate: LibraryObserver,
     private val store: GeneratedPdfCoverStore,
