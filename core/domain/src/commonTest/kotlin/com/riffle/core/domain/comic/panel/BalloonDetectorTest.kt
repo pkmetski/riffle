@@ -15,6 +15,7 @@ class BalloonDetectorTest {
         val fill: Int = WHITE,
         val textStride: Int? = TEXT_STRIDE,
         val noisyFill: Boolean = false,
+        val rimLuma: Int = RIM,
     )
 
     private fun grid(w: Int, h: Int, draw: (Int, Int) -> Int): PixelGrid {
@@ -33,7 +34,7 @@ class BalloonDetectorTest {
         for (o in ovals) {
             val e = ellipseValue(o, x, y)
             if (e > 1.0) continue
-            if (e > RIM_INNER) return RIM
+            if (e > RIM_INNER) return o.rimLuma
             val s = o.textStride
             val insideTextArea = e < TEXT_AREA
             if (s != null && insideTextArea && (x - o.cx + 1000) % s < BLOB && (y - o.cy + 1000) % s < BLOB) return RIM
@@ -105,6 +106,20 @@ class BalloonDetectorTest {
     fun `glyphCount boundary accepts enough glyphs and rejects too few`() {
         assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, textStride = 11))).size)
         assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, textStride = 70))).size)
+    }
+
+    @Test
+    fun `outline threshold seals a grey outline just below the cutoff`() {
+        // #1517: an anti-aliased/faded grey outline (luma just under balloonOutlineThreshold=140)
+        // must still form the sealing wall, so the balloon is recovered.
+        assertEquals(1, detect(listOf(Oval(500, 500, 90, 60, rimLuma = 135))).size)
+    }
+
+    @Test
+    fun `outline threshold leaves a too-light outline unsealed just above the cutoff`() {
+        // A ring lighter than the cutoff is not wall, so the border flood-fill leaks into the
+        // interior and the region is not a sealed balloon — the boundary must not fire here.
+        assertEquals(0, detect(listOf(Oval(500, 500, 90, 60, rimLuma = 145))).size)
     }
 
     @Test
