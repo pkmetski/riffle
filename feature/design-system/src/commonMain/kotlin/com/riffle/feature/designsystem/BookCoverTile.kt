@@ -111,6 +111,7 @@ fun BookCoverTile(
                     contentDescription = null,
                     isAudiobook = isAudiobookOnly,
                     modifier = Modifier.fillMaxSize(),
+                    fallbackUrl = item.generatedCoverUrl,
                     instrumentationKind = "item",
                     instrumentationKey = item.id,
                     // Fit, not Crop: Crop shaved the sides off any cover wider than the 2:3 box.
