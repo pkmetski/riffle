@@ -20,6 +20,7 @@ data class PanelReportUiState(
     val tappedY: Int? = null,
     val tappedPanelIndex: Int? = null,
     val drawnPanels: List<PanelRegion> = emptyList(),
+    val selectedDrawnPanelIndex: Int? = null,
     val drawnBoundaries: List<PanelBoundaryLine> = emptyList(),
     val orderedPanelIndices: List<Int> = emptyList(),
     val falsePanelIndices: Set<Int> = emptySet(),
@@ -60,6 +61,7 @@ class PanelReportViewModel(
                 tappedY = null,
                 tappedPanelIndex = null,
                 drawnPanels = emptyList(),
+                selectedDrawnPanelIndex = null,
                 drawnBoundaries = emptyList(),
                 orderedPanelIndices = emptyList(),
                 falsePanelIndices = emptySet(),
@@ -110,13 +112,34 @@ class PanelReportViewModel(
         val top = minOf(y1, y2).coerceIn(0, (imageHeight - 1).coerceAtLeast(0))
         val right = maxOf(x1, x2).coerceIn(0, (imageWidth - 1).coerceAtLeast(0))
         val bottom = maxOf(y1, y2).coerceIn(0, (imageHeight - 1).coerceAtLeast(0))
-        if (right <= left || bottom <= top) return
+        if (right - left < MIN_DRAWN_SIZE_IMAGE_PX || bottom - top < MIN_DRAWN_SIZE_IMAGE_PX) return
         val panel = PanelRegion(x = left, y = top, width = right - left, height = bottom - top)
-        _state.update { it.copy(drawnPanels = it.drawnPanels + panel) }
+        _state.update {
+            val panels = it.drawnPanels + panel
+            it.copy(drawnPanels = panels, selectedDrawnPanelIndex = panels.lastIndex)
+        }
     }
 
-    fun clearLastDrawnPanel() {
-        _state.update { it.copy(drawnPanels = it.drawnPanels.dropLast(1)) }
+    fun selectDrawnPanel(index: Int?) {
+        _state.update { it.copy(selectedDrawnPanelIndex = index?.takeIf { i -> i in it.drawnPanels.indices }) }
+    }
+
+    fun updateDrawnPanel(index: Int, region: PanelRegion) {
+        _state.update { s ->
+            if (index !in s.drawnPanels.indices) return@update s
+            s.copy(drawnPanels = s.drawnPanels.toMutableList().apply { this[index] = region })
+        }
+    }
+
+    fun deleteSelectedDrawnPanel() {
+        _state.update { s ->
+            if (s.drawnPanels.isEmpty()) return@update s
+            val target = s.selectedDrawnPanelIndex?.takeIf { it in s.drawnPanels.indices } ?: s.drawnPanels.lastIndex
+            s.copy(
+                drawnPanels = s.drawnPanels.filterIndexed { i, _ -> i != target },
+                selectedDrawnPanelIndex = null,
+            )
+        }
     }
 
     fun addDrawnBoundary(x1: Int, y1: Int, x2: Int, y2: Int) {
@@ -176,5 +199,9 @@ class PanelReportViewModel(
                 },
             )
         }
+    }
+
+    companion object {
+        const val MIN_DRAWN_SIZE_IMAGE_PX = 8
     }
 }

@@ -86,11 +86,11 @@ class PanelReportViewModelTest {
     }
 
     @Test
-    fun `clearLastDrawnPanel removes the most-recent panel`() = runTest {
+    fun `deleteSelectedDrawnPanel removes the selected most-recent panel`() = runTest {
         val vm = makeVm()
         vm.addDrawnPanel(0, 0, 50, 50)
         vm.addDrawnPanel(60, 60, 110, 110)
-        vm.clearLastDrawnPanel()
+        vm.deleteSelectedDrawnPanel()
         assertEquals(1, vm.state.value.drawnPanels.size)
         assertEquals(0, vm.state.value.drawnPanels.first().x)
     }

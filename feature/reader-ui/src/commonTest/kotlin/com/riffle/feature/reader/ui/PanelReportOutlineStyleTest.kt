@@ -43,4 +43,19 @@ class PanelReportOutlineStyleTest {
         assertFalse(drawsRectangle(PanelDetectionFailureType.FalsePanel))
         assertFalse(drawsRectangle(PanelDetectionFailureType.CutPanelCutOff))
     }
+
+    @Test
+    fun usesConsumingDrawGesture_true_for_every_draw_mode() {
+        assertTrue(usesConsumingDrawGesture(PanelDetectionFailureType.MissedPanel))
+        assertTrue(usesConsumingDrawGesture(PanelDetectionFailureType.SplitPanel))
+        assertTrue(usesConsumingDrawGesture(PanelDetectionFailureType.MergedPanels))
+        assertTrue(usesConsumingDrawGesture(PanelDetectionFailureType.CutPanelCutOff))
+    }
+
+    @Test
+    fun usesConsumingDrawGesture_false_for_tap_and_order_modes() {
+        assertFalse(usesConsumingDrawGesture(null))
+        assertFalse(usesConsumingDrawGesture(PanelDetectionFailureType.WrongPanelOrder))
+        assertFalse(usesConsumingDrawGesture(PanelDetectionFailureType.FalsePanel))
+    }
 }

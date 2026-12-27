@@ -112,6 +112,10 @@ tasks.withType<Test>().configureEach {
         // CbzProgressStatusBar: same constraint — runs on iOS sim; Android renders the comic
         // status bar on-device via CbzReaderScreen (harness coverage from existing CBZ flows).
         excludeTestsMatching("com.riffle.feature.reader.ui.CbzProgressStatusBarTest")
+        // PanelReportSheet gesture test: drives the real ModalBottomSheet drawing surface — same
+        // constraint, runs on iOS sim; the pure gesture-routing/edit logic is JVM-covered in
+        // PanelReportEditingTest / PanelReportOutlineStyleTest / PanelReportViewModelTest.
+        excludeTestsMatching("com.riffle.feature.reader.ui.PanelReportSheetGestureTest")
         isFailOnNoMatchingTests = false
     }
 }
