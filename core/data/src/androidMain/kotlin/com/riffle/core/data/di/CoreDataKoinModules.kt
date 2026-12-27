@@ -6,6 +6,7 @@ import com.riffle.core.catalog.DefaultCatalogRegistry
 import com.riffle.core.catalog.abs.AbsCatalogFactory
 import com.riffle.core.catalog.chitanka.ChitankaCatalogFactory
 import com.riffle.core.catalog.gutenberg.GutenbergCatalogFactory
+import com.riffle.core.catalog.kavita.KavitaCatalogFactory
 import com.riffle.core.catalog.komga.KomgaCatalogFactory
 import com.riffle.core.catalog.oreilly.OReillyCatalogFactory
 import com.riffle.core.catalog.radioes.RadioEsCatalogFactory
@@ -134,6 +135,7 @@ import com.riffle.core.data.dictionary.DictionaryPackSqliteStore
 import com.riffle.core.data.dictionary.JvmJsonlToSqliteConverter
 import com.riffle.core.data.dictionary.PackDownloaderImpl
 import com.riffle.core.data.dictionary.WordLookupRepositoryImpl
+import com.riffle.core.data.kavita.KavitaAnnotationSyncTargetFactory
 import com.riffle.core.data.localfiles.AndroidCopyInService
 import com.riffle.core.data.localfiles.AndroidLocalBookMetadataReader
 import com.riffle.core.data.localfiles.AndroidLocalFilesFileReader
@@ -156,6 +158,7 @@ import com.riffle.core.data.localfiles.SchemeDispatchingFolderWalker
 import com.riffle.core.data.localfiles.SharedOpenInImporter
 import com.riffle.core.data.readaloudLinksByAbsItemKey
 import com.riffle.core.data.sync.AbsRemoteUserIdResolver
+import com.riffle.core.data.sync.KavitaRemoteUserIdResolver
 import com.riffle.core.data.sync.KomgaRemoteUserIdResolver
 import com.riffle.core.data.websource.PositionTombstoneWriter
 import com.riffle.core.data.websource.PositionTombstoneWriterImpl
@@ -293,6 +296,7 @@ import com.riffle.core.network.createDefaultJvmHttpClientPool
 import com.riffle.core.network.createWebSourceHttpClient
 import com.riffle.core.sources.SourceAdapter
 import com.riffle.core.sources.abs.AbsSourceAdapter
+import com.riffle.core.sources.kavita.KavitaSourceAdapter
 import com.riffle.core.sources.komga.KomgaSourceAdapter
 import com.riffle.core.sources.webdav.WebDavAnnotationSyncTargetFactory
 import com.riffle.core.sources.webdav.WebDavProgressEnumerator
@@ -673,6 +677,7 @@ private val coreDataNetworkModule = module {
     single<KomgaServerInfoApi> { KomgaServerInfoApiClient(get()) }
     single { AbsSourceAdapter(get(), get(), get()) }
     single { KomgaSourceAdapter(get()) }
+    single { KavitaSourceAdapter(get()) }
 }
 
 private val coreDataRepositoriesModule = module {
@@ -847,6 +852,12 @@ private val coreDataCatalogModule = module {
                 tokenStorage = get(),
                 bytesClient = get<JvmHttpClientPool>().fileTransferClient(),
                 userAgent = "Riffle/dev (Android) komga-source",
+            ),
+            SourceType.KAVITA to KavitaCatalogFactory(
+                httpClient = get(),
+                tokenStorage = get(),
+                bytesClient = get<JvmHttpClientPool>().fileTransferClient(),
+                userAgent = "Riffle/dev (Android) kavita-source",
             ),
             SourceType.OREILLY to OReillyCatalogFactory(
                 // MUST be a client WITHOUT ContentNegotiation: the web-source client's
@@ -1103,6 +1114,7 @@ private val coreDataSyncModule = module {
             configStore = get(),
             webDavFactory = get(),
             absBookmarkFactory = get(),
+            kavitaFactory = get(),
             sourceRepository = get(),
             scope = CoroutineScope(SupervisorJob() + dispatchers.io),
         )
@@ -1200,12 +1212,15 @@ private val coreDataSyncModule = module {
     single<UiProgressSink> { get<LibraryItemUiProgressSink>() }
 
     single { AbsBookmarkAnnotationSyncTargetFactory(get(), get()) }
+    single { KavitaAnnotationSyncTargetFactory(get(), get()) }
     single<RemoteUserIdResolver>(named("abs")) { AbsRemoteUserIdResolver(get()) }
     single<RemoteUserIdResolver>(named("komga")) { KomgaRemoteUserIdResolver(get()) }
+    single<RemoteUserIdResolver>(named("kavita")) { KavitaRemoteUserIdResolver() }
     single<Map<SourceType, RemoteUserIdResolver>>(named(REMOTE_USER_ID_RESOLVERS_BY_SOURCE_TYPE)) {
         mapOf(
             SourceType.ABS to get(named("abs")),
             SourceType.KOMGA to get(named("komga")),
+            SourceType.KAVITA to get(named("kavita")),
         )
     }
 }
@@ -1352,6 +1367,7 @@ private val coreDataMiscModule = module {
         mapOf(
             SourceType.ABS to get<AbsSourceAdapter>(),
             SourceType.KOMGA to get<KomgaSourceAdapter>(),
+            SourceType.KAVITA to get<KavitaSourceAdapter>(),
         )
     }
 

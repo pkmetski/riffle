@@ -126,6 +126,9 @@ fun AddSourceScreen(
     // the host and the URL row is suppressed. WebDAV (descriptor == null) and every hasNetworkHost
     // source keep the row.
     val showUrlField = descriptor?.hasNetworkHost != false
+    // Kavita authenticates with a single API key: hide the username row, relabel the secret field,
+    // and drop the username-required submit gate.
+    val usesApiKey = descriptor?.usesApiKey == true
 
     viewModel.insecureWarning?.let { type ->
         InsecureConnectionDialog(
@@ -241,20 +244,22 @@ fun AddSourceScreen(
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = viewModel.username,
-                    onValueChange = { viewModel.updateUsername(it) },
-                    label = { Text(stringResource(Res.string.ui_username)) },
-                    modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_USERNAME_FIELD).tabAdvancesFocus(),
-                    // The iOS keyboard defaults to sentence capitalization + autocorrect, which
-                    // silently turns "test" into "Test" and makes valid credentials 401.
-                    keyboardOptions = credentialKeyboardOptions,
-                    singleLine = true,
-                )
+                if (!usesApiKey) {
+                    OutlinedTextField(
+                        value = viewModel.username,
+                        onValueChange = { viewModel.updateUsername(it) },
+                        label = { Text(stringResource(Res.string.ui_username)) },
+                        modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_USERNAME_FIELD).tabAdvancesFocus(),
+                        // The iOS keyboard defaults to sentence capitalization + autocorrect, which
+                        // silently turns "test" into "Test" and makes valid credentials 401.
+                        keyboardOptions = credentialKeyboardOptions,
+                        singleLine = true,
+                    )
+                }
                 OutlinedTextField(
                     value = viewModel.password,
                     onValueChange = { viewModel.updatePassword(it) },
-                    label = { Text(stringResource(Res.string.ui_password)) },
+                    label = { Text(descriptorCopy?.passwordLabel ?: stringResource(Res.string.ui_password)) },
                     modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_PASSWORD_FIELD).tabAdvancesFocus(),
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = passwordKeyboardOptions,
@@ -269,7 +274,9 @@ fun AddSourceScreen(
                     Button(
                         onClick = viewModel::onConnect,
                         modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_CONNECT_BUTTON),
-                        enabled = (!showUrlField || viewModel.host.isNotBlank()) && viewModel.username.isNotBlank() && viewModel.password.isNotBlank(),
+                        enabled = (!showUrlField || viewModel.host.isNotBlank()) &&
+                            (usesApiKey || viewModel.username.isNotBlank()) &&
+                            viewModel.password.isNotBlank(),
                     ) {
                         Text(submitLabel)
                     }

@@ -41,6 +41,7 @@ class AnnotationSyncTargetHolder(
     private val configStore: AnnotationSyncConfigStore,
     private val webDavFactory: com.riffle.core.sources.webdav.WebDavAnnotationSyncTargetFactory,
     private val absBookmarkFactory: AbsBookmarkAnnotationSyncTargetFactory,
+    private val kavitaFactory: com.riffle.core.data.kavita.KavitaAnnotationSyncTargetFactory,
     private val sourceRepository: SourceRepository,
     scope: CoroutineScope,
 ) {
@@ -131,22 +132,39 @@ class AnnotationSyncTargetHolder(
                     servedNamespace = namespace,
                 )
             }
-        val absServedNamespaces: Set<String> = absChildren.mapNotNullTo(mutableSetOf()) { it.servedNamespace }
+        // Kavita annotations sync natively (per-chapter shared highlights), so a Kavita source gets a
+        // native child scoped to `kavita_<userId>` and WebDAV steps aside for that namespace too —
+        // same model as ABS bookmarks. The remote user id lives in `absUserId` (the shared slot).
+        val kavitaChildren = sources
+            .filter { it.type == SourceType.KAVITA }
+            .mapNotNull { source ->
+                val target = kavitaFactory.create(source) ?: return@mapNotNull null
+                val namespace = "${com.riffle.core.domain.KavitaWebSourceDescriptor.KAVITA_NAMESPACE_PREFIX}${source.absUserId!!}"
+                CompositeAnnotationSyncTarget.Child(
+                    target = target,
+                    serves = { ns -> ns == namespace },
+                    label = "kavita:${source.id.take(8)}",
+                    servedNamespace = namespace,
+                )
+            }
 
-        // WebDAV steps aside for any namespace an ABS-bookmark child already serves — that account
-        // gets ABS bookmarks only, no WebDAV dual-write. Every other namespace (e.g. Komga)
-        // continues to route to WebDAV as before.
+        val nativeServedNamespaces: Set<String> =
+            (absChildren + kavitaChildren).mapNotNullTo(mutableSetOf()) { it.servedNamespace }
+
+        // WebDAV steps aside for any namespace a native child already serves — that account gets its
+        // native backend only, no WebDAV dual-write. Every other namespace (e.g. Komga) continues to
+        // route to WebDAV as before.
         val webDavChild = webDavConfig
             ?.let { webDavFactory.create(it) }
             ?.let {
                 CompositeAnnotationSyncTarget.Child(
                     target = it,
-                    serves = { ns -> ns !in absServedNamespaces },
+                    serves = { ns -> ns !in nativeServedNamespaces },
                     label = "webdav",
                 )
             }
 
-        val all = listOfNotNull(webDavChild) + absChildren
+        val all = listOfNotNull(webDavChild) + absChildren + kavitaChildren
         return when (all.size) {
             0 -> null
             1 -> all.first().target

@@ -2,6 +2,7 @@ package com.riffle.core.data
 
 import com.riffle.core.data.absbookmark.AbsBookmarkAnnotationSyncTargetFactory
 import com.riffle.core.data.absbookmark.CompositeAnnotationSyncTarget
+import com.riffle.core.data.kavita.KavitaAnnotationSyncTargetFactory
 import com.riffle.core.domain.AbsWebSourceDescriptor
 import com.riffle.core.domain.AnnotationSyncConfig
 import com.riffle.core.domain.AnnotationSyncConfigStore
@@ -46,6 +47,7 @@ class AnnotationSyncTargetHolderTest {
 
     private val configStore = FakeConfigStore()
     private val factory = WebDavAnnotationSyncTargetFactory(HttpClient(OkHttp), com.riffle.core.domain.DefaultDispatcherProvider)
+    private val kavitaFactory = KavitaAnnotationSyncTargetFactory(HttpClient(OkHttp), NoopTokenStorage())
     private val emptySources = EmptySourceRepository()
     private val absBookmarkFactory = AbsBookmarkAnnotationSyncTargetFactory(
         absBookmarkApi = HolderTestNoopAbsBookmarkApi(),
@@ -57,6 +59,7 @@ class AnnotationSyncTargetHolderTest {
         configStore = configStore,
         webDavFactory = factory,
         absBookmarkFactory = absBookmarkFactory,
+        kavitaFactory = kavitaFactory,
         sourceRepository = emptySources,
         scope = scope,
     )
@@ -134,6 +137,7 @@ class AnnotationSyncTargetHolderTest {
             configStore = configStore,
             webDavFactory = factory,
             absBookmarkFactory = absFactory,
+            kavitaFactory = kavitaFactory,
             sourceRepository = sources,
             scope = scope,
         )
@@ -221,6 +225,7 @@ class AnnotationSyncTargetHolderTest {
             configStore = configStore,
             webDavFactory = factory,
             absBookmarkFactory = absFactory,
+            kavitaFactory = kavitaFactory,
             sourceRepository = mutableSources,
             scope = scope,
         )
@@ -268,6 +273,7 @@ class AnnotationSyncTargetHolderTest {
             configStore = configStore,
             webDavFactory = factory,
             absBookmarkFactory = absFactory,
+            kavitaFactory = kavitaFactory,
             sourceRepository = mutableSources,
             scope = scope,
         )

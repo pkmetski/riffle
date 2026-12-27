@@ -8,6 +8,7 @@ import com.riffle.feature.source.ui.generated.resources.Res
 import com.riffle.feature.source.ui.generated.resources.ic_source_audiobookshelf
 import com.riffle.feature.source.ui.generated.resources.ic_source_chitanka
 import com.riffle.feature.source.ui.generated.resources.ic_source_gutenberg
+import com.riffle.feature.source.ui.generated.resources.ic_source_kavita
 import com.riffle.feature.source.ui.generated.resources.ic_source_komga
 import com.riffle.feature.source.ui.generated.resources.ic_source_local_files
 import com.riffle.feature.source.ui.generated.resources.ic_source_oreilly
@@ -75,6 +76,7 @@ object SourceIconResolver {
             SourceType.CHITANKA -> Res.drawable.ic_source_chitanka
             SourceType.GUTENBERG -> Res.drawable.ic_source_gutenberg
             SourceType.KOMGA -> Res.drawable.ic_source_komga
+            SourceType.KAVITA -> Res.drawable.ic_source_kavita
             SourceType.RADIO_ES -> Res.drawable.ic_source_radio_es
             SourceType.OREILLY -> Res.drawable.ic_source_oreilly
             SourceType.ABS -> when (serverType) {

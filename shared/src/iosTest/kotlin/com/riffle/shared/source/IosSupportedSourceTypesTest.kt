@@ -33,6 +33,13 @@ class IosSupportedSourceTypesTest {
     }
 
     @Test
+    fun offersKavita() {
+        // KavitaCatalog + KavitaSourceAdapter are commonMain, wired into iOS Koin (#831). The card
+        // must be enabled so iOS users can add a Kavita server and sync native annotations.
+        assertTrue(SourceType.KAVITA in iosSupportedSourceTypes(), "iOS must offer adding a Kavita server")
+    }
+
+    @Test
     fun offersEveryUnboundedCatalogueItCanBrowse() {
         // Chitanka / Gutenberg / radio.es install via the commonMain SingletonWebSourceInstaller.
         // Their contents are network-only (ADR 0051), so nothing lands in Room and

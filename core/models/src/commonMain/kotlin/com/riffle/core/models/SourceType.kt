@@ -15,6 +15,7 @@ enum class SourceType(
     CHITANKA(isUnboundedCatalog = true),
     GUTENBERG(isUnboundedCatalog = true),
     KOMGA,
+    KAVITA,
     RADIO_ES(isUnboundedCatalog = true),
     OREILLY(isUnboundedCatalog = true);
 
@@ -22,6 +23,6 @@ enum class SourceType(
     val isWebSource: Boolean
         get() = when (this) {
             CHITANKA, GUTENBERG, RADIO_ES, OREILLY -> true
-            ABS, LOCAL_FILES, KOMGA -> false
+            ABS, LOCAL_FILES, KOMGA, KAVITA -> false
         }
 }

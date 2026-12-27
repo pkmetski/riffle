@@ -50,6 +50,7 @@ object ServerReferenceLint {
         "core/sources/src/commonMain/kotlin/com/riffle/core/sources/SourceAdapter.kt",
         "core/sources/src/commonMain/kotlin/com/riffle/core/sources/abs/AbsSourceAdapter.kt",
         "core/sources/src/commonMain/kotlin/com/riffle/core/sources/komga/KomgaSourceAdapter.kt",
+        "core/sources/src/commonMain/kotlin/com/riffle/core/sources/kavita/KavitaSourceAdapter.kt",
         // WebDAV's ServerError is an HTTP result, not the Source/Service taxonomy. Moved
         // jvmMain -> commonMain so Kotlin/Native can run the WebDAV client (#1072); same
         // grandfathered name, new path.

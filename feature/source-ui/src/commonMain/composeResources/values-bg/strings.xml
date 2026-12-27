@@ -22,6 +22,7 @@
     <string name="ui_source_chitanka_picker_blurb">Разглеждайте български електронни книги (chitanka.info) и аудиокниги (gramofonche).</string>
     <string name="ui_source_gutenberg_picker_blurb">Разглеждайте десетки хиляди безплатни електронни книги от общественото достояние.</string>
     <string name="ui_source_komga_picker_blurb">Поточно четене на комикси, манга и електронни книги от вашия Komga сървър.</string>
+    <string name="ui_source_kavita_picker_blurb">Поточно четене на комикси, манга и електронни книги от вашия Kavita сървър.</string>
     <string name="ui_source_radio_es_picker_blurb">Разглеждайте и слушайте подкасти от директорията radio.es.</string>
     <string name="ui_add_audiobookshelf">Добавете Audiobookshelf</string>
     <string name="ui_edit_audiobookshelf">Редактирайте Audiobookshelf</string>
@@ -35,6 +36,10 @@
     <string name="ui_add_komga">Добавете Komga</string>
     <string name="ui_edit_komga">Редактирайте Komga</string>
     <string name="ui_source_komga_help_text">Преглеждайте и четете библиотеката си в Komga (комикси, манга и електронни книги) от всеки Komga сървър.</string>
+    <string name="ui_add_kavita">Добавете Kavita</string>
+    <string name="ui_edit_kavita">Редактирайте Kavita</string>
+    <string name="ui_source_kavita_help_text">Преглеждайте и четете библиотеката си в Kavita (комикси, манга и електронни книги) и синхронизирайте напредъка на четене и анотациите. Генерирайте API ключ в Kavita от Акаунт → API ключове.</string>
+    <string name="ui_source_kavita_api_key_label">API ключ</string>
     <string name="ui_edit_webdav">Редактирайте WebDAV</string>
     <string name="ui_add_webdav">Добавете WebDAV</string>
     <string name="ui_webdav_url">URL на WebDAV</string>

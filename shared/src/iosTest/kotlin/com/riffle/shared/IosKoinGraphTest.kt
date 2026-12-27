@@ -513,6 +513,6 @@ class IosKoinGraphTest {
         // The version probe and remote-id resolvers the shared SourceRepository lookups need.
         assertNotNull(koin.get<KomgaServerInfoApi>())
         val resolvers = koin.get<Map<SourceType, RemoteUserIdResolver>>(named(REMOTE_USER_ID_RESOLVERS_BY_SOURCE_TYPE))
-        assertEquals(setOf(SourceType.ABS, SourceType.KOMGA), resolvers.keys)
+        assertEquals(setOf(SourceType.ABS, SourceType.KOMGA, SourceType.KAVITA), resolvers.keys)
     }
 }

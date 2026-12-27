@@ -6,6 +6,7 @@ import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.catalog.abs.AbsCatalog
 import com.riffle.core.catalog.chitanka.ChitankaCatalog
 import com.riffle.core.catalog.gutenberg.GutenbergCatalog
+import com.riffle.core.catalog.kavita.KavitaCatalog
 import com.riffle.core.catalog.komga.KomgaCatalog
 import com.riffle.core.catalog.oreilly.OReillyCatalog
 import com.riffle.core.catalog.radioes.RadioEsCatalog
@@ -47,6 +48,7 @@ class ToReadSupportDeclarationTest {
         SourceType.CHITANKA to ChitankaCatalog::class,
         SourceType.GUTENBERG to GutenbergCatalog::class,
         SourceType.KOMGA to KomgaCatalog::class,
+        SourceType.KAVITA to KavitaCatalog::class,
         SourceType.RADIO_ES to RadioEsCatalog::class,
         SourceType.OREILLY to OReillyCatalog::class,
     )

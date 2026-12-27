@@ -215,6 +215,7 @@ private sealed interface OnboardingStep {
 internal fun iosSupportedSourceTypes(): Set<SourceType> = buildSet {
     add(SourceType.ABS)
     add(SourceType.KOMGA)
+    add(SourceType.KAVITA)
     add(SourceType.LOCAL_FILES)
     add(SourceType.OREILLY)
     addAll(unboundedBrowseSourceTypes())

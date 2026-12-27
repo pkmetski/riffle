@@ -10,14 +10,17 @@ import com.riffle.core.models.SourceType
 import com.riffle.feature.source.ui.generated.resources.Res
 import com.riffle.feature.source.ui.generated.resources.source_audiobookshelf_name
 import com.riffle.feature.source.ui.generated.resources.source_chitanka_name
+import com.riffle.feature.source.ui.generated.resources.source_kavita_name
 import com.riffle.feature.source.ui.generated.resources.source_komga_name
 import com.riffle.feature.source.ui.generated.resources.source_oreilly_name
 import com.riffle.feature.source.ui.generated.resources.source_project_gutenberg_name
 import com.riffle.feature.source.ui.generated.resources.source_radio_es_name
 import com.riffle.feature.source.ui.generated.resources.ui_add_audiobookshelf
+import com.riffle.feature.source.ui.generated.resources.ui_add_kavita
 import com.riffle.feature.source.ui.generated.resources.ui_add_komga
 import com.riffle.feature.source.ui.generated.resources.ui_add_storyteller
 import com.riffle.feature.source.ui.generated.resources.ui_edit_audiobookshelf
+import com.riffle.feature.source.ui.generated.resources.ui_edit_kavita
 import com.riffle.feature.source.ui.generated.resources.ui_edit_komga
 import com.riffle.feature.source.ui.generated.resources.ui_edit_storyteller
 import com.riffle.feature.source.ui.generated.resources.ui_local_files
@@ -35,6 +38,9 @@ import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_picke
 import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_subtitle
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_subtitle
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_api_key_label
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_help_text
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_local_files_picker_blurb
@@ -59,6 +65,7 @@ data class AddSourceFormResources(
     val urlLabel: StringResource,
     val helpText: StringResource,
     val removeLabel: StringResource,
+    val passwordLabel: StringResource? = null,
 )
 
 internal fun sourceDisplayNameRes(type: SourceType): StringResource = when (type) {
@@ -67,6 +74,7 @@ internal fun sourceDisplayNameRes(type: SourceType): StringResource = when (type
     SourceType.CHITANKA -> Res.string.source_chitanka_name
     SourceType.GUTENBERG -> Res.string.source_project_gutenberg_name
     SourceType.KOMGA -> Res.string.source_komga_name
+    SourceType.KAVITA -> Res.string.source_kavita_name
     SourceType.RADIO_ES -> Res.string.source_radio_es_name
     SourceType.OREILLY -> Res.string.source_oreilly_name
 }
@@ -79,6 +87,7 @@ internal fun sourceSubtitleRes(type: SourceType): StringResource? = when (type) 
     SourceType.RADIO_ES -> Res.string.ui_source_radio_es_subtitle
     SourceType.ABS,
     SourceType.KOMGA,
+    SourceType.KAVITA,
     -> null
 }
 
@@ -88,6 +97,7 @@ internal fun sourcePickerBlurbRes(type: SourceType): StringResource = when (type
     SourceType.CHITANKA -> Res.string.ui_source_chitanka_picker_blurb
     SourceType.GUTENBERG -> Res.string.ui_source_gutenberg_picker_blurb
     SourceType.KOMGA -> Res.string.ui_source_komga_picker_blurb
+    SourceType.KAVITA -> Res.string.ui_source_kavita_picker_blurb
     SourceType.RADIO_ES -> Res.string.ui_source_radio_es_picker_blurb
     SourceType.OREILLY -> Res.string.ui_source_oreilly_picker_blurb
 }
@@ -116,6 +126,14 @@ internal fun addSourceFormResources(type: SourceType, serverType: ServerType): A
             urlLabel = Res.string.ui_source_url,
             helpText = Res.string.ui_source_komga_help_text,
             removeLabel = Res.string.ui_remove_source,
+        )
+        SourceType.KAVITA -> AddSourceFormResources(
+            addTitle = Res.string.ui_add_kavita,
+            editTitle = Res.string.ui_edit_kavita,
+            urlLabel = Res.string.ui_source_url,
+            helpText = Res.string.ui_source_kavita_help_text,
+            removeLabel = Res.string.ui_remove_source,
+            passwordLabel = Res.string.ui_source_kavita_api_key_label,
         )
         // O'Reilly authenticates via a WebView login screen, not the shared credential form.
         SourceType.OREILLY,
@@ -188,5 +206,6 @@ internal fun localizedAddSourceCopy(
         urlLabel = stringResource(resources.urlLabel),
         helpText = stringResource(resources.helpText),
         removeLabel = stringResource(resources.removeLabel),
+        passwordLabel = resources.passwordLabel?.let { stringResource(it) } ?: fallback.passwordLabel,
     )
 }
