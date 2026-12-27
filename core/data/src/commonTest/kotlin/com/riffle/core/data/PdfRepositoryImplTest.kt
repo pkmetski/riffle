@@ -119,11 +119,16 @@ class PdfRepositoryImplTest {
         ebookFileIno = null,
     )
 
-    private fun repo(catalog: Catalog?, root: String): PdfRepositoryImpl =
+    private fun repo(
+        catalog: Catalog?,
+        root: String,
+        coverStore: com.riffle.core.data.pdfcover.GeneratedPdfCoverStore? = null,
+    ): PdfRepositoryImpl =
         PdfRepositoryImpl(
             fileStore = FakeFileStore(root),
             catalogRegistry = registry(catalog),
             positionStore = NoOpPositionStore,
+            generatedPdfCoverStore = coverStore,
         )
 
     @Test
@@ -135,6 +140,16 @@ class PdfRepositoryImplTest {
 
         assertTrue(result is PdfDownloadResult.Success, "expected Success, got $result")
         assertEquals(1, catalog.callCount, "a network download must be issued on a cache miss")
+    }
+
+    @Test
+    fun downloadPdfRequestsCoverGenerationAfterSuccess() = runTest {
+        val catalog = SpyCatalog(pdfBytes)
+        val store = com.riffle.core.data.pdfcover.SpyGeneratedPdfCoverStore()
+
+        repo(catalog, tempRoot(), store).downloadPdf(item) { _, _ -> }
+
+        assertEquals(listOf(item.sourceId to item.id), store.requested)
     }
 
     @Test

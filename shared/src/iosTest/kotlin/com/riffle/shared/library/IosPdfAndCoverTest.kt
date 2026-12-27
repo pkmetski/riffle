@@ -96,6 +96,16 @@ class IosPdfAndCoverTest {
     private fun downloader(fileStore: FileStore) =
         IosPdfDownloader(NoopCatalogRegistry, fileStore)
 
+    private class SpyCoverStore : com.riffle.core.data.pdfcover.GeneratedPdfCoverStore {
+        val requested = mutableListOf<Pair<String, String>>()
+        override fun coverUrlIfPresent(sourceId: String, itemId: String): String? = null
+        override fun requestGeneration(item: LibraryItem) {
+            requested += item.sourceId to item.id
+        }
+        override suspend fun generate(item: LibraryItem): Boolean = false
+        override val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>()
+    }
+
     private fun writeFile(path: String, bytes: ByteArray): Boolean {
         val data = bytes.usePinned { pinned ->
             NSData.create(bytes = pinned.addressOf(0), length = bytes.size.toULong())
@@ -222,6 +232,19 @@ class IosPdfAndCoverTest {
         val storedPath = NSURL.URLWithString(copied)?.path
         assertNotNull(storedPath)
         assertTrue(NSFileManager.defaultManager.fileExistsAtPath(storedPath), "the copy must exist on disk")
+    }
+
+    @Test
+    fun `localPath requests cover generation on a cache hit`() = runTest {
+        val fileStore = TempFileStore()
+        writePdf(fileStore.resolve("pdf-cache", IosItemFiles.relativePath("s1", "i1", ".pdf")), pages = 1)
+        val store = SpyCoverStore()
+        val downloader = IosPdfDownloader(NoopCatalogRegistry, fileStore, generatedPdfCoverStore = store)
+
+        val path = downloader.localPath(item())
+
+        assertNotNull(path)
+        assertEquals(listOf("s1" to "i1"), store.requested)
     }
 
     @Test
