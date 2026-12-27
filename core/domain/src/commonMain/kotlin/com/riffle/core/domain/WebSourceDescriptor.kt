@@ -90,6 +90,14 @@ interface WebSourceDescriptor {
     /** True when the source authenticates as a user — drawer renders username/host. */
     val hasCredentials: Boolean get() = false
 
+    /**
+     * True when the source authenticates with a single API key rather than username + password
+     * (Kavita). The add-source form then hides the username field, labels the secret field via
+     * [AddSourceCopy.passwordLabel], and drops the username-required submit gate. The adapter
+     * receives the API key in the `password` parameter.
+     */
+    val usesApiKey: Boolean get() = false
+
     /** True when the source has a distinct network host worth surfacing in UI. */
     val hasNetworkHost: Boolean get() = false
 
@@ -230,6 +238,11 @@ data class AddSourceCopy(
     val submitLabelEdit: String = "Save",
     /** Label on the destructive "Remove source" button, only shown when editing. */
     val removeLabel: String,
+    /**
+     * Overrides the secret field's label (default "Password"). Set to "API Key" for API-key sources
+     * (see [WebSourceDescriptor.usesApiKey]). Null keeps the default localized password label.
+     */
+    val passwordLabel: String? = null,
 )
 
 /** One library row to seed on singleton-source install. See [WebSourceDescriptor.defaultLibraries]. */
@@ -251,6 +264,7 @@ object WebSourceDescriptors {
         ChitankaWebSourceDescriptor,
         GutenbergWebSourceDescriptor,
         KomgaWebSourceDescriptor,
+        KavitaWebSourceDescriptor,
         RadioEsWebSourceDescriptor,
         OReillyWebSourceDescriptor,
     )
@@ -444,6 +458,48 @@ object KomgaWebSourceDescriptor : WebSourceDescriptor {
 
     override fun namespaceFromRemoteId(source: Source, remoteUserId: String): SyncNamespace =
         SyncNamespace.Configured("$KOMGA_NAMESPACE_PREFIX$remoteUserId")
+}
+
+object KavitaWebSourceDescriptor : WebSourceDescriptor {
+    override val type = SourceType.KAVITA
+    override val displayName = "Kavita"
+    override val toReadSupport = ToReadSupport.Synced
+    override val subtitle = null
+    override val isSingleton = false
+    override val hasCredentials = true
+    override val hasNetworkHost = true
+    override val usesApiKey = true
+    override val addRoute = "add_source?type=kavita"
+    override val pickerOrder = 5
+    override val pickerBlurb = "Stream comics, manga and ebooks from your Kavita server."
+    override val addSourceCopy = AddSourceCopy(
+        addTitle = "Add Kavita",
+        editTitle = "Edit Kavita",
+        urlLabel = "Source URL",
+        urlPlaceholder = "kavita.example.com",
+        helpText = "Browse and read your Kavita library (comics, manga and ebooks), and sync reading " +
+            "progress and annotations. Generate an API key in Kavita under Account → API Keys.",
+        removeLabel = "Remove source",
+        passwordLabel = "API Key",
+    )
+
+    override fun iconRemoteUrl(sourceBaseUrl: String, serverType: ServerType): String =
+        "${sourceBaseUrl.trimEnd('/')}/favicon.ico"
+
+    /**
+     * Namespace prefix stamped onto every Kavita sync namespace. Symmetric with
+     * [KomgaWebSourceDescriptor.KOMGA_NAMESPACE_PREFIX]; keeps a Kavita user id from colliding with
+     * an ABS/Komga user id on the shared annotation-sync target's flat filename layout.
+     */
+    const val KAVITA_NAMESPACE_PREFIX = "kavita_"
+
+    override fun syncNamespaceFor(source: Source): SyncNamespace =
+        source.absUserId?.takeIf { it.isNotBlank() }
+            ?.let { namespaceFromRemoteId(source, it) }
+            ?: SyncNamespace.PendingRemoteId
+
+    override fun namespaceFromRemoteId(source: Source, remoteUserId: String): SyncNamespace =
+        SyncNamespace.Configured("$KAVITA_NAMESPACE_PREFIX$remoteUserId")
 }
 
 object GutenbergWebSourceDescriptor : WebSourceDescriptor {

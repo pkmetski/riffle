@@ -10,6 +10,7 @@ import com.riffle.core.models.SourceType
 import com.riffle.feature.source.ui.generated.resources.Res
 import com.riffle.feature.source.ui.generated.resources.source_audiobookshelf_name
 import com.riffle.feature.source.ui.generated.resources.source_chitanka_name
+import com.riffle.feature.source.ui.generated.resources.source_kavita_name
 import com.riffle.feature.source.ui.generated.resources.source_komga_name
 import com.riffle.feature.source.ui.generated.resources.source_oreilly_name
 import com.riffle.feature.source.ui.generated.resources.source_project_gutenberg_name
@@ -36,6 +37,7 @@ import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_subti
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_subtitle
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_help_text
+import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_local_files_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_local_files_subtitle
@@ -67,6 +69,7 @@ internal fun sourceDisplayNameRes(type: SourceType): StringResource = when (type
     SourceType.CHITANKA -> Res.string.source_chitanka_name
     SourceType.GUTENBERG -> Res.string.source_project_gutenberg_name
     SourceType.KOMGA -> Res.string.source_komga_name
+    SourceType.KAVITA -> Res.string.source_kavita_name
     SourceType.RADIO_ES -> Res.string.source_radio_es_name
     SourceType.OREILLY -> Res.string.source_oreilly_name
 }
@@ -79,6 +82,7 @@ internal fun sourceSubtitleRes(type: SourceType): StringResource? = when (type) 
     SourceType.RADIO_ES -> Res.string.ui_source_radio_es_subtitle
     SourceType.ABS,
     SourceType.KOMGA,
+    SourceType.KAVITA,
     -> null
 }
 
@@ -88,6 +92,7 @@ internal fun sourcePickerBlurbRes(type: SourceType): StringResource = when (type
     SourceType.CHITANKA -> Res.string.ui_source_chitanka_picker_blurb
     SourceType.GUTENBERG -> Res.string.ui_source_gutenberg_picker_blurb
     SourceType.KOMGA -> Res.string.ui_source_komga_picker_blurb
+    SourceType.KAVITA -> Res.string.ui_source_kavita_picker_blurb
     SourceType.RADIO_ES -> Res.string.ui_source_radio_es_picker_blurb
     SourceType.OREILLY -> Res.string.ui_source_oreilly_picker_blurb
 }
@@ -117,6 +122,9 @@ internal fun addSourceFormResources(type: SourceType, serverType: ServerType): A
             helpText = Res.string.ui_source_komga_help_text,
             removeLabel = Res.string.ui_remove_source,
         )
+        // Kavita uses the shared credential form via its descriptor's AddSourceCopy fallback
+        // (API-key field), so it needs no dedicated resource map here.
+        SourceType.KAVITA,
         // O'Reilly authenticates via a WebView login screen, not the shared credential form.
         SourceType.OREILLY,
         SourceType.LOCAL_FILES,

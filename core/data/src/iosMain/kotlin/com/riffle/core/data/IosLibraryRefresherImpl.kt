@@ -114,6 +114,21 @@ class IosLibraryRefresherImpl(
                 libraryDao.replaceAllForSource(source.id, entities)
                 LibraryRefreshResult.Success
             }
+            SourceType.KAVITA -> {
+                // Kavita's roots come from the shared multiplatform catalog (listRoots) rather than
+                // a dedicated iOS network API, mirroring the item-refresh path below.
+                val catalog = catalogRegistry.forSource(source) ?: return LibraryRefreshResult.NoActiveServer
+                val roots = try {
+                    catalog.listRoots()
+                } catch (t: Throwable) {
+                    return LibraryRefreshResult.NetworkError(t)
+                }
+                val entities = roots.map {
+                    LibraryEntity(id = it.id, name = it.name, mediaType = "book", sourceId = source.id)
+                }
+                libraryDao.replaceAllForSource(source.id, entities)
+                LibraryRefreshResult.Success
+            }
             else -> LibraryRefreshResult.Success
         }
     }

@@ -22,6 +22,9 @@ class SourceVersionResolver(
 ) {
     suspend fun resolve(source: Source): String? {
         if (source.serverType == ServerType.STORYTELLER_SERVICE) return null
+        // Kavita's version endpoint (server-info-slim) requires admin, so non-admin reader accounts
+        // can't read it — show no version rather than firing a pointless ABS /status call.
+        if (source.type == SourceType.KAVITA) return null
         if (source.type == SourceType.KOMGA) {
             val password = tokenStorage.getPassword(source.id) ?: return null
             return komgaServerInfoApi.getServerVersion(

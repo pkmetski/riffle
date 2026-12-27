@@ -19,6 +19,7 @@
     <string name="source_chitanka_name" translatable="false">Chitanka</string>
     <string name="source_project_gutenberg_name" translatable="false">Project Gutenberg</string>
     <string name="source_komga_name" translatable="false">Komga</string>
+    <string name="source_kavita_name" translatable="false">Kavita</string>
     <string name="source_radio_es_name" translatable="false">radio.es</string>
     <string name="ui_source_local_files_subtitle">on this device</string>
     <string name="ui_source_chitanka_subtitle">Bulgarian public library</string>
@@ -29,6 +30,7 @@
     <string name="ui_source_chitanka_picker_blurb">Browse Bulgarian ebooks (chitanka.info) and audiobooks (gramofonche).</string>
     <string name="ui_source_gutenberg_picker_blurb">Browse tens of thousands of free public-domain ebooks.</string>
     <string name="ui_source_komga_picker_blurb">Stream comics, manga and ebooks from your Komga server.</string>
+    <string name="ui_source_kavita_picker_blurb">Stream comics, manga and ebooks from your Kavita server.</string>
     <string name="ui_source_radio_es_picker_blurb">Browse and listen to podcasts from the radio.es directory.</string>
     <string name="ui_add_audiobookshelf">Add Audiobookshelf</string>
     <string name="ui_edit_audiobookshelf">Edit Audiobookshelf</string>
