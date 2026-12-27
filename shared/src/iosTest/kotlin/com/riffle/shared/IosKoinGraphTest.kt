@@ -47,6 +47,7 @@ import com.riffle.core.sync.SyncSourceResolver
 import com.riffle.feature.library.AnnotationSearchViewModel
 import com.riffle.feature.library.BookImportManager
 import com.riffle.feature.library.CoverImageCopier
+import com.riffle.feature.library.EpubLengthPrefetcher
 import com.riffle.feature.library.EpubTocExtractor
 import com.riffle.feature.library.FacetType
 import com.riffle.feature.library.FilteredBooksViewModel
@@ -257,6 +258,19 @@ class IosKoinGraphTest {
      * A mis-ordered `params.get(n)` or a missing collaborator throws here; a wrong handle key
      * would not, so the keys themselves are pinned separately by `PlaylistDetailRouteArgsTest`.
      */
+    @Test
+    fun `the production graph resolves the background EPUB length prefetcher`() {
+        startKoinWithDatabase(
+            navigatorBridgeFactory = StubEpubBridgeFactory,
+            audioPlayerBridgeFactory = StubAudioBridgeFactory,
+            pdfNavigatorBridgeFactory = StubPdfBridgeFactory,
+            publicationInspector = StubPublicationInspector,
+            readaloudBridgeFactory = StubReadaloudBridgeFactory,
+            databaseFile = uniqueDatabaseFile(),
+        )
+        assertNotNull(KoinPlatform.getKoin().get<EpubLengthPrefetcher>())
+    }
+
     @Test
     fun `the production graph builds a playlist detail view model from its three route arguments`() {
         startKoinWithDatabase(

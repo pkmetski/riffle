@@ -90,6 +90,7 @@ import com.riffle.core.data.localfiles.SaveLocalFileMetadataOverrideUseCase
 import com.riffle.core.models.LibraryItem
 import com.riffle.feature.library.CoverImageCopier
 import com.riffle.feature.library.EpubDetails
+import com.riffle.feature.library.EpubLengthPrefetcher
 import com.riffle.feature.library.EpubTocExtractor
 import com.riffle.feature.library.LocalFileMetadataOverrideSaver
 import com.riffle.feature.library.PdfPageCountExtractor
@@ -509,6 +510,16 @@ val appKoinModule: Module = module {
     single { CopyCoverImageUseCase(context = androidContext()) }
 
     // feature.library interface adapters — bridge existing implementations to the shared interfaces
+    single {
+        EpubLengthPrefetcher(
+            libraryObserver = get(),
+            extractor = get(),
+            connectivity = get(),
+            preferences = get(),
+            applicationScope = get(),
+            logger = get(),
+        )
+    }
     single<EpubTocExtractor> {
         val uc = get<ExtractEpubTocUseCase>()
         object : EpubTocExtractor {

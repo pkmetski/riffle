@@ -89,7 +89,6 @@ import com.riffle.core.domain.AppUpdatePreferencesStore
 import com.riffle.core.domain.AudiobookBookmarkSyncStore
 import com.riffle.core.domain.AudiobookPositionStore
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
-import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.CoverGridDensityStore
@@ -98,6 +97,7 @@ import com.riffle.core.domain.DeviceLabelResolver
 import com.riffle.core.domain.DeviceLabelStore
 import com.riffle.core.domain.EbookCfiTranslatorFactory
 import com.riffle.core.domain.EmphasisPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.FormattingPreferencesStore
 import com.riffle.core.domain.HighlightColorPreferencesStore
 import com.riffle.core.domain.HighlightsResumeStore

@@ -21,6 +21,7 @@ import com.riffle.core.data.LocalStoreMigrator
 import com.riffle.core.data.PlaylistSweep
 import com.riffle.core.sync.ProgressSweep
 import com.riffle.core.data.localfiles.LocalFilesFolderWatcher
+import com.riffle.feature.library.EpubLengthPrefetcher
 import com.riffle.core.domain.ApplicationScope
 import com.riffle.core.network.createImageLoaderOkHttpClient
 import org.koin.android.ext.android.get
@@ -157,6 +158,10 @@ class RiffleApplication : Application(), SingletonImageLoader.Factory {
         // Auto-scan configured LocalFiles folders on app foreground and on SAF change events.
         // Users adding a book to a picked folder never have to hit a manual "Rescan" button.
         get<LocalFilesFolderWatcher>().start()
+
+        // Backfill EPUB lengths in the background (Wi-Fi only) when the user has opted in; the
+        // service gates on its own off-by-default preference, so start() is safe to call always.
+        get<EpubLengthPrefetcher>().start()
     }
 
     /**

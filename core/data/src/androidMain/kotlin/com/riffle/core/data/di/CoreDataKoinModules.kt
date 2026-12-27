@@ -184,7 +184,6 @@ import com.riffle.core.domain.AudiobookDownloadRepository
 import com.riffle.core.domain.AudiobookPositionStore
 import com.riffle.core.domain.AudiobookRepository
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
-import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.BundleAudiobookSource
 import com.riffle.core.domain.CbzRepository
@@ -202,6 +201,7 @@ import com.riffle.core.domain.DeviceLabelStore
 import com.riffle.core.domain.DispatcherProvider
 import com.riffle.core.domain.DownloadsRepository
 import com.riffle.core.domain.EmphasisPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.EpubRepository
 import com.riffle.core.domain.FormattingPreferencesStore
 import com.riffle.core.domain.FormattingPreferencesStoreProvider
