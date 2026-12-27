@@ -1098,7 +1098,13 @@ private fun iosLibraryModule(
     single<EpubRepository> { get<OpenableEpubRepository>() }
     single<EbookCfiTranslatorFactory> { IosEbookCfiTranslatorFactory(get()) }
     single<PdfRepository> {
-        PdfRepositoryImpl(fileStore = get(), catalogRegistry = get(), positionStore = get(), localAvailabilityEvents = get())
+        PdfRepositoryImpl(
+            fileStore = get(),
+            catalogRegistry = get(),
+            positionStore = get(),
+            localAvailabilityEvents = get(),
+            generatedPdfCoverStore = get(),
+        )
     }
     single { IosPdfSharedRepository(libraryObserver = get(), downloader = get(), positionStore = get()) }
     single<SharedPdfRepository> { get<IosPdfSharedRepository>() }

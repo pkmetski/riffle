@@ -720,7 +720,7 @@ private val coreDataRepositoriesModule = module {
         )
     }
     single<LibraryObserver> {
-        com.riffle.core.data.pdfcover.CoverAwareLibraryObserver(get<LibraryRepositoryImpl>(), get())
+        com.riffle.core.data.pdfcover.CoverAwareLibraryObserver(get<LibraryRepositoryImpl>(), get(), get())
     }
     single<LibraryMutator> { get<LibraryRepositoryImpl>() }
     single<LibraryRefresher> { get<LibraryRepositoryImpl>() }

@@ -1,11 +1,14 @@
 package com.riffle.core.data.pdfcover
 
+import com.riffle.core.domain.DispatcherProvider
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.models.Collection
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.Library
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.Series
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -18,6 +21,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CoverAwareLibraryObserverTest {
+
+    private class SameDispatchers(private val d: CoroutineDispatcher = Dispatchers.Unconfined) : DispatcherProvider {
+        override val main = d
+        override val mainImmediate = d
+        override val io = d
+        override val default = d
+    }
+
+    private val dispatchers = SameDispatchers()
 
     private class ConfigurableStore(private val covers: MutableMap<Pair<String, String>, String> = mutableMapOf()) :
         GeneratedPdfCoverStore {
@@ -64,7 +76,7 @@ class CoverAwareLibraryObserverTest {
     @Test
     fun setsGeneratedCoverWhenPresent() = runTest {
         val store = ConfigurableStore().apply { put("s", "p1", "file:///covers/s/p1.jpg") }
-        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(pdf("p1"))), store)
+        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(pdf("p1"))), store, dispatchers)
 
         val result = observer.observeAllBooks("lib").first()
 
@@ -74,7 +86,7 @@ class CoverAwareLibraryObserverTest {
     @Test
     fun requestsGenerationWhenAbsent() = runTest {
         val store = ConfigurableStore()
-        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(pdf("p1"))), store)
+        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(pdf("p1"))), store, dispatchers)
 
         val result = observer.observeAllBooks("lib").first()
 
@@ -83,10 +95,22 @@ class CoverAwareLibraryObserverTest {
     }
 
     @Test
+    fun doesNotRequestGenerationWhenSourceCoverPresent() = runTest {
+        val store = ConfigurableStore()
+        val withCover = pdf("p1", cover = "https://example/cover.jpg")
+        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(withCover)), store, dispatchers)
+
+        val result = observer.observeAllBooks("lib").first()
+
+        assertNull(result.single().generatedCoverUrl)
+        assertTrue(store.requested.isEmpty(), "must not generate when source cover is usable")
+    }
+
+    @Test
     fun leavesNonPdfItemsUntouched() = runTest {
         val store = ConfigurableStore().apply { put("s", "e1", "file:///covers/s/e1.jpg") }
         val epub = pdf("e1").copy(ebookFormat = EbookFormat.Epub)
-        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(epub)), store)
+        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(epub)), store, dispatchers)
 
         val result = observer.observeAllBooks("lib").first()
 
@@ -97,7 +121,7 @@ class CoverAwareLibraryObserverTest {
     @Test
     fun resolvesObserveItemFlow() = runTest {
         val store = ConfigurableStore().apply { put("s", "p1", "file:///covers/s/p1.jpg") }
-        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(pdf("p1"))), store)
+        val observer = CoverAwareLibraryObserver(FakeObserver(listOf(pdf("p1"))), store, dispatchers)
 
         assertEquals("file:///covers/s/p1.jpg", observer.observeItem("p1").first()?.generatedCoverUrl)
     }
