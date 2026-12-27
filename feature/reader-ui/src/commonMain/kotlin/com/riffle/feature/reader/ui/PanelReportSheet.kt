@@ -305,16 +305,16 @@ fun PanelReportSheet(
                                 }
                                 if (scaleX > 0f && scaleY > 0f) {
                                     if (!crossedSlop) {
-                                        when (hit) {
-                                            is PanelHitTarget.Handle -> viewModel.selectDrawnPanel(hit.index)
-                                            is PanelHitTarget.Body -> viewModel.selectDrawnPanel(hit.index)
-                                            PanelHitTarget.None -> if (cutOffMode) {
-                                                viewModel.onTap(
-                                                    tappedImageX = startImgX.toInt().coerceIn(0, maskWidth - 1),
-                                                    tappedImageY = startImgY.toInt().coerceIn(0, maskHeight - 1),
-                                                )
-                                            } else {
-                                                viewModel.selectDrawnPanel(null)
+                                        if (cutOffMode) {
+                                            viewModel.onTap(
+                                                tappedImageX = startImgX.toInt().coerceIn(0, maskWidth - 1),
+                                                tappedImageY = startImgY.toInt().coerceIn(0, maskHeight - 1),
+                                            )
+                                        } else {
+                                            when (hit) {
+                                                is PanelHitTarget.Handle -> viewModel.selectDrawnPanel(hit.index)
+                                                is PanelHitTarget.Body -> viewModel.selectDrawnPanel(hit.index)
+                                                PanelHitTarget.None -> viewModel.selectDrawnPanel(null)
                                             }
                                         }
                                     } else {

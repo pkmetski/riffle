@@ -86,6 +86,29 @@ class PanelReportSheetGestureTest {
     }
 
     @Test
+    fun cutOffTapInsideDrawnRectangleStillRecordsTheCutOffPoint() = runComposeUiTest {
+        val vm = makeVm(CoroutineScope(Dispatchers.Unconfined))
+        vm.setFailureType(PanelDetectionFailureType.CutPanelCutOff)
+        vm.addDrawnPanel(0, 0, 200, 100)
+        setContent {
+            PanelReportSheet(
+                viewModel = vm,
+                pageBitmap = ImageBitmap(200, 100),
+                maskWidth = 200,
+                maskHeight = 100,
+                onSubmit = {},
+                onDismiss = {},
+            )
+        }
+
+        onNodeWithTag(TestTags.PANEL_REPORT_CANVAS).performClick()
+        assertTrue(
+            vm.state.value.tappedX != null && vm.state.value.tappedY != null,
+            "a tap in cut-off mode must record the cut-off point even inside a drawn rectangle",
+        )
+    }
+
+    @Test
     fun closeButtonDismissesTheSheet() = runComposeUiTest {
         val vm = makeVm(CoroutineScope(Dispatchers.Unconfined))
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
