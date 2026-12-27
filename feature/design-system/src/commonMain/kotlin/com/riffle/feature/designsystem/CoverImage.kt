@@ -61,6 +61,7 @@ fun CoverImage(
     contentDescription: String?,
     isAudiobook: Boolean,
     modifier: Modifier = Modifier,
+    fallbackUrl: String? = null,
     instrumentationKind: String = "item",
     instrumentationKey: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
@@ -70,13 +71,20 @@ fun CoverImage(
     // a Column or a Row would otherwise stack them instead of layering them.
     Box(modifier = modifier) {
         // Drop the gradient once the cover loads so a Fit letterbox is flush with the background.
-        var loaded by remember(url) { mutableStateOf(false) }
+        var loaded by remember(url, fallbackUrl) { mutableStateOf(false) }
+
+        val primary = url?.takeIf { it.isNotBlank() }
+        // Start on the fallback only when there is no usable source URL; otherwise try the source
+        // first and switch to the fallback only on a server-side (HTTP) failure.
+        var showFallback by remember(url, fallbackUrl) { mutableStateOf(primary == null) }
+        val effectiveUrl = (if (showFallback) fallbackUrl else primary)?.takeIf { it.isNotBlank() }
+
         if (!loaded) {
             DefaultCoverPlaceholder(isAudiobook = isAudiobook, modifier = Modifier.fillMaxSize())
         }
-        if (!url.isNullOrBlank()) {
+        if (effectiveUrl != null) {
             RemoteCover(
-                url,
+                effectiveUrl,
                 token,
                 contentDescription,
                 instrumentationKind,
@@ -84,6 +92,11 @@ fun CoverImage(
                 contentScale,
                 onImageSizeResolved,
                 onLoaded = { loaded = true },
+                onError = { throwable ->
+                    if (!showFallback && shouldUseFallback(classifyCoverError(throwable), fallbackUrl != null)) {
+                        showFallback = true
+                    }
+                },
             )
         }
     }
@@ -99,6 +112,7 @@ private fun RemoteCover(
     contentScale: ContentScale,
     onImageSizeResolved: ((widthPx: Int, heightPx: Int) -> Unit)?,
     onLoaded: () -> Unit,
+    onError: (Throwable) -> Unit,
 ) {
     val reporter = LocalCoverLoadReporter.current
     val header = token.asAuthHeader()
@@ -145,6 +159,7 @@ private fun RemoteCover(
                 onImageSizeResolved?.invoke(image.width, image.height)
             }
         },
+        onError = { state -> onError(state.result.throwable) },
         modifier = Modifier.fillMaxSize(),
     )
 }
