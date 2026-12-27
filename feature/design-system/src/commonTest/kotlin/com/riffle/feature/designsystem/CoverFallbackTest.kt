@@ -16,6 +16,31 @@ class CoverFallbackTest {
     }
 
     @Test
+    fun httpGoneUsesFallback() {
+        assertTrue(shouldUseFallback(CoverLoadError.Http(410), hasFallback = true))
+    }
+
+    @Test
+    fun httpServerErrorKeepsPlaceholder() {
+        assertFalse(shouldUseFallback(CoverLoadError.Http(503), hasFallback = true))
+    }
+
+    @Test
+    fun httpAuthErrorKeepsPlaceholder() {
+        assertFalse(shouldUseFallback(CoverLoadError.Http(401), hasFallback = true))
+    }
+
+    @Test
+    fun httpRateLimitKeepsPlaceholder() {
+        assertFalse(shouldUseFallback(CoverLoadError.Http(429), hasFallback = true))
+    }
+
+    @Test
+    fun httpUnknownCodeKeepsPlaceholder() {
+        assertFalse(shouldUseFallback(CoverLoadError.Http(null), hasFallback = true))
+    }
+
+    @Test
     fun transportErrorKeepsPlaceholder() {
         assertFalse(shouldUseFallback(CoverLoadError.Transport, hasFallback = true))
     }
