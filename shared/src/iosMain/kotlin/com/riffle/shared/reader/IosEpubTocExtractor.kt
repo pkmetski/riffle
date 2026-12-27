@@ -1,5 +1,6 @@
 package com.riffle.shared.reader
 
+import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.PublicationMetrics
 import com.riffle.core.domain.PublicationMetricsRepository
 import com.riffle.core.domain.TocRepository
@@ -11,6 +12,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okio.FileSystem
+import okio.Path.Companion.toPath
 import kotlin.coroutines.resume
 
 /**
@@ -37,7 +40,7 @@ internal class IosEpubTocExtractor(
 
     override suspend fun extract(item: LibraryItem): List<TocEntry> = extractDetails(item).tocEntries
 
-    override suspend fun extractDetails(item: LibraryItem): EpubDetails {
+    override suspend fun extractDetails(item: LibraryItem, temporary: Boolean): EpubDetails {
         val inode = item.ebookFileIno ?: "unknown"
 
         val cached = tocRepository.getCachedToc(item.sourceId, item.id)
@@ -47,15 +50,38 @@ internal class IosEpubTocExtractor(
         if (matchingCachedEntries != null && matchingPositionCount != null) {
             return EpubDetails(matchingCachedEntries, matchingPositionCount, null)
         }
+        val fallback = EpubDetails(matchingCachedEntries.orEmpty(), matchingPositionCount, null)
 
-        val filePath = epubDownloader.localPath(item)
-            ?: return EpubDetails(matchingCachedEntries.orEmpty(), matchingPositionCount, null)
+        val filePath: String
+        val deleteAfter: String?
+        if (temporary) {
+            val opened = epubDownloader.openForMetadata(item) as? EpubOpenResult.Success ?: return fallback
+            filePath = opened.epubFile.toString()
+            deleteAfter = if (opened.temporary) filePath else null
+        } else {
+            filePath = epubDownloader.localPath(item) ?: return fallback
+            deleteAfter = null
+        }
 
-        val resultJson = inspectEpub(filePath)
-            ?: return EpubDetails(matchingCachedEntries.orEmpty(), matchingPositionCount, null)
+        return try {
+            inspectAndCache(item, inode, filePath, matchingCachedEntries, matchingPositionCount) ?: fallback
+        } finally {
+            if (deleteAfter != null) {
+                runCatching { FileSystem.SYSTEM.delete(deleteAfter.toPath()) }
+            }
+        }
+    }
 
+    private suspend fun inspectAndCache(
+        item: LibraryItem,
+        inode: String,
+        filePath: String,
+        matchingCachedEntries: List<TocEntry>?,
+        matchingPositionCount: Int?,
+    ): EpubDetails? {
+        val resultJson = inspectEpub(filePath) ?: return null
         val obj = runCatching { json.parseToJsonElement(resultJson).let { it as JsonObject } }.getOrNull()
-            ?: return EpubDetails(matchingCachedEntries.orEmpty(), matchingPositionCount, null)
+            ?: return null
         val tocEntries = runCatching {
             json.decodeFromString<List<TocEntry>>(obj["tocJson"]?.jsonPrimitive?.content ?: "[]")
         }.getOrDefault(emptyList())

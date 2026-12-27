@@ -9,6 +9,7 @@ import com.riffle.core.domain.ContentCacheAccessStore
 import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.models.LibraryItem
+import okio.Path.Companion.toPath
 
 /**
  * Returns a local path for the given EPUB, used by the reader to open the file.
@@ -38,5 +39,26 @@ class IosEpubDownloader(
             is EpubOpenResult.Success -> result.epubFile.toString()
             else -> null
         }
+    }
+
+    /**
+     * Resolve the EPUB for metadata reads without growing the permanent cache: an already-local
+     * file is returned in place ([EpubOpenResult.Success.temporary] false); otherwise the shared
+     * [OpenableEpubRepository.openEpubForMetadata] fetches into a temp file ([temporary] true) the
+     * caller must delete. Mirrors Android's ExtractEpubTocUseCase metadata-open path.
+     */
+    suspend fun openForMetadata(item: LibraryItem): EpubOpenResult {
+        val localPath = localPathResolver.resolve(item.sourceId, item.id)
+        if (localPath != null) {
+            return EpubOpenResult.Success(localPath.toPath(), lastPosition = null, temporary = false)
+        }
+        val catalog = catalogRegistry.forSourceId(item.sourceId)
+        if (catalog != null) {
+            val handle = try { catalog.fetchFile(item.id, BookFormat.Epub) } catch (_: Exception) { null }
+            if (handle is CatalogFileHandle.Local) {
+                return EpubOpenResult.Success(handle.path.toPath(), lastPosition = null, temporary = false)
+            }
+        }
+        return epubRepository.openEpubForMetadata(item)
     }
 }

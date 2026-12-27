@@ -513,7 +513,9 @@ val appKoinModule: Module = module {
         val uc = get<ExtractEpubTocUseCase>()
         object : EpubTocExtractor {
             override suspend fun extract(item: LibraryItem) = uc(item)
-            override suspend fun extractDetails(item: LibraryItem): EpubDetails {
+            override suspend fun extractDetails(item: LibraryItem, temporary: Boolean): EpubDetails {
+                // ExtractEpubTocUseCase always opens via openEpubForMetadata and deletes the temp
+                // file it created, so Android has no persistent space impact regardless of [temporary].
                 val d = uc.extractDetails(item)
                 return EpubDetails(d.tocEntries, d.totalPositions, d.epubVersion)
             }

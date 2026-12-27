@@ -12,6 +12,7 @@ import com.riffle.core.common.FileStore
 import com.riffle.core.data.EpubRepositoryImpl
 import com.riffle.core.domain.ContentCacheAccessStore
 import com.riffle.core.domain.ContentCacheKey
+import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.LibraryItem
@@ -257,6 +258,31 @@ class IosEpubDownloaderTest {
     fun absItemReturnsNullWhenCatalogThrows() = runTest {
         val path = downloaderFor(failingCatalog(), TempFileStore(), RecordingAccessStore()).localPath(absItem)
         assertNull(path, "a catalog error on an ABS item must yield null so the reader shows the error UI")
+    }
+
+    @Test
+    fun openForMetadataFetchesIntoTemporaryFileWhenNotLocal() = runTest {
+        val store = TempFileStore()
+        val result = downloaderFor(catalog(epubBytes), store, RecordingAccessStore()).openForMetadata(catalogItem)
+
+        assertTrue(result is EpubOpenResult.Success, "metadata open must succeed when the catalog delivers bytes")
+        assertTrue(result.temporary, "a freshly fetched metadata file must be marked temporary for deletion")
+        assertTrue(
+            NSFileManager.defaultManager.fileExistsAtPath(result.epubFile.toString()),
+            "the temporary metadata file must exist at the returned path",
+        )
+    }
+
+    @Test
+    fun openForMetadataReturnsAlreadyLocalFileInPlaceWithoutTemporaryFlag() = runTest {
+        val store = TempFileStore()
+        val downloader = downloaderFor(catalog(epubBytes), store, RecordingAccessStore())
+        downloader.localPath(catalogItem)
+
+        val result = downloader.openForMetadata(catalogItem)
+
+        assertTrue(result is EpubOpenResult.Success, "an already-local file must resolve for metadata")
+        assertTrue(!result.temporary, "an already-local file must never be marked temporary (never deleted)")
     }
 
     @Test

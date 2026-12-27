@@ -265,7 +265,7 @@ internal class FakeBookImportManager : BookImportManager {
 
 internal class FakeEpubTocExtractor : EpubTocExtractor {
     override suspend fun extract(item: LibraryItem): List<TocEntry> = emptyList()
-    override suspend fun extractDetails(item: LibraryItem): EpubDetails = EpubDetails(emptyList(), null)
+    override suspend fun extractDetails(item: LibraryItem, temporary: Boolean): EpubDetails = EpubDetails(emptyList(), null)
 }
 
 internal object FakePdfPageCountExtractor : PdfPageCountExtractor {
