@@ -3,9 +3,9 @@ package com.riffle.core.data
 import com.riffle.core.catalog.BookFormat
 import com.riffle.core.catalog.CatalogRegistry
 import com.riffle.core.common.FileStore
+import com.riffle.core.data.pdfcover.GeneratedPdfCoverStore
 import com.riffle.core.domain.LocalAvailabilityEvents
 import com.riffle.core.domain.PdfDownloadResult
-import com.riffle.core.data.pdfcover.GeneratedPdfCoverStore
 import com.riffle.core.domain.PdfRepository
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.models.LibraryItem

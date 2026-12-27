@@ -703,7 +703,25 @@ private val coreDataRepositoriesModule = module {
             sourceAuthState = get(),
         )
     }
-    single<LibraryObserver> { get<LibraryRepositoryImpl>() }
+    single<com.riffle.core.data.pdfcover.LocalPdfBytesProvider> {
+        com.riffle.core.data.pdfcover.DefaultLocalPdfBytesProvider(
+            localFilesFileDao = get(),
+            fileStore = get<AndroidContentFileStore>(),
+        )
+    }
+    single<com.riffle.core.data.pdfcover.GeneratedPdfCoverStore> {
+        com.riffle.core.data.pdfcover.DefaultGeneratedPdfCoverStore(
+            fileStore = get<AndroidContentFileStore>(),
+            renderer = get(),
+            localPdfBytes = get(),
+            dispatchers = get(),
+            logger = get(),
+            scope = get<com.riffle.core.domain.ApplicationScope>().coroutineScope,
+        )
+    }
+    single<LibraryObserver> {
+        com.riffle.core.data.pdfcover.CoverAwareLibraryObserver(get<LibraryRepositoryImpl>(), get())
+    }
     single<LibraryMutator> { get<LibraryRepositoryImpl>() }
     single<LibraryRefresher> { get<LibraryRepositoryImpl>() }
 
@@ -768,6 +786,7 @@ private val coreDataRepositoriesModule = module {
             catalogRegistry = get(),
             positionStore = get(),
             localAvailabilityEvents = get(),
+            generatedPdfCoverStore = get(),
         )
     }
     single<PdfRepository> { get<JvmPdfRepository>() }

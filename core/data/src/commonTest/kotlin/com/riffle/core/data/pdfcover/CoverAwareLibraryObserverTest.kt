@@ -22,9 +22,13 @@ class CoverAwareLibraryObserverTest {
     private class ConfigurableStore(private val covers: MutableMap<Pair<String, String>, String> = mutableMapOf()) :
         GeneratedPdfCoverStore {
         val requested = mutableListOf<Pair<String, String>>()
-        fun put(sourceId: String, itemId: String, url: String) { covers[sourceId to itemId] = url }
+        fun put(sourceId: String, itemId: String, url: String) {
+            covers[sourceId to itemId] = url
+        }
         override fun coverUrlIfPresent(sourceId: String, itemId: String): String? = covers[sourceId to itemId]
-        override fun requestGeneration(item: LibraryItem) { requested += item.sourceId to item.id }
+        override fun requestGeneration(item: LibraryItem) {
+            requested += item.sourceId to item.id
+        }
         override suspend fun generate(item: LibraryItem): Boolean = false
         override val changes: SharedFlow<Unit> = MutableSharedFlow()
     }
