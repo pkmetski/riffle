@@ -3,7 +3,6 @@ package com.riffle.feature.reader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -176,45 +175,6 @@ class ContinuousLandingPolicyTest {
         // A mark in a sibling slice reports an offset from the sibling's own top; add the sibling's
         // translationY to land it in full-chapter coordinates (annotation-focus deep in a tall chapter).
         assertEquals(26_384, ContinuousLandingPolicy.fullChapterSliceOffset(10_000, 16_384))
-    }
-
-    @Test
-    fun resolvePrimaryThenSiblingPrefersPrimary() {
-        assertEquals(42, ContinuousLandingPolicy.resolvePrimaryThenSibling(42, 99))
-    }
-
-    @Test
-    fun resolvePrimaryThenSiblingFallsBackToSibling() {
-        assertEquals(99, ContinuousLandingPolicy.resolvePrimaryThenSibling(null, 99))
-    }
-
-    @Test
-    fun resolvePrimaryThenSiblingNullWhenNeitherResolves() {
-        assertNull(ContinuousLandingPolicy.resolvePrimaryThenSibling(null, null))
-    }
-
-    // ── slotIndexForY (iOS slotIndexAt) ──────────────────────────────────────────────────────────
-
-    @Test
-    fun slotIndexForYFindsContainingSlot() {
-        val tops = listOf(0, 3_000, 5_000, 12_000)
-        assertEquals(0, ContinuousLandingPolicy.slotIndexForY(tops, 0))
-        assertEquals(0, ContinuousLandingPolicy.slotIndexForY(tops, 2_999))
-        assertEquals(1, ContinuousLandingPolicy.slotIndexForY(tops, 3_000))
-        assertEquals(1, ContinuousLandingPolicy.slotIndexForY(tops, 4_999))
-        assertEquals(2, ContinuousLandingPolicy.slotIndexForY(tops, 5_000))
-        assertEquals(3, ContinuousLandingPolicy.slotIndexForY(tops, 99_999))
-    }
-
-    @Test
-    fun slotIndexForYClampsBelowFirstTop() {
-        val tops = listOf(0, 3_000)
-        assertEquals(0, ContinuousLandingPolicy.slotIndexForY(tops, -500))
-    }
-
-    @Test
-    fun slotIndexForYEmptyIsZero() {
-        assertEquals(0, ContinuousLandingPolicy.slotIndexForY(emptyList(), 100))
     }
 
     // ── ContinuousLandingHold (TOC-nav reflow race) ──────────────────────────────────────────────

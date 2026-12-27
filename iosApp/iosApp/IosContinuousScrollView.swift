@@ -205,9 +205,8 @@ final class IosContinuousScrollView: UIView {
     }
 
     func navigateTo(href: String, progression: Float) {
-        // Resolve the target index via the shared decision (#1509): match on the resource PATH so a
-        // `#fragment` is ignored (chapterIndexForHref) — iOS internal-link landing was falling to c0.
-        let index = max(0, Int(ContinuousPositionTracker.shared.chapterIndexForHref(hrefs: spineHrefs.map { normalizeHref($0) }, targetHref: normalizeHref(href))))
+        // Resolve the target index via the shared chapterIndexForHref (#1509) — match on PATH, ignore #fragment (iOS internal-link landing was falling to c0).
+        let index = max(0, Int(ContinuousPositionTracker.shared.chapterIndexForHref(hrefs: spineHrefs.map(normalizeHref), targetHref: normalizeHref(href))))
         // Defer until pending above-viewport slot compensations settle (Android's gate, #1109).
         compensationGate.runWhenSettled { [weak self] in
             self?.scrollTo(index: index, progression: progression)
@@ -483,7 +482,7 @@ final class IosContinuousScrollView: UIView {
     private func scrollTo(index: Int, progression: Float) {
         guard index < slotOffsets.count, index < slotHeights.count else { return }
         // Top-aligned progression landing via the shared ContinuousLandingPolicy.landingScrollY (#1509).
-        let yPos = continuousTopAlignedLandingY(index: index, progression: progression, offsets: slotOffsets, heights: slotHeights, viewportHeight: outerScrollView.bounds.height)
+        let yPos = topAlignedLandingY(index, progression: progression, offsets: slotOffsets, heights: slotHeights, viewport: outerScrollView.bounds.height)
         outerScrollView.setContentOffset(CGPoint(x: 0, y: yPos), animated: false)
         loadWindow(around: index)
     }
@@ -925,11 +924,12 @@ private extension Comparable {
     }
 }
 
-/// Top-aligned continuous landing Y via the shared ContinuousLandingPolicy.landingScrollY (#1509).
-private func continuousTopAlignedLandingY(index: Int, progression: Float, offsets: [CGFloat], heights: [CGFloat], viewportHeight: CGFloat) -> CGFloat {
-    CGFloat(ContinuousLandingPolicy.shared.landingScrollY(
-        slotTop: Int32(offsets[index]), slotHeight: Int32(heights[index]), progression: progression,
-        viewportHeightPx: Int32(viewportHeight), alignToTop: true, anchorOffsetWithinSlot: nil, hasFragment: false))
+/// Top-aligned landing Y via shared ContinuousLandingPolicy.landingScrollY (#1509); px() finite-guards each CGFloat→Int32 so a NaN/∞ slot offset can't trap.
+private func topAlignedLandingY(_ index: Int, progression: Float, offsets: [CGFloat], heights: [CGFloat], viewport: CGFloat) -> CGFloat {
+    func px(_ value: CGFloat) -> Int32 { value.isFinite ? Int32(value.rounded().clamped(to: CGFloat(Int32.min) ... CGFloat(Int32.max))) : 0 }
+    return CGFloat(ContinuousLandingPolicy.shared.landingScrollY(
+        slotTop: px(offsets[index]), slotHeight: px(heights[index]), progression: progression,
+        viewportHeightPx: px(viewport), alignToTop: true, anchorOffsetWithinSlot: nil, hasFragment: false))
 }
 
 // MARK: - ContinuousNavigatorSeam view operations (#1507)

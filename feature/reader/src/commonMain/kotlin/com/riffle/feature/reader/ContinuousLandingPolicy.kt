@@ -12,11 +12,9 @@ package com.riffle.feature.reader
  * - [landingScrollY]: the offset-math selection in `scrollToLoadedChapter` — annotation offset,
  *   fragment anchor, or progression, aligned to top or centred on the viewport. Composes the
  *   already-shared [ContinuousPositionTracker.anchorLandingScrollY] / [scrollYForProgression].
- * - [fullChapterSliceOffset] / [resolvePrimaryThenSibling]: the across-slices offset combine from
- *   `resolveAnchorAcrossSlices` / `resolveAnnotationAcrossSlices` (a block in a later slice is
- *   display:none in the primary; its sibling resolves it, shifted by the sibling's translationY).
- * - [slotIndexForY]: the binary search that maps a scroll Y to the chapter slot under it, lifted
- *   from iOS's `IosContinuousScrollView.slotIndexAt`.
+ * - [fullChapterSliceOffset]: the across-slices offset combine from `resolveAnchorAcrossSlices` /
+ *   `resolveAnnotationAcrossSlices` (a block in a later slice is display:none in the primary; its
+ *   sibling resolves it, shifted by the sibling's translationY).
  *
  * The two stateful primitives — [ContinuousLandingHold] (TOC-nav reflow-race reversion) and
  * [ContinuousBackwardFloorGate] (backward-boundary-overshoot floor) — are separate classes so one
@@ -104,31 +102,6 @@ object ContinuousLandingPolicy {
      */
     fun fullChapterSliceOffset(sliceOffset: Int, sliceTranslationYPx: Int): Int =
         sliceOffset + sliceTranslationYPx
-
-    /**
-     * Across-slices resolution: the [primaryOffset] when the primary WebView resolved the anchor,
-     * else the first [siblingOffset] that resolved. Null when neither resolves — the caller then
-     * falls back to progression/anchor geometry (close enough that the target slice materialises for
-     * the next interaction). Mirrors `resolveAcrossSiblings`' primary-then-first-sibling order.
-     */
-    fun resolvePrimaryThenSibling(primaryOffset: Int?, siblingOffset: Int?): Int? =
-        primaryOffset ?: siblingOffset
-
-    /**
-     * Index of the chapter slot whose top is the greatest `<= [yPx]`, i.e. the slot [yPx] falls in.
-     * [slotTopsPx] is the ascending list of slot tops in outer-scroll content pixels. Binary search
-     * clamped to `[0, size - 1]`; lifted from iOS's `IosContinuousScrollView.slotIndexAt`.
-     */
-    fun slotIndexForY(slotTopsPx: List<Int>, yPx: Int): Int {
-        if (slotTopsPx.isEmpty()) return 0
-        var low = 0
-        var high = slotTopsPx.size - 1
-        while (low < high) {
-            val mid = (low + high + 1) / 2
-            if (slotTopsPx[mid] <= yPx) low = mid else high = mid - 1
-        }
-        return low
-    }
 }
 
 /**
