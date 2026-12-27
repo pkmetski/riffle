@@ -3,6 +3,7 @@ package com.riffle.app.feature.library
 import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.riffle.core.domain.DefaultDispatcherProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,7 +25,7 @@ class PdfiumFirstPageCoverRendererTest {
         }
         val out = File(appContext.cacheDir, "cover-out.jpg").apply { delete() }
 
-        val ok = PdfiumFirstPageCoverRenderer(appContext).renderFirstPageCover(pdf.absolutePath, out.absolutePath)
+        val ok = PdfiumFirstPageCoverRenderer(appContext, DefaultDispatcherProvider).renderFirstPageCover(pdf.absolutePath, out.absolutePath)
 
         assertTrue("renderer should report success", ok)
         assertTrue("cover file should be non-empty", out.length() > 0)
@@ -38,7 +39,7 @@ class PdfiumFirstPageCoverRendererTest {
         val notPdf = File(appContext.cacheDir, "not-a.pdf").apply { writeText("this is not a pdf") }
         val out = File(appContext.cacheDir, "not-a-out.jpg").apply { delete() }
 
-        val ok = PdfiumFirstPageCoverRenderer(appContext).renderFirstPageCover(notPdf.absolutePath, out.absolutePath)
+        val ok = PdfiumFirstPageCoverRenderer(appContext, DefaultDispatcherProvider).renderFirstPageCover(notPdf.absolutePath, out.absolutePath)
 
         assertFalse("non-PDF input should not produce a cover", ok)
     }

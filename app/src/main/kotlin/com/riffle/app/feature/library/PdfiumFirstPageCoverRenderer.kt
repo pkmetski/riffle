@@ -6,17 +6,18 @@ import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import com.riffle.core.data.pdfcover.PdfFirstPageCoverRenderer
 import com.riffle.core.data.pdfcover.coverTargetSize
+import com.riffle.core.domain.DispatcherProvider
 import com.shockwave.pdfium.PdfiumCore
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 class PdfiumFirstPageCoverRenderer(
     private val context: Context,
+    private val dispatchers: DispatcherProvider,
 ) : PdfFirstPageCoverRenderer {
 
     override suspend fun renderFirstPageCover(pdfPath: String, outputPath: String): Boolean =
-        withContext(Dispatchers.IO) {
+        withContext(dispatchers.io) {
             val core = PdfiumCore(context)
             runCatching {
                 ParcelFileDescriptor.open(File(pdfPath), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
