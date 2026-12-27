@@ -216,14 +216,16 @@ class ContinuousWindowControllerScrollGateTest {
      * progression that is `delta / targetSlotHeight` higher than the saved value — users see
      * the book reopen several pages forward.
      *
-     * Fix: update [landingHoldTargetY] by the same delta BEFORE calling [port.scrollBy] so the
-     * hold and the actual scroll stay in sync.
+     * Fix: shift the landing hold by the same delta (via [ContinuousLandingHold.shift]) BEFORE
+     * calling [port.scrollBy] so the hold and the actual scroll stay in sync. (#1509 lifted the
+     * landing-hold state into the shared [ContinuousLandingHold]; the invariant is unchanged — the
+     * `landingHoldTargetY += delta` field mutation became `landingHold.shift(delta)`.)
      */
     @Test
     fun `i==0 height change updates landingHoldTargetY before scrollBy so tickLandingHold does not revert the compensation`() {
         val source = resolveSource("ContinuousWindowController.kt").readText()
         // Locate the i==0 compensation block. The critical invariant is that
-        // "landingHoldTargetY += delta" appears inside (i.e. before the closing brace of) the
+        // "landingHold.shift(delta)" appears inside (i.e. before the closing brace of) the
         // i==0 scrollBy block — NOT after port.scrollBy — so the hold target is adjusted first.
         val i0Idx = source.indexOf("pendingInitialScroll == null && i == 0 && delta != 0")
         assertTrue("i==0 compensation block not found in onHeightMeasured", i0Idx >= 0)
@@ -233,16 +235,16 @@ class ContinuousWindowControllerScrollGateTest {
         val blockBody = source.substring(blockStart, blockEnd + 1)
 
         assertTrue(
-            "i==0 height-change block must update landingHoldTargetY before port.scrollBy so " +
+            "i==0 height-change block must shift the landing hold before port.scrollBy so " +
             "tickLandingHold does not revert the compensation while the landing hold is active — " +
             "without this, a top-chapter image-load during the 600 ms hold shifts slot.top for the " +
             "target but the hold restores the old scroll, causing a forward progression jump on close",
-            blockBody.contains("landingHoldTargetY += delta"),
+            blockBody.contains("landingHold.shift(delta)"),
         )
-        val holdIdx = blockBody.indexOf("landingHoldTargetY += delta")
+        val holdIdx = blockBody.indexOf("landingHold.shift(delta)")
         val scrollIdx = blockBody.indexOf("port.scrollBy(delta)")
         assertTrue(
-            "landingHoldTargetY += delta must precede port.scrollBy(delta) in the i==0 block",
+            "landingHold.shift(delta) must precede port.scrollBy(delta) in the i==0 block",
             holdIdx in 0 until scrollIdx,
         )
     }

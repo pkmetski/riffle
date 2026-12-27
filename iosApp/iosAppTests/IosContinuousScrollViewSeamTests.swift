@@ -278,6 +278,66 @@ final class IosContinuousScrollViewSeamTests: XCTestCase {
             "once the initial scroll is applied the pending exemption drops"
         )
     }
+
+    // MARK: - #1509: anchor/boundary/landing decisions routed through ContinuousLandingPolicy
+
+    /// A fragment href drives IosContinuousScrollView.navigateTo through the shared target-index
+    /// decision (ContinuousPositionTracker.chapterIndexForHref via ContinuousLandingPolicy): it
+    /// resolves on the resource path and loads the window around the correct chapter — previously a
+    /// `#fragment` fell through to chapter 0. iOS host counterpart of Android's navigateTo coverage
+    /// (ContinuousChapterBoundaryHarnessTest / ContinuousWindowControllerScrollGateTest); the pure
+    /// decision is pinned by ContinuousLandingPolicyTest on iosSimulatorArm64Test.
+    func testNavigateToFragmentHrefResolvesChapterNotZeroViaSharedDecision() {
+        let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.setupSlots(
+            spineHrefs: ["c0.xhtml", "c1.xhtml", "c2.xhtml", "c3.xhtml", "c4.xhtml", "c5.xhtml"],
+            initialHref: "c0.xhtml",
+            initialProgression: 0,
+            prefs: makePrefs()
+        )
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.loadedChapterIndices, Set([0, 1, 2]), "opens the radius window at c0")
+
+        // Settle the loaded slots so the above-slot compensation gate releases the deferred navigateTo.
+        view.simulateHeightMeasuredForTest(href: "c0.xhtml", heightPx: 10000)
+        view.simulateHeightMeasuredForTest(href: "c1.xhtml", heightPx: 12000)
+        view.simulateHeightMeasuredForTest(href: "c2.xhtml", heightPx: 8000)
+        view.layoutIfNeeded()
+
+        view.navigateTo(href: "/c4.xhtml#section-2", progression: 0)
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(
+            view.loadedChapterIndices, Set([2, 3, 4, 5]),
+            "fragment nav must resolve to c4 and load the window around it, not fall through to c0"
+        )
+    }
+
+    /// Drives IosContinuousScrollView.scrollTo through the shared ContinuousLandingPolicy.landingScrollY
+    /// decision: a progression landing is top-aligned (slotTop + progression*height), matching the
+    /// Android alignToTop branch. iOS host counterpart of Android's scrollToLoadedChapter coverage.
+    func testNavigateProgressionLandsTopAlignedViaSharedLandingDecision() {
+        let view = IosContinuousScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.setupSlots(
+            spineHrefs: ["c0.xhtml", "c1.xhtml"],
+            initialHref: "c0.xhtml",
+            initialProgression: 0,
+            prefs: makePrefs()
+        )
+        view.layoutIfNeeded()
+        // Settle both loaded slots so the compensation gate releases the deferred navigateTo.
+        view.simulateHeightMeasuredForTest(href: "c0.xhtml", heightPx: 20000)
+        view.simulateHeightMeasuredForTest(href: "c1.xhtml", heightPx: 15000)
+        view.layoutIfNeeded()
+
+        view.navigateTo(href: "c0.xhtml", progression: 0.25)
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(
+            view.contentOffsetYForTest, 5000, accuracy: 1.0,
+            "progression landing must be top-aligned (0.25 * 20000 = 5000) via the shared landingScrollY"
+        )
+    }
 }
 
 // MARK: - R-08: IosAboveSlotCompensationGate unit tests
