@@ -10,6 +10,9 @@ import com.riffle.core.logging.LogChannel
 import com.riffle.core.logging.Logger
 import com.riffle.core.logging.NoopLogger
 import com.riffle.feature.reader.AboveSlotCompensationGate
+import com.riffle.feature.reader.ContinuousBackwardFloorGate
+import com.riffle.feature.reader.ContinuousLandingHold
+import com.riffle.feature.reader.ContinuousLandingPolicy
 import com.riffle.feature.reader.ContinuousMemoryPolicy
 import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.feature.reader.ContinuousSlotGeometry
@@ -97,10 +100,6 @@ internal class ContinuousWindowController(
          * in the common case is worth the extra spinner time on very slow devices.
          */
         private const val INITIAL_SCROLL_FALLBACK_MS = 2500L
-
-        /** How long after the initial land to override framework smooth-scroll restoration of a
-         *  stale scrollY. */
-        private const val LANDING_HOLD_MS = 600L
 
         /**
          * Fallback delay after the initial scroll before the reader is revealed unconditionally,
@@ -590,12 +589,11 @@ internal class ContinuousWindowController(
      */
     private var smoothTailRevealSuppressed: Boolean = false
 
-    /** The scrollY of the most recent initial land, and the deadline (uptime ms) until which any
-     *  off-target scroll movement should be reverted. See [ContinuousReaderView.landingHoldTargetY]. */
-    private var landingHoldTargetY: Int = -1
-    private var landingHoldUntilUptimeMs: Long = 0L
+    /** Landing-hold reversion machine (shared decision core, #1509): pins the viewport to the most
+     *  recent programmatic land for [ContinuousLandingHold.DEFAULT_HOLD_MS] so a reflow can't drift
+     *  it off. Driven every frame via [tickLandingHold] from [ContinuousReaderView.computeScroll]. */
+    private val landingHold = ContinuousLandingHold()
 
-    /** Disarm the landing hold so a deliberate programmatic scroll isn't reverted. */
     /**
      * GPU maximum renderable height (device px), learned by [ContinuousReaderView.dispatchDraw]
      * from the first hardware canvas. Bounds [ContinuousPositionTracker.chapterWebViewHeight].
@@ -958,10 +956,7 @@ internal class ContinuousWindowController(
     @Suppress("UNUSED_PARAMETER")
     private fun onWebViewInternalScroll(wv: ChapterWebView, scrollY: Int) = Unit
 
-    private fun clearLandingHold() {
-        landingHoldTargetY = -1
-        landingHoldUntilUptimeMs = 0L
-    }
+    private fun clearLandingHold() = landingHold.clear()
 
     /**
      * Placeholder height used before real measurement arrives. See
@@ -1089,7 +1084,7 @@ internal class ContinuousWindowController(
         prependLayoutGeneration = 0
         prependAwaitingLayout = false
         boundaryDetentArmed = false
-        backwardFlingFloorY = 0
+        backwardFloorGate.clearActive()
         releasePaintGate()
         smoothTailInProgress = smoothTail
         reapplyLandingSuperseded = false
@@ -1177,9 +1172,8 @@ internal class ContinuousWindowController(
                         val pre = ContinuousPositionTracker.preLandY(y, port.viewportHeightPx)
                         port.scrollTo(pre)
                         // Don't arm the landing hold: it would fight the tail animation by
-                        // reverting each frame back to `pre` until LANDING_HOLD_MS elapses.
-                        landingHoldTargetY = -1
-                        landingHoldUntilUptimeMs = 0L
+                        // reverting each frame back to `pre` until the hold window elapses.
+                        landingHold.clear()
                         // Re-resolve after scrollTo: a synchronous forward shift in
                         // handleScrollChange may have changed the index of the target WebView.
                         val wvSmooth = webViewIndexFor(targetHref)?.let { webViews.getOrNull(it) }
@@ -1231,7 +1225,7 @@ internal class ContinuousWindowController(
                         val landGeneration = windowGeneration
                         port.postAfterLayout {
                             if (landGeneration == windowGeneration &&
-                                landingHoldTargetY == y && port.currentScrollY != y
+                                landingHold.armedTargetY == y && port.currentScrollY != y
                             ) {
                                 port.scrollTo(y)
                             }
@@ -1239,8 +1233,7 @@ internal class ContinuousWindowController(
                         // Re-resolve after scrollTo: a synchronous forward shift in
                         // handleScrollChange may have changed the index of the target WebView.
                         val wv = webViewIndexFor(targetHref)?.let { webViews.getOrNull(it) }
-                        landingHoldTargetY = y
-                        landingHoldUntilUptimeMs = android.os.SystemClock.uptimeMillis() + LANDING_HOLD_MS
+                        landingHold.arm(y, nowMs())
                         if (isFirstLand) {
                             if (wv != null) {
                                 firstRevealGatedOnPaint = true
@@ -1420,16 +1413,26 @@ internal class ContinuousWindowController(
     private fun navigateTo(href: String, progression: Float, alignToTop: Boolean, skipIfUserAlreadyInteracted: Boolean, focusAnnotationId: String?, imageSrc: String? = null) {
         val target = href.substringBefore('#')
         val fragment = href.substringAfter('#', "")
-        val targetIndex = ContinuousPositionTracker.chapterIndexForHref(
-            allChapters.map { it.link.href.toString() }, href,
+        // Target resolution + skip-if-interacted + in-window/rebuild is the shared decision core
+        // (#1509). Server-resume refires (skipIfUserAlreadyInteracted=true) that arrive after the
+        // user already touched are skipped before any state mutation, so no gesture floor, boundary
+        // detent, or inWindowNavSupersededByTouch flag is disturbed.
+        val plan = ContinuousLandingPolicy.planNavigation(
+            hrefs = allChapters.map { it.link.href.toString() },
+            targetHref = href,
+            topIndex = topIndex,
+            loadedChapterCount = webViews.size,
+            skipIfUserAlreadyInteracted = skipIfUserAlreadyInteracted,
+            userAlreadyInteracted = inWindowNavSupersededByTouch,
         )
-        if (targetIndex < 0) return
-        val inWindow = targetIndex in topIndex until (topIndex + webViews.size)
-        // Server-resume refires (skipIfUserAlreadyInteracted=true): if the user already touched
-        // before this navigateTo was called, skip entirely — before any state mutation — so no
-        // gesture floor, boundary detent, or inWindowNavSupersededByTouch flag is disturbed.
-        // Applies to both in-window (snap-back) and cross-window (full WebView teardown) paths.
-        if (skipIfUserAlreadyInteracted && inWindowNavSupersededByTouch) return
+        val targetIndex = when (plan) {
+            is ContinuousLandingPolicy.NavigationPlan.NotFound,
+            is ContinuousLandingPolicy.NavigationPlan.Skip,
+            -> return
+            is ContinuousLandingPolicy.NavigationPlan.LandInWindow -> plan.targetIndex
+            is ContinuousLandingPolicy.NavigationPlan.RebuildWindow -> plan.targetIndex
+        }
+        val inWindow = plan is ContinuousLandingPolicy.NavigationPlan.LandInWindow
         backwardNavigationIntent = false
         backwardShiftConsumedForTouchGesture = false
         // Programmatic navigation overrides any gesture-scoped scroll floor: a leftover
@@ -1440,8 +1443,7 @@ internal class ContinuousWindowController(
         // the landing to the chapter boundary (in-window nav after a backward fling landed at
         // the boundary instead of the requested progression). The prependAwaiting* gates stay
         // untouched — they, not the detent, guard genuinely unmeasured placeholders.
-        backwardFlingFloorY = 0
-        gestureStartFlingFloorY = 0
+        backwardFloorGate.reset()
         boundaryDetentArmed = false
         if (inWindow) {
             val targetWv = webViews.getOrNull(targetIndex - topIndex)
@@ -1604,7 +1606,11 @@ internal class ContinuousWindowController(
             }
             val sib = siblings[i]
             query(sib) { off ->
-                if (off != null) callback(off + sib.translationY.toInt()) else tryAt(i + 1)
+                if (off != null) {
+                    callback(ContinuousLandingPolicy.fullChapterSliceOffset(off, sib.translationY.toInt()))
+                } else {
+                    tryAt(i + 1)
+                }
             }
         }
         tryAt(0)
@@ -1634,17 +1640,26 @@ internal class ContinuousWindowController(
             }
         }
 
+        // The offset-math selection (annotation / fragment anchor / progression, aligned to top or
+        // centred) is the shared ContinuousLandingPolicy.landingScrollY decision (#1509); the host
+        // only resolves the DOM anchor offset through the WebView seam and feeds it in.
+        fun land(anchorOffsetWithinSlot: Int?) = go(
+            ContinuousLandingPolicy.landingScrollY(
+                slotTop = slot.top,
+                slotHeight = slot.height,
+                progression = progression,
+                viewportHeightPx = port.viewportHeightPx,
+                alignToTop = alignToTop,
+                anchorOffsetWithinSlot = anchorOffsetWithinSlot,
+                hasFragment = fragment.isNotEmpty(),
+            ),
+        )
+
         fun landOnAnchorOrProgression() {
             if (fragment.isNotEmpty()) {
-                resolveAnchorAcrossSlices(wv, fragment) { anchorOffset ->
-                    val offset = anchorOffset ?: (progression * slot.height).toInt()
-                    go(ContinuousPositionTracker.anchorLandingScrollY(slot.top, offset, port.viewportHeightPx, alignToTop))
-                }
+                resolveAnchorAcrossSlices(wv, fragment) { anchorOffset -> land(anchorOffset) }
             } else {
-                go(
-                    if (alignToTop) slot.top + (progression * slot.height).toInt()
-                    else ContinuousPositionTracker.scrollYForProgression(slot.top, slot.height, progression, port.viewportHeightPx)
-                )
+                land(null)
             }
         }
 
@@ -1657,7 +1672,7 @@ internal class ContinuousWindowController(
         if (focusAnnotationId != null) {
             resolveAnnotationAcrossSlices(wv, focusAnnotationId, imageSrc) { annOffset ->
                 if (annOffset != null) {
-                    go(ContinuousPositionTracker.anchorLandingScrollY(slot.top, annOffset, port.viewportHeightPx, alignToTop))
+                    land(annOffset)
                 } else {
                     // Mark not in DOM yet (chapter measured but decorations still applying) — fall
                     // back to the paragraph anchor for now. openWindowAt's re-land loop handles
@@ -1869,7 +1884,7 @@ internal class ContinuousWindowController(
                             port.scrollBy(d)
                             // Keep the landing hold pinned to the same content, not the same
                             // scrollY, or tickLandingHold reverts the compensation.
-                            if (landingHoldTargetY >= 0) landingHoldTargetY += d
+                            landingHold.shift(d)
                         }
                         syncChapterWindows()
                         // Slot tops are consistent again: release any landing that was waiting.
@@ -1913,7 +1928,7 @@ internal class ContinuousWindowController(
                     // the compensation while the landing hold is still active. Without this, the
                     // hold restores the old scroll Y while slot.top for the target chapter has
                     // already shifted, causing a forward progression jump of delta/targetHeight.
-                    if (landingHoldTargetY >= 0) landingHoldTargetY += delta
+                    landingHold.shift(delta)
                     port.scrollBy(delta)
                 }
                 // Compensate scroll when a non-target, non-top chapter re-measures (grows) after
@@ -1927,7 +1942,7 @@ internal class ContinuousWindowController(
                 if (pendingInitialScroll == null && !wasPlaceholder && i != 0 && delta != 0 &&
                     wv.chapterHref != pendingTargetHref && slotBottomBefore <= port.currentScrollY
                 ) {
-                    if (landingHoldTargetY >= 0) landingHoldTargetY += delta
+                    landingHold.shift(delta)
                     if (delta > 0) {
                         // Growth: the NestedScrollView clamps against the still-old child height
                         // until layout runs, so scroll on the next layout like the placeholder path.
@@ -2180,32 +2195,16 @@ internal class ContinuousWindowController(
      *  posted landing knows the user has taken over and must not fire. */
     private var inWindowNavSupersededByTouch = false
 
-    /**
-     * Floor for the CURRENTLY animating backward fling, armed by [armBackwardFlingFloor] at
-     * fling start and cleared on the next touch-down. Caps a ballistic backward fling at one
-     * page past the chapter boundary above its starting chapter (see
-     * [ContinuousPositionTracker.backwardFlingFloor]) — covering the behind-buffer path where
-     * no prepend (and therefore no prepend floor/detent) exists.
-     */
-    private var backwardFlingFloorY = 0
-
-    /**
-     * Floor candidate captured at ACTION_DOWN. The fling only starts at ACTION_UP, by which
-     * time the drag portion of the gesture may already have carried the viewport across the
-     * boundary into the previous chapter's slot — computing the floor there finds the window's
-     * first slot and returns no constraint. The boundary the user perceives is the one above
-     * where the GESTURE began.
-     */
-    private var gestureStartFlingFloorY = 0
+    /** Backward-fling-floor gate (shared decision core, #1509): the active and gesture-start fling
+     *  floors that cap a ballistic backward fling at one page past the chapter boundary above its
+     *  starting chapter — the backward-boundary overshoot. */
+    private val backwardFloorGate = ContinuousBackwardFloorGate()
 
     /**
      * Called by [ContinuousReaderView.fling] before starting a backward fling. Latches the
      * gesture-start floor candidate as the active fling floor enforced by the scroll clamp.
      */
-    fun armBackwardFlingFloor(): Int {
-        backwardFlingFloorY = gestureStartFlingFloorY
-        return backwardFlingFloorY
-    }
+    fun armBackwardFlingFloor(): Int = backwardFloorGate.arm()
 
     /** Safety valve: release the paint gate even if the visual-state callback never fires. */
     private var paintGateTimeout: Runnable? = null
@@ -2227,15 +2226,14 @@ internal class ContinuousWindowController(
      * then lands them exactly at the boundary and scrolling continues through real content.
      */
     val backwardPrependScrollFloorY: Int
-        get() = maxOf(
-            ContinuousPositionTracker.backwardPrependScrollFloor(
+        get() = backwardFloorGate.combinedFloor(
+            prependFloorY = ContinuousPositionTracker.backwardPrependScrollFloor(
                 topSlotStillPlaceholder =
                     prependAwaitingMeasure || prependAwaitingLayout || prependAwaitingPaint || boundaryDetentArmed ||
                         initialTopAwaitingMeasure,
                 topSlotHeightPx = measuredHeights.firstOrNull() ?: 0,
             ),
-            deferredAboveFloorY,
-            backwardFlingFloorY,
+            deferredAboveFloorY = deferredAboveFloorY,
         )
 
     private fun prependChapter(index: Int) {
@@ -2471,13 +2469,12 @@ internal class ContinuousWindowController(
      * for the full rationale.
      */
     fun tickLandingHold() {
-        if (landingHoldTargetY >= 0) {
-            if (android.os.SystemClock.uptimeMillis() > landingHoldUntilUptimeMs) {
-                landingHoldTargetY = -1
-            } else if (port.currentScrollY != landingHoldTargetY) {
+        when (val action = landingHold.tick(nowMs(), port.currentScrollY)) {
+            is ContinuousLandingHold.Action.RevertTo -> {
                 port.abortFling()
-                port.scrollTo(landingHoldTargetY)
+                port.scrollTo(action.targetY)
             }
+            ContinuousLandingHold.Action.Expire, ContinuousLandingHold.Action.Idle -> Unit
         }
     }
 
@@ -2499,11 +2496,13 @@ internal class ContinuousWindowController(
         pendingFallbackRunnable = null
         pendingInitialScroll = null
         pendingInitialMeasureIndices.clear()
-        backwardFlingFloorY = 0
-        gestureStartFlingFloorY = ContinuousPositionTracker.backwardFlingFloor(
-            scrollYStart = port.currentScrollY,
-            window = buildWindow(),
-            viewportHeightPx = port.viewportHeightPx,
+        backwardFloorGate.clearActive()
+        backwardFloorGate.captureGestureStart(
+            ContinuousPositionTracker.backwardFlingFloor(
+                scrollYStart = port.currentScrollY,
+                window = buildWindow(),
+                viewportHeightPx = port.viewportHeightPx,
+            ),
         )
         // Release the boundary detent only when the revealed chapter is genuinely ready — a new
         // gesture that starts while it is still loading/painting must stay pinned at the
@@ -2514,8 +2513,7 @@ internal class ContinuousWindowController(
         landedOverPlaceholderAbove = false
         pendingFocusAnnotationId = null
         aboveCompensation.cancelDeferred()
-        landingHoldTargetY = -1
-        landingHoldUntilUptimeMs = 0L
+        landingHold.clear()
         smoothTailInProgress = false
         backwardNavigationIntent = false
         backwardShiftConsumedForTouchGesture = false
