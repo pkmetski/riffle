@@ -124,6 +124,8 @@
     <string name="ui_keep_screen_on_while_reading">Mantener la pantalla encendida al leer</string>
     <string name="ui_auto_download_next_in_series">Descargar automáticamente el siguiente de la serie</string>
     <string name="ui_auto_download_next_in_series_desc">Cuando abras un libro o cómic, se descarga el siguiente de su serie por Wi-Fi para tenerlo listo sin conexión.</string>
+    <string name="ui_epub_length_prefetch">Precargar la longitud de los libros</string>
+    <string name="ui_epub_length_prefetch_desc">En segundo plano, descarga por Wi-Fi los EPUB nunca abiertos para medir su longitud y poder ordenarlos por longitud. Cada archivo se elimina después de medirlo.</string>
     <string name="ui_light_app_reader_theme">Tema del lector con app clara</string>
     <string name="ui_light_app_theme">Tema con app clara</string>
     <string name="ui_line_spacing">Interlineado</string>

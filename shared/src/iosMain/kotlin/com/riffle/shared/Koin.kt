@@ -1006,6 +1006,7 @@ private fun iosLibraryModule(
             orderStore = get(),
             wakeLockPreferencesStore = get(),
             autoDownloadNextInSeriesPreferencesStore = get(),
+            epubLengthPrefetchPreferencesStore = get(),
             volumeKeyPreferencesStore = get(),
             listeningPreferencesStore = get(),
             appThemeStore = get(),

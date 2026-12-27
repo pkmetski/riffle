@@ -206,6 +206,7 @@ object TestTags {
     // ── Settings ──────────────────────────────────────────────────────────────
     const val SETTINGS_BACK = "settings_back"
     const val SETTINGS_AUTO_DOWNLOAD_NEXT_IN_SERIES = "settings_auto_download_next_in_series"
+    const val SETTINGS_EPUB_LENGTH_PREFETCH = "settings_epub_length_prefetch"
 
     // Settings panel toggle controls (feature:settings-ui panels)
     const val SETTINGS_AUTO_SCROLL_READER_TOGGLE = "settings_auto_scroll_reader_toggle"

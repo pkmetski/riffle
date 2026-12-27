@@ -16,6 +16,7 @@ import com.riffle.core.domain.AppThemeStore
 import com.riffle.core.domain.AppUpdatePreferencesStore
 import com.riffle.core.domain.AppUpdateRepository
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.CrashReportRepository
 import com.riffle.core.domain.FormattingPreferences
@@ -71,6 +72,7 @@ class SettingsViewModel constructor(
     private val orderStore: LibraryOrderPreferencesStore,
     private val wakeLockPreferencesStore: WakeLockPreferencesStore,
     private val autoDownloadNextInSeriesPreferencesStore: AutoDownloadNextInSeriesPreferencesStore,
+    private val epubLengthPrefetchPreferencesStore: EpubLengthPrefetchPreferencesStore,
     private val volumeKeyPreferencesStore: VolumeKeyPreferencesStore,
     private val listeningPreferencesStore: ListeningPreferencesStore,
     private val appThemeStore: AppThemeStore,
@@ -228,6 +230,9 @@ class SettingsViewModel constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val autoDownloadNextInSeries: StateFlow<Boolean> = autoDownloadNextInSeriesPreferencesStore.enabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val epubLengthPrefetch: StateFlow<Boolean> = epubLengthPrefetchPreferencesStore.enabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val volumeKeyNavigationEnabled: StateFlow<Boolean> = volumeKeyPreferencesStore.volumeKeyNavigationEnabled
@@ -396,6 +401,10 @@ class SettingsViewModel constructor(
 
     fun setAutoDownloadNextInSeries(value: Boolean) {
         viewModelScope.launch { autoDownloadNextInSeriesPreferencesStore.setEnabled(value) }
+    }
+
+    fun setEpubLengthPrefetch(value: Boolean) {
+        viewModelScope.launch { epubLengthPrefetchPreferencesStore.setEnabled(value) }
     }
 
     fun setAppTheme(value: AppTheme) {

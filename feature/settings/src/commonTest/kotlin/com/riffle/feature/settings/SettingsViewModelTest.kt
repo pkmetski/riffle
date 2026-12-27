@@ -33,6 +33,7 @@ import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.UpdateCheckResult
 import com.riffle.core.domain.UpdateDownloadState
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.VolumeKeyPreferencesStore
 import com.riffle.core.domain.WakeLockPreferencesStore
 import com.riffle.core.domain.comic.ComicFormattingPreferences
@@ -108,6 +109,12 @@ class SettingsViewModelTest {
     private val fakeAutoDownloadStore = object : AutoDownloadNextInSeriesPreferencesStore {
         override val enabled = autoDownloadBacking
         override suspend fun setEnabled(value: Boolean) { autoDownloadBacking.value = value }
+    }
+
+    private val epubLengthPrefetchBacking = MutableStateFlow(false)
+    private val fakeEpubLengthPrefetchStore = object : EpubLengthPrefetchPreferencesStore {
+        override val enabled = epubLengthPrefetchBacking
+        override suspend fun setEnabled(value: Boolean) { epubLengthPrefetchBacking.value = value }
     }
 
     private val readaloudPrefsFlow = MutableStateFlow(ReadaloudPreferences())
@@ -296,6 +303,7 @@ class SettingsViewModelTest {
         orderStore = fakeOrderStore(),
         wakeLockPreferencesStore = noOpWakeLockStore,
         autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
+        epubLengthPrefetchPreferencesStore = fakeEpubLengthPrefetchStore,
         volumeKeyPreferencesStore = fakeVolumeKeyStore,
         listeningPreferencesStore = fakeListeningPreferencesStore,
         appThemeStore = fakeAppThemeStore,
@@ -327,6 +335,16 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertEquals(true, autoDownloadBacking.value)
         assertEquals(true, vm.autoDownloadNextInSeries.first { it })
+    }
+
+    @Test
+    fun `setEpubLengthPrefetch defaults off and persists to store`() = runTest {
+        val vm = makeViewModel()
+        assertEquals(false, vm.epubLengthPrefetch.value)
+        vm.setEpubLengthPrefetch(true)
+        advanceUntilIdle()
+        assertEquals(true, epubLengthPrefetchBacking.value)
+        assertEquals(true, vm.epubLengthPrefetch.first { it })
     }
 
     private fun stubAnnotationDao(pendingBookCount: Int): AnnotationDao = object : AnnotationDao {
@@ -385,6 +403,7 @@ class SettingsViewModelTest {
         orderStore = fakeOrderStore(),
         wakeLockPreferencesStore = noOpWakeLockStore,
         autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
+        epubLengthPrefetchPreferencesStore = fakeEpubLengthPrefetchStore,
         volumeKeyPreferencesStore = fakeVolumeKeyStore,
         listeningPreferencesStore = fakeListeningPreferencesStore,
         appThemeStore = fakeAppThemeStore,
@@ -1075,6 +1094,7 @@ class SettingsViewModelTest {
             orderStore = fakeOrderStore(),
             wakeLockPreferencesStore = noOpWakeLockStore,
             autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
+            epubLengthPrefetchPreferencesStore = fakeEpubLengthPrefetchStore,
             volumeKeyPreferencesStore = fakeVolumeKeyStore,
             listeningPreferencesStore = fakeListeningPreferencesStore,
             appThemeStore = fakeAppThemeStore,
@@ -1148,6 +1168,7 @@ class SettingsViewModelTest {
             orderStore = fakeOrderStore(),
             wakeLockPreferencesStore = noOpWakeLockStore,
             autoDownloadNextInSeriesPreferencesStore = fakeAutoDownloadStore,
+            epubLengthPrefetchPreferencesStore = fakeEpubLengthPrefetchStore,
             volumeKeyPreferencesStore = fakeVolumeKeyStore,
             listeningPreferencesStore = fakeListeningPreferencesStore,
             appThemeStore = fakeAppThemeStore,

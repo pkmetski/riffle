@@ -20,6 +20,8 @@ import com.riffle.feature.settings.ui.generated.resources.Res
 import com.riffle.feature.settings.ui.generated.resources.ui_auto_download_next_in_series
 import com.riffle.feature.settings.ui.generated.resources.ui_auto_download_next_in_series_desc
 import com.riffle.feature.settings.ui.generated.resources.ui_behavior
+import com.riffle.feature.settings.ui.generated.resources.ui_epub_length_prefetch
+import com.riffle.feature.settings.ui.generated.resources.ui_epub_length_prefetch_desc
 import com.riffle.feature.settings.ui.readersettings.BehaviorSection
 import org.jetbrains.compose.resources.stringResource
 
@@ -33,6 +35,8 @@ internal fun AppBehaviorSection(
     onInvertVolumeKeysChange: (Boolean) -> Unit,
     autoDownloadNextInSeries: Boolean,
     onAutoDownloadNextInSeriesChange: (Boolean) -> Unit,
+    epubLengthPrefetch: Boolean,
+    onEpubLengthPrefetchChange: (Boolean) -> Unit,
     showVolumeKeyRows: Boolean = true,
 ) {
     // TODO: migrate to Res.string.ui_behavior
@@ -45,6 +49,13 @@ internal fun AppBehaviorSection(
             showVolumeKeyRows = showVolumeKeyRows,
         )
         AutoDownloadNextInSeriesRow(autoDownloadNextInSeries, onAutoDownloadNextInSeriesChange)
+        ToggleRow(
+            testTag = TestTags.SETTINGS_EPUB_LENGTH_PREFETCH,
+            title = stringResource(Res.string.ui_epub_length_prefetch),
+            description = stringResource(Res.string.ui_epub_length_prefetch_desc),
+            checked = epubLengthPrefetch,
+            onChange = onEpubLengthPrefetchChange,
+        )
     }
 }
 
@@ -53,21 +64,35 @@ private fun AutoDownloadNextInSeriesRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
+    ToggleRow(
+        testTag = TestTags.SETTINGS_AUTO_DOWNLOAD_NEXT_IN_SERIES,
+        title = stringResource(Res.string.ui_auto_download_next_in_series),
+        description = stringResource(Res.string.ui_auto_download_next_in_series_desc),
+        checked = checked,
+        onChange = onChange,
+    )
+}
+
+@Composable
+private fun ToggleRow(
+    testTag: String,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .testTag(TestTags.SETTINGS_AUTO_DOWNLOAD_NEXT_IN_SERIES)
+            .testTag(testTag)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(Res.string.ui_auto_download_next_in_series),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                stringResource(Res.string.ui_auto_download_next_in_series_desc),
+                description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
