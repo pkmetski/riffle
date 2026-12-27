@@ -5,14 +5,14 @@ package com.riffle.feature.reader
  *
  * This is the single `commonMain` surface both hosts drive for *which chapters are live* and *when
  * the window moves*; the host owns only the view mechanics (WebView/stack lifecycle, scroll
- * compensation) and performs the append/evict the policy decides. It composes the neighbouring pure
- * policies so callers reach one object: [ContinuousMemoryPolicy] for memory-pressure eviction and
- * pre-raster gating, [AboveSlotCompensationGate] for landing sequencing against a deferred
- * above-slot compensation, and [ContinuousPositionTracker.computeChapterSlices] /
- * [ContinuousPositionTracker.materializedSliceIndices] / [ContinuousPositionTracker.sliceVisibleForPaint]
- * for slice materialisation. The decision logic itself (the `decide` state machine and the
- * radius-window bounds) is derived from Android, the source of truth; iOS consumes the same
- * decisions instead of re-deriving the window geometry in Swift.
+ * compensation) and performs the append/evict the policy decides. The companion re-exposes the
+ * neighbouring pure decisions so callers reach one surface: [ContinuousMemoryPolicy] memory-pressure
+ * eviction/pre-raster gating and [ContinuousPositionTracker] slice materialisation
+ * ([computeChapterSlices], [materializedSliceIndices], [sliceVisibleForPaint]). Landing sequencing
+ * against a deferred above-slot compensation stays its own stateful primitive,
+ * [AboveSlotCompensationGate], which the host drives alongside this policy. The decision logic itself
+ * (the `decide` state machine and the radius-window bounds) is derived from Android, the source of
+ * truth; iOS consumes the same decisions instead of re-deriving the window geometry in Swift.
  *
  * Two window models coexist, matching how each host already lays content out — behaviour-neutral:
  * - Android's [decide] state machine shifts a narrow, asymmetric window (a few chapters) one step
@@ -105,26 +105,11 @@ class ContinuousWindowPolicy(chaptersBehind: Int) {
         val skipBackward = justShiftedForward
         justShiftedForward = false
 
-        // Bottom-of-window signal: scroll is clamped at the end of the loaded content. Callers that
-        // don't pass `viewportHeight` (default 0) get `false` here — the midpoint trigger then
-        // governs alone, preserving prior behavior for tests and any legacy call sites.
-        //
-        // Guard: the loaded window must EXCEED the viewport for "bottom" to mean the user scrolled
-        // to reach it. When all loaded chapters fit in one viewport, scrollY is pinned at 0 and the
-        // bottom is visible without any scroll — firing ShiftForward here would auto-cascade forward
-        // shifts on the very first decide after open. The AppendOnly branch handles the
-        // fits-in-viewport case safely by growing the window without dropping the top.
+        // viewportHeight==0 (legacy callers) disables the bottom signal; fitsInViewport pins scrollY at 0 so any bottom/behind-budget trigger would be a false positive (AppendOnly handles that case).
         val loadedContentBottom = window.last().let { it.top + it.height }
         val fitsInViewport = viewportHeight > 0 && loadedContentBottom <= viewportHeight
 
-        // Suppress backward shift when entire loaded content fits in one viewport. In that state
-        // scrollY is pinned at 0 regardless of the user's intent — triggering ShiftBackward on
-        // `scrollY < firstChapterHeight/2` is a false positive. A short first resource can be
-        // smaller than half the viewport, so chapter indices cannot tell a genuine backward gesture
-        // from a forward-shift compensation; require direction supplied by the controller. One
-        // unmeasured prepend at a time: while the top chapter is still a placeholder, further
-        // backward pulls would stack blank placeholders (field-observed as a solid white screen at a
-        // chapter boundary), so hold until the pending prepend measures.
+        // Backward shift needs explicit backwardNavigationIntent: a short first chapter makes scrollY<firstChapterHeight/2 indistinguishable from a forward-shift compensation; the placeholder guard holds so quick backward pulls can't stack blank prepends into an all-white window.
         val shouldShiftBackward = !skipBackward &&
             scrollY < firstChapterHeight / 2 &&
             topIndex > 0 &&
@@ -135,16 +120,7 @@ class ContinuousWindowPolicy(chaptersBehind: Int) {
             loadedContentBottom > viewportHeight &&
             scrollY + viewportHeight >= loadedContentBottom
 
-        // Geometric guard on top-chapter eviction. The behind budget counts CHAPTERS, but a
-        // sub-viewport part-title between the top chapter and the midpoint chapter makes the index
-        // gap overshoot while the reader is still geometrically at the top chapter's bottom edge.
-        // Right after a backward prepend the compensated scrollY equals exactly firstChapterHeight;
-        // evicting the top chapter then clamps scrollY back to ~0, re-arming the backward trigger —
-        // an endless prepend/evict ping-pong the user sees as a growing blank region. Eviction is
-        // only legal when it leaves at least half a viewport of scrollback behind the reader. The
-        // atBottomOfLoadedWindow trigger is exempt: at the bottom clamp eviction is the only way to
-        // progress, and that state is geometrically disjoint from the post-prepend state this guard
-        // protects.
+        // Eviction is legal only when it leaves >=half a viewport of scrollback, else evicting right after a backward prepend clamps scrollY to ~0 and re-arms the backward trigger (prepend/evict ping-pong); the bottom clamp is exempt since eviction is the only way forward there.
         val evictionLeavesScrollback = viewportHeight <= 0 ||
             atBottomOfLoadedWindow ||
             scrollY - firstChapterHeight >= viewportHeight / 2
@@ -159,17 +135,12 @@ class ContinuousWindowPolicy(chaptersBehind: Int) {
             )
 
         val moreChaptersExist = topIndex + window.size < totalChapters
-        // AppendOnly is opt-in via [appendOnlyMaxWindow] > 0 so legacy call sites preserve Hold.
-        // fitsInViewport bypasses the cap: when all content fits in one screen there are no scroll
-        // events, so the only way to break the deadlock is to keep appending until content spills
-        // past the viewport. atBottomOfLoadedWindow respects the cap because ShiftForward is the
-        // correct action once the window is large enough.
+        // AppendOnly (opt-in via appendOnlyMaxWindow>0) bypasses the cap while fitsInViewport (no scroll events fire to break the deadlock) but respects it at the bottom clamp, where ShiftForward is the correct action once the window is large enough.
         val shouldAppendOnly = moreChaptersExist &&
             appendOnlyMaxWindow > 0 &&
             (fitsInViewport || (atBottomOfLoadedWindow && window.size < appendOnlyMaxWindow))
 
-        // AppendOnly takes priority over ShiftForward: when the window can still grow, extend it
-        // before evicting the top chapter.
+        // AppendOnly before ShiftForward: grow the window before evicting the top chapter.
         return when {
             shouldShiftBackward -> Decision.ShiftBackward
             shouldAppendOnly -> Decision.AppendOnly
@@ -266,6 +237,14 @@ class ContinuousWindowPolicy(chaptersBehind: Int) {
             ContinuousMemoryPolicy.shouldPreRasterChapter(
                 globalPreRasterEnabled, intersectsViewport, chapterHeightPx, viewportHeightPx,
             )
+
+        /** Split a chapter into render slices — see [ContinuousPositionTracker.computeChapterSlices]. */
+        fun computeChapterSlices(
+            blockBottomOffsetsPx: List<Int>,
+            contentHeightPx: Int,
+            maxRenderableHeightPx: Int,
+        ): List<ContinuousPositionTracker.ChapterSlice> =
+            ContinuousPositionTracker.computeChapterSlices(blockBottomOffsetsPx, contentHeightPx, maxRenderableHeightPx)
 
         /** Slice indices to keep rastered for the given scroll — see [ContinuousPositionTracker.materializedSliceIndices]. */
         fun materializedSliceIndices(

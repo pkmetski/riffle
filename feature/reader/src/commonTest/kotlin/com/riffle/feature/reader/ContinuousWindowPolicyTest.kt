@@ -963,6 +963,15 @@ class ContinuousWindowPolicyTest {
     }
 
     @Test
+    fun `computeChapterSlices delegates to the position tracker`() {
+        val offsets = listOf(1_000, 2_000, 3_000)
+        assertEquals(
+            ContinuousPositionTracker.computeChapterSlices(offsets, contentHeightPx = 3_000, maxRenderableHeightPx = 16_384),
+            ContinuousWindowPolicy.computeChapterSlices(offsets, contentHeightPx = 3_000, maxRenderableHeightPx = 16_384),
+        )
+    }
+
+    @Test
     fun `slice materialization and paint-visibility delegate to the position tracker`() {
         val slices = listOf(
             ContinuousPositionTracker.ChapterSlice(0, 0, 2_000),
