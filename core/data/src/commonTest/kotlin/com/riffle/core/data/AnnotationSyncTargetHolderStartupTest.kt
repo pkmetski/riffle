@@ -1,6 +1,7 @@
 package com.riffle.core.data
 
 import com.riffle.core.data.absbookmark.AbsBookmarkAnnotationSyncTargetFactory
+import com.riffle.core.data.kavita.KavitaAnnotationSyncTargetFactory
 import com.riffle.core.domain.AnnotationSyncConfig
 import com.riffle.core.domain.AnnotationSyncConfigStore
 import com.riffle.core.domain.CommitSourceResult
@@ -66,6 +67,7 @@ class AnnotationSyncTargetHolderStartupTest {
             absBookmarkApi = HolderStartupNoopAbsApi(),
             tokenStorage = tokenStorage,
         ),
+        kavitaFactory = KavitaAnnotationSyncTargetFactory(mockHttpClient, tokenStorage),
         sourceRepository = sourceRepository,
         scope = scope,
     )

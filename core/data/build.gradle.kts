@@ -61,6 +61,10 @@ kotlin {
             // core:catalog-komga, so the version and sync-namespace lookups are shared with iOS.
             implementation(project(":core:net"))
             implementation(project(":core:catalog-komga"))
+            // KavitaAnnotationSyncTarget (native annotation sync, #831) reuses the shared W3C codec
+            // and reconciles against Kavita's annotation API + ksoup text-anchor converter, both
+            // commonMain so iOS runs the same path.
+            implementation(project(":core:catalog-kavita"))
         }
         androidMain.dependencies {
             implementation(project(":core:sources"))

@@ -22,6 +22,7 @@
     <string name="ui_source_chitanka_picker_blurb">Разглеждайте български електронни книги (chitanka.info) и аудиокниги (gramofonche).</string>
     <string name="ui_source_gutenberg_picker_blurb">Разглеждайте десетки хиляди безплатни електронни книги от общественото достояние.</string>
     <string name="ui_source_komga_picker_blurb">Поточно четене на комикси, манга и електронни книги от вашия Komga сървър.</string>
+    <string name="ui_source_kavita_picker_blurb">Поточно четене на комикси, манга и електронни книги от вашия Kavita сървър.</string>
     <string name="ui_source_radio_es_picker_blurb">Разглеждайте и слушайте подкасти от директорията radio.es.</string>
     <string name="ui_add_audiobookshelf">Добавете Audiobookshelf</string>
     <string name="ui_edit_audiobookshelf">Редактирайте Audiobookshelf</string>

@@ -8,78 +8,128 @@ import kotlin.test.assertTrue
 
 class KavitaCfiXPathConverterTest {
 
-    private val htmlWithIds =
+    // A Kavita `book-page` fragment: a single wrapping <div class="calibre"> (= Kavita's //body),
+    // leading <style> nodes (which must not shift <p>/<div> sibling indices), ids on some elements.
+    private val page =
         """
-        <html><body>
-            <p id="p1">First paragraph of text.</p>
+        <div class=" calibre">
+            <style>@page{margin:0}</style>
+            <p>The widest field of all is the mind of a single reader.</p>
             <div id="sec">
-                <p id="p2">Second paragraph lives here.</p>
-                <p id="p3">Third paragraph is last.</p>
+                <p id="para2">Beta paragraph lives inside a section here.</p>
+                <p>Gamma paragraph is the last one in the section.</p>
             </div>
-        </body></html>
-        """.trimIndent()
-
-    private val htmlNoIds =
-        """
-        <html><body>
-            <p>Alpha paragraph.</p>
-            <p>Beta paragraph.</p>
-            <p>Gamma paragraph.</p>
-        </body></html>
+        </div>
         """.trimIndent()
 
     @Test
-    fun cfiWithIdAssertionProducesIdAnchoredXPath() {
-        // doc-path body(/2) > div(/4)[sec] > p(/2)[p2] > text(/1):5
-        val xpath = KavitaCfiXPathConverter.cfiDocPathToXPath("/2/4[sec]/2[p2]/1:5", htmlWithIds)
-        assertEquals("//*[@id='p2']", xpath)
-    }
-
-    @Test
-    fun idAnchoredXPathResolvesBackToElementCfi() {
-        val cfi = KavitaCfiXPathConverter.xPathToCfiDocPath("//*[@id='p2']", htmlWithIds)
-        assertNotNull(cfi)
-        // Resolving the produced CFI's XPath must land on the same element — element-anchored round trip.
-        val backXPath = KavitaCfiXPathConverter.cfiDocPathToXPath(cfi, htmlWithIds)
-        assertEquals("//*[@id='p2']", backXPath)
-    }
-
-    @Test
-    fun structuralFallbackWhenNoIds() {
-        // Start from a resolvable structural XPath (the second paragraph) and assert an
-        // element-anchored round trip XPath → CFI → XPath. This exercises the structural walk
-        // (no ids present) and the auto-inserted <head> shifting <body>'s step index.
-        val startXPath = "/html[1]/body[1]/p[2]"
-        val cfi = KavitaCfiXPathConverter.xPathToCfiDocPath(startXPath, htmlNoIds)
-        assertNotNull(cfi)
-        assertTrue(cfi.startsWith("/"), "CFI doc-path should be absolute: $cfi")
-        assertEquals(startXPath, KavitaCfiXPathConverter.cfiDocPathToXPath(cfi, htmlNoIds))
-    }
-
-    @Test
-    fun rangeCfiProducesStartAndEndXPaths() {
-        // epubcfi(/6/4!/2/4[sec],/2[p2]/1:0,/4[p3]/1:4) — start p2, end p3
-        val pair = KavitaCfiXPathConverter.cfiRangeToXPaths(
-            "epubcfi(/6/4!/2/4[sec],/2[p2]/1:0,/4[p3]/1:4)",
-            htmlWithIds,
+    fun outboundLocatesTextAndBuildsStructuralXPath() {
+        val anchor = KavitaCfiXPathConverter.riffleSelectionToKavitaXPaths(
+            pageHtml = page,
+            selectedText = "widest field",
+            textBefore = "The ",
+            textAfter = " of all",
         )
-        assertNotNull(pair)
-        assertEquals("//*[@id='p2']", pair.first)
-        assertEquals("//*[@id='p3']", pair.second)
+        assertNotNull(anchor)
+        // The <style> sibling must not count toward the <p> index: first <p> under //body is p[1].
+        assertEquals("//body/p[1]", anchor.startXPath)
+        assertEquals("//body/p[1]", anchor.endXPath)
+        assertEquals("widest field".length, anchor.highlightCount)
     }
 
     @Test
-    fun nonRangeCfiYieldsSameStartAndEnd() {
-        val pair = KavitaCfiXPathConverter.cfiRangeToXPaths("epubcfi(/6/4!/2/2[p1]/1:0)", htmlWithIds)
-        assertNotNull(pair)
-        assertEquals(pair.first, pair.second)
-        assertEquals("//*[@id='p1']", pair.first)
+    fun outboundPrefersIdAnchoredXPathWhenElementHasId() {
+        val anchor = KavitaCfiXPathConverter.riffleSelectionToKavitaXPaths(
+            pageHtml = page,
+            selectedText = "Beta paragraph",
+            textBefore = "",
+            textAfter = " lives",
+        )
+        assertNotNull(anchor)
+        assertEquals("id(\"para2\")", anchor.startXPath)
+        assertEquals("id(\"para2\")", anchor.endXPath)
     }
 
     @Test
-    fun unparseableInputReturnsNull() {
-        assertNull(KavitaCfiXPathConverter.cfiDocPathToXPath("not-a-cfi", htmlWithIds))
-        assertNull(KavitaCfiXPathConverter.xPathToCfiDocPath("//*[@id='missing']", htmlWithIds))
-        assertNull(KavitaCfiXPathConverter.cfiRangeToXPaths("epubcfi(/6/4!/99/99/1:0)", htmlWithIds))
+    fun outboundRangeSpansTwoElements() {
+        val anchor = KavitaCfiXPathConverter.riffleSelectionToKavitaXPaths(
+            pageHtml = page,
+            selectedText = "lives inside a section here.\nGamma paragraph",
+            textBefore = "Beta paragraph ",
+            textAfter = " is the last",
+        )
+        assertNotNull(anchor)
+        assertEquals("id(\"para2\")", anchor.startXPath)
+        // End lands in the sibling <p> (no id) under #sec: //body/div[1]/p[2].
+        assertEquals("//body/div[1]/p[2]", anchor.endXPath)
+    }
+
+    @Test
+    fun outboundReturnsNullWhenTextAbsent() {
+        assertNull(
+            KavitaCfiXPathConverter.riffleSelectionToKavitaXPaths(
+                pageHtml = page,
+                selectedText = "this text does not appear anywhere",
+                textBefore = "",
+                textAfter = "",
+            ),
+        )
+    }
+
+    @Test
+    fun inboundResolvesIdXPathToTextAnchorWithContext() {
+        val anchor = KavitaCfiXPathConverter.kavitaAnnotationToRiffleAnchor(
+            pageHtml = page,
+            startXPath = "id(\"para2\")",
+            endXPath = "id(\"para2\")",
+            selectedText = "Beta paragraph",
+        )
+        assertNotNull(anchor)
+        assertEquals("Beta paragraph", anchor.textSnippet)
+        assertTrue(anchor.textAfter.startsWith(" lives"), "textAfter=${anchor.textAfter}")
+        assertTrue(anchor.withinPageProgression in 0.0..1.0)
+    }
+
+    @Test
+    fun inboundStructuralXPathRoundTripsFromOutbound() {
+        val out = KavitaCfiXPathConverter.riffleSelectionToKavitaXPaths(
+            pageHtml = page,
+            selectedText = "Gamma paragraph",
+            textBefore = "here. ",
+            textAfter = " is the last",
+        )
+        assertNotNull(out)
+        val back = KavitaCfiXPathConverter.kavitaAnnotationToRiffleAnchor(
+            pageHtml = page,
+            startXPath = out.startXPath,
+            endXPath = out.endXPath,
+            selectedText = "Gamma paragraph",
+        )
+        assertNotNull(back)
+        assertEquals("Gamma paragraph", back.textSnippet)
+    }
+
+    @Test
+    fun inboundFallsBackToElementTextWhenSnippetBlank() {
+        val anchor = KavitaCfiXPathConverter.kavitaAnnotationToRiffleAnchor(
+            pageHtml = page,
+            startXPath = "id(\"para2\")",
+            endXPath = "id(\"para2\")",
+            selectedText = "",
+        )
+        assertNotNull(anchor)
+        assertTrue(anchor.textSnippet.contains("Beta paragraph"), "snippet=${anchor.textSnippet}")
+    }
+
+    @Test
+    fun inboundReturnsNullWhenXPathUnresolvable() {
+        assertNull(
+            KavitaCfiXPathConverter.kavitaAnnotationToRiffleAnchor(
+                pageHtml = page,
+                startXPath = "id(\"missing\")",
+                endXPath = "id(\"missing\")",
+                selectedText = "",
+            ),
+        )
     }
 }

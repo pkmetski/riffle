@@ -36,8 +36,8 @@ import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_picke
 import com.riffle.feature.source.ui.generated.resources.ui_source_chitanka_subtitle
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_gutenberg_subtitle
-import com.riffle.feature.source.ui.generated.resources.ui_source_komga_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_kavita_picker_blurb
+import com.riffle.feature.source.ui.generated.resources.ui_source_komga_help_text
 import com.riffle.feature.source.ui.generated.resources.ui_source_komga_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_local_files_picker_blurb
 import com.riffle.feature.source.ui.generated.resources.ui_source_local_files_subtitle

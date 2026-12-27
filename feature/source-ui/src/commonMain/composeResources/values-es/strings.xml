@@ -22,6 +22,7 @@
     <string name="ui_source_chitanka_picker_blurb">Explora ebooks búlgaros (chitanka.info) y audiolibros (gramofonche).</string>
     <string name="ui_source_gutenberg_picker_blurb">Explora decenas de miles de ebooks gratuitos de dominio público.</string>
     <string name="ui_source_komga_picker_blurb">Reproduce en streaming cómics, manga y ebooks desde tu servidor Komga.</string>
+    <string name="ui_source_kavita_picker_blurb">Reproduce en streaming cómics, manga y ebooks desde tu servidor Kavita.</string>
     <string name="ui_source_radio_es_picker_blurb">Explora y escucha podcasts del directorio radio.es.</string>
     <string name="ui_add_audiobookshelf">Añadir Audiobookshelf</string>
     <string name="ui_edit_audiobookshelf">Editar Audiobookshelf</string>

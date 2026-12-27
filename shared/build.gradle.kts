@@ -112,6 +112,7 @@ kotlin {
             implementation(project(":core:catalog-oreilly"))
             // KomgaCatalogFactory for the real CatalogRegistry on iOS.
             implementation(project(":core:catalog-komga"))
+            implementation(project(":core:catalog-kavita"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

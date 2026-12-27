@@ -46,7 +46,7 @@ class SharedSourceOnboardingTest {
     @Test
     fun pickerCardsAreOrderedByDescriptorPickerOrder() {
         val cards = sourceTypeCards()
-        assertEquals(6, cards.size)
+        assertEquals(7, cards.size)
         assertEquals(
             listOf(
                 SourceType.ABS,
@@ -54,6 +54,7 @@ class SharedSourceOnboardingTest {
                 SourceType.CHITANKA,
                 SourceType.GUTENBERG,
                 SourceType.KOMGA,
+                SourceType.KAVITA,
                 SourceType.RADIO_ES,
             ),
             cards.map { it.type },
@@ -70,7 +71,7 @@ class SharedSourceOnboardingTest {
                 SourceType.RADIO_ES,
             ),
         )
-        assertEquals(listOf(SourceType.ABS, SourceType.KOMGA), cards.map { it.type })
+        assertEquals(listOf(SourceType.ABS, SourceType.KOMGA, SourceType.KAVITA), cards.map { it.type })
     }
 
     @Test

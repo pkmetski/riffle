@@ -535,7 +535,7 @@ object RadioEsWebSourceDescriptor : WebSourceDescriptor {
     override val addRoute = "add_radio_es"
     override val browseRoutePrefix = "radio_es_browse"
     override val urlPlaceholder = "https://radio-es.invalid"
-    override val pickerOrder = 5
+    override val pickerOrder = 6
     override val pickerBlurb = "Browse and listen to podcasts from the radio.es directory."
     override val defaultLibraries = listOf(
         // ids mirror RadioEsCatalog.ROOT_PODCASTS / ROOT_STATIONS; duplicated here so
@@ -570,7 +570,7 @@ object OReillyWebSourceDescriptor : WebSourceDescriptor {
     override val addRoute = "add_oreilly"
     override val browseRoutePrefix = "oreilly_browse"
     override val urlPlaceholder = OREILLY_BASE_URL
-    override val pickerOrder = 6
+    override val pickerOrder = 7
     override val pickerBlurb = "Browse and read ebooks and audiobooks from your O'Reilly account."
     override val defaultLibraries = listOf(
         // ids mirror OReillyCatalog.ROOT_BOOKS / ROOT_AUDIOBOOKS; duplicated here so :core:domain

@@ -31,6 +31,7 @@ jobs:
             :core:logging:ktlintIosMainSourceSetCheck \
             :core:common:ktlintIosMainSourceSetCheck \
             :core:catalog-komga:ktlintIosMainSourceSetCheck \
+            :core:catalog-kavita:ktlintIosMainSourceSetCheck \
             :feature:source-ui:ktlintCheck \
             :feature:reader-ui:ktlintCheck \
             :feature:player-ui:ktlintCheck \
@@ -173,6 +174,7 @@ jobs:
             :core:dictionary:iosSimulatorArm64Test \
             :core:catalog:iosSimulatorArm64Test \
             :core:catalog-komga:iosSimulatorArm64Test \
+            :core:catalog-kavita:iosSimulatorArm64Test \
             :core:catalog-gutenberg:iosSimulatorArm64Test \
             :core:catalog-radio-es:iosSimulatorArm64Test \
             :core:catalog-chitanka:iosSimulatorArm64Test \

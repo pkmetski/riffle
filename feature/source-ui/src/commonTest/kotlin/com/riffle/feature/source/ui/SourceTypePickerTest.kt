@@ -21,15 +21,16 @@ import kotlin.test.assertTrue
 class SourceTypePickerTest {
 
     @Test
-    fun `cards are ordered ABS LocalFiles Chitanka Gutenberg Komga RadioEs`() {
+    fun `cards are ordered ABS LocalFiles Chitanka Gutenberg Komga Kavita RadioEs`() {
         val cards = sourceTypeCards()
-        assertEquals(6, cards.size)
+        assertEquals(7, cards.size)
         assertEquals(SourceType.ABS, cards[0].type)
         assertEquals(SourceType.LOCAL_FILES, cards[1].type)
         assertEquals(SourceType.CHITANKA, cards[2].type)
         assertEquals(SourceType.GUTENBERG, cards[3].type)
         assertEquals(SourceType.KOMGA, cards[4].type)
-        assertEquals(SourceType.RADIO_ES, cards[5].type)
+        assertEquals(SourceType.KAVITA, cards[5].type)
+        assertEquals(SourceType.RADIO_ES, cards[6].type)
     }
 
     @Test
@@ -118,10 +119,10 @@ class SourceTypePickerTest {
         assertTrue(cards.any { it.type == SourceType.ABS })
     }
 
-    // All credential-less singletons already installed: only ABS + Komga (both multi-instance,
-    // credentialed) remain addable.
+    // All credential-less singletons already installed: only ABS + Komga + Kavita (all
+    // multi-instance, credentialed) remain addable.
     @Test
-    fun `only ABS and Komga remain when all credential-less singletons are installed`() {
+    fun `only ABS Komga and Kavita remain when all credential-less singletons are installed`() {
         val cards = sourceTypeCards(
             installedTypes = setOf(
                 SourceType.LOCAL_FILES,
@@ -130,8 +131,9 @@ class SourceTypePickerTest {
                 SourceType.RADIO_ES,
             ),
         )
-        assertEquals(2, cards.size)
+        assertEquals(3, cards.size)
         assertEquals(SourceType.ABS, cards[0].type)
         assertEquals(SourceType.KOMGA, cards[1].type)
+        assertEquals(SourceType.KAVITA, cards[2].type)
     }
 }

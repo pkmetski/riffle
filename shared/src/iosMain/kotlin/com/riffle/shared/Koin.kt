@@ -7,6 +7,7 @@ import com.riffle.core.catalog.DefaultCatalogRegistry
 import com.riffle.core.catalog.abs.AbsCommonCatalogFactory
 import com.riffle.core.catalog.chitanka.ChitankaCatalogFactory
 import com.riffle.core.catalog.gutenberg.GutenbergCatalogFactory
+import com.riffle.core.catalog.kavita.KavitaCatalogFactory
 import com.riffle.core.catalog.komga.KomgaCatalogFactory
 import com.riffle.core.catalog.oreilly.OReillyCatalogFactory
 import com.riffle.core.catalog.radioes.RadioEsCatalogFactory
@@ -81,6 +82,7 @@ import com.riffle.core.data.di.REMOTE_USER_ID_RESOLVERS_BY_SOURCE_TYPE
 import com.riffle.core.data.di.RIFFLE_DATABASE_FILE
 import com.riffle.core.data.di.iosDataModule
 import com.riffle.core.data.di.iosDatabaseModule
+import com.riffle.core.data.kavita.KavitaAnnotationSyncTargetFactory
 import com.riffle.core.data.localfiles.IosLocalFilesFileReader
 import com.riffle.core.data.localfiles.IosLocalFilesFolderHealthChecker
 import com.riffle.core.data.localfiles.IosLocalFilesFolderRepository
@@ -89,6 +91,7 @@ import com.riffle.core.data.localfiles.LocalFilesScanner
 import com.riffle.core.data.localfiles.SaveLocalFileMetadataOverrideUseCase
 import com.riffle.core.data.readaloudLinksByAbsItemKey
 import com.riffle.core.data.sync.AbsRemoteUserIdResolver
+import com.riffle.core.data.sync.KavitaRemoteUserIdResolver
 import com.riffle.core.data.sync.KomgaRemoteUserIdResolver
 import com.riffle.core.data.websource.RemoteItemFreshness
 import com.riffle.core.data.websource.SingletonWebSourceInstaller
@@ -183,6 +186,7 @@ import com.riffle.core.network.createDefaultHttpClient
 import com.riffle.core.network.createStreamingHttpClient
 import com.riffle.core.sources.SourceAdapter
 import com.riffle.core.sources.abs.AbsSourceAdapter
+import com.riffle.core.sources.kavita.KavitaSourceAdapter
 import com.riffle.core.sources.komga.KomgaSourceAdapter
 import com.riffle.core.sources.webdav.WebDavAnnotationSyncTargetFactory
 import com.riffle.core.sources.webdav.WebDavProgressEnumerator
@@ -330,6 +334,7 @@ private fun iosLibraryModule(
         mapOf(
             SourceType.ABS to AbsRemoteUserIdResolver(get()),
             SourceType.KOMGA to KomgaRemoteUserIdResolver(get()),
+            SourceType.KAVITA to KavitaRemoteUserIdResolver(),
         )
     }
     single<SourceRepository> {
@@ -393,10 +398,12 @@ private fun iosLibraryModule(
     single { com.riffle.core.data.StorytellerPositionSyncController(get(), get(), get(), get()) }
     single { AbsSourceAdapter(get(), get(), get()) }
     single { KomgaSourceAdapter(get()) }
+    single { KavitaSourceAdapter(get()) }
     single<Map<SourceType, SourceAdapter>> {
         mapOf(
             SourceType.ABS to get<AbsSourceAdapter>(),
             SourceType.KOMGA to get<KomgaSourceAdapter>(),
+            SourceType.KAVITA to get<KavitaSourceAdapter>(),
         )
     }
     // The real WebDAV connection tester, not a stub.
@@ -437,12 +444,14 @@ private fun iosLibraryModule(
     // fires the moment a sync config is saved.
     single<AbsBookmarkApi> { get<AbsApiClient>() }
     single { AbsBookmarkAnnotationSyncTargetFactory(get(), get()) }
+    single { KavitaAnnotationSyncTargetFactory(get(named("streamingHttpClient")), get()) }
     single {
         val dispatchers = get<DispatcherProvider>()
         AnnotationSyncTargetHolder(
             configStore = get(),
             webDavFactory = get(),
             absBookmarkFactory = get(),
+            kavitaFactory = get(),
             sourceRepository = get(),
             scope = CoroutineScope(SupervisorJob() + dispatchers.io),
         )
@@ -1176,6 +1185,11 @@ private fun iosLibraryModule(
                 httpClient = get(named("streamingHttpClient")),
                 tokenStorage = get(),
                 userAgent = "Riffle/dev (iOS) komga-source",
+            ),
+            SourceType.KAVITA to KavitaCatalogFactory(
+                httpClient = get(named("streamingHttpClient")),
+                tokenStorage = get(),
+                userAgent = "Riffle/dev (iOS) kavita-source",
             ),
             // The three zero-config unbounded catalogues. Without a factory here
             // `CatalogRegistry.forSource` returns null for them and every browse call no-ops, so
