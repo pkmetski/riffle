@@ -57,4 +57,14 @@ class PreferenceBackedStoresTest {
         store.setEnabled(false)
         assertEquals(false, store.enabled.first())
     }
+
+    @Test
+    fun `epubLengthPrefetchStore defaults to false and persists update`() = runTest {
+        val store = epubLengthPrefetchPreferencesStore(FakePreferenceStore(false))
+        assertEquals(false, store.enabled.first())
+        store.setEnabled(true)
+        assertEquals(true, store.enabled.first())
+        store.setEnabled(false)
+        assertEquals(false, store.enabled.first())
+    }
 }

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import com.riffle.core.domain.AppTheme
 import com.riffle.core.domain.AppThemeStore
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.ReadingSpeedTracker
 import com.riffle.core.domain.WakeLockPreferencesStore
@@ -28,4 +29,11 @@ fun AutoDownloadNextInSeriesPreferencesStore(
 ): AutoDownloadNextInSeriesPreferencesStore =
     autoDownloadNextInSeriesPreferencesStore(
         preferenceStore(dataStore, PrefCodecs.boolean("auto_download_next_in_series", default = false)),
+    )
+
+fun EpubLengthPrefetchPreferencesStore(
+    dataStore: DataStore<Preferences>,
+): EpubLengthPrefetchPreferencesStore =
+    epubLengthPrefetchPreferencesStore(
+        preferenceStore(dataStore, PrefCodecs.boolean("epub_length_prefetch", default = false)),
     )

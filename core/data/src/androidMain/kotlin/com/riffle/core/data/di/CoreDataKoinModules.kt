@@ -184,6 +184,7 @@ import com.riffle.core.domain.AudiobookDownloadRepository
 import com.riffle.core.domain.AudiobookPositionStore
 import com.riffle.core.domain.AudiobookRepository
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
+import com.riffle.core.domain.EpubLengthPrefetchPreferencesStore
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.BundleAudiobookSource
 import com.riffle.core.domain.CbzRepository
@@ -359,6 +360,7 @@ private const val DS_LIBRARY_ORDER = "libraryOrderPreferencesDataStore"
 private const val DS_LAST_OPENED_LIBRARY = "lastOpenedLibraryDataStore"
 private const val DS_WAKE_LOCK = "wakeLockPreferencesDataStore"
 private const val DS_AUTO_DL_NEXT = "autoDownloadNextInSeriesDataStore"
+private const val DS_EPUB_LENGTH_PREFETCH = "epubLengthPrefetchDataStore"
 private const val DS_LISTENING = "listeningPreferencesDataStore"
 private const val DS_VOLUME_KEY = "volumeKeyPreferencesDataStore"
 private const val DS_APP_THEME = "appThemePreferencesDataStore"
@@ -542,6 +544,7 @@ private val coreDataPreferencesModule = module {
     single(named(DS_LAST_OPENED_LIBRARY)) { androidContext().lastOpenedLibraryDataStore }
     single(named(DS_WAKE_LOCK)) { androidContext().wakeLockPreferencesDataStore }
     single(named(DS_AUTO_DL_NEXT)) { androidContext().autoDownloadNextInSeriesDataStore }
+    single(named(DS_EPUB_LENGTH_PREFETCH)) { androidContext().epubLengthPrefetchDataStore }
     single(named(DS_LISTENING)) { androidContext().listeningPreferencesDataStore }
     single(named(DS_VOLUME_KEY)) { androidContext().volumeKeyPreferencesDataStore }
     single(named(DS_APP_THEME)) { androidContext().appThemePreferencesDataStore }
@@ -599,6 +602,9 @@ private val coreDataPreferencesModule = module {
     }
     single<AutoDownloadNextInSeriesPreferencesStore> {
         com.riffle.core.data.AutoDownloadNextInSeriesPreferencesStore(get(named(DS_AUTO_DL_NEXT)))
+    }
+    single<EpubLengthPrefetchPreferencesStore> {
+        com.riffle.core.data.EpubLengthPrefetchPreferencesStore(get(named(DS_EPUB_LENGTH_PREFETCH)))
     }
     single<ReadaloudPreferencesStore> {
         ReadaloudPreferencesStoreImpl(AndroidKeyValueStore(get(named(DS_READALOUD))))
