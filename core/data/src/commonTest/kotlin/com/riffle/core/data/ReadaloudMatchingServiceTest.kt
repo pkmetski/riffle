@@ -591,6 +591,7 @@ class ReadaloudMatchingServiceTest {
         override fun observeBySource(sourceId: String): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
         override fun observeInProgressAllSources(): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
         override fun observeAllSources(): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
+        override fun observeItemsMissingPageCount(ebookFormat: String): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
     }
 
     @Test

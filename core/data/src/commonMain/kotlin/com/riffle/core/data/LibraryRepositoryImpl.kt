@@ -136,6 +136,10 @@ class LibraryRepositoryImpl constructor(
     override fun observeAllLibraryItemsAllSources(): Flow<List<LibraryItem>> =
         libraryItemDao.observeAllSources().map { list -> list.map { it.toDomain() } }
 
+    override fun observeEpubItemsMissingLength(): Flow<List<LibraryItem>> =
+        libraryItemDao.observeItemsMissingPageCount(EbookFormat.STORAGE_EPUB)
+            .map { list -> list.map { it.toDomain() } }
+
     override fun observeContinueSeriesItemsAllSources(): Flow<List<LibraryItem>> =
         seriesDao.observeContinueSeriesAllSources().map { list -> list.map { it.toDomain() } }
 
