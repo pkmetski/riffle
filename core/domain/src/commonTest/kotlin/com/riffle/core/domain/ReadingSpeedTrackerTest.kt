@@ -45,7 +45,7 @@ class ReadingSpeedTrackerTest {
     fun `session implying fewer than 20 WPM is discarded left book open`() {
         val result = ReadingSpeedTracker.recordSession(
             progressDelta = 1f / 500f,
-            timeDeltaSec = 760.0,
+            timeDeltaSec = 1400.0,
             totalPositions = 500f,
             priorSecPerPosition = 63.0,
         )
@@ -67,7 +67,7 @@ class ReadingSpeedTrackerTest {
     fun `session at exactly the WPM upper bound is kept`() {
         val result = ReadingSpeedTracker.recordSession(
             progressDelta = 2f / 500f,
-            timeDeltaSec = 30.0,
+            timeDeltaSec = 54.0,
             totalPositions = 500f,
             priorSecPerPosition = 63.0,
         )
@@ -75,7 +75,7 @@ class ReadingSpeedTrackerTest {
     }
 
     @Test
-    fun `default secs per position constant equals 63`() {
-        assertEquals(63.0, ReadingSpeedTracker.DEFAULT_SECS_PER_POSITION, 0.001)
+    fun `default secs per position is derived from words per position and assumed wpm`() {
+        assertEquals(112.5, ReadingSpeedTracker.DEFAULT_SECS_PER_POSITION, 0.001)
     }
 }
