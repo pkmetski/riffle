@@ -483,8 +483,9 @@ object KavitaWebSourceDescriptor : WebSourceDescriptor {
         passwordLabel = "API Key",
     )
 
+    // Kavita's web root does NOT serve /favicon.ico (404); its PWA icons live under /assets/icons.
     override fun iconRemoteUrl(sourceBaseUrl: String, serverType: ServerType): String =
-        "${sourceBaseUrl.trimEnd('/')}/favicon.ico"
+        "${sourceBaseUrl.trimEnd('/')}/assets/icons/favicon.ico"
 
     /**
      * Namespace prefix stamped onto every Kavita sync namespace. Symmetric with
