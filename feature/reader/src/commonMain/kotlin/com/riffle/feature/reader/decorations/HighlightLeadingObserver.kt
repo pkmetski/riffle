@@ -28,6 +28,8 @@ internal val HIGHLIGHT_LEADING_ADJUSTMENT_HELPER_JS: String = """
 
       window.__riffleFillInlineHighlightLeading = function(mark) {
         if (!mark) return;
+        // Existing marks are recoloured by replacing cssText. Always remeasure from an unpadded
+        // inline box so repeat applications cannot compound the previous adjustment.
         mark.style.removeProperty('padding-top');
         mark.style.removeProperty('padding-bottom');
         var rects = mark.getClientRects();
@@ -53,6 +55,7 @@ internal val HIGHLIGHT_LEADING_ADJUSTMENT_HELPER_JS: String = """
             box.setAttribute('data-riffle-base-height', baseHeight);
           }
 
+          // Reset before probing so a repeat apply measures the original Readium range box.
           box.style.top = baseTop + 'px';
           box.style.height = baseHeight + 'px';
           var rect = box.getBoundingClientRect();
@@ -60,6 +63,8 @@ internal val HIGHLIGHT_LEADING_ADJUSTMENT_HELPER_JS: String = """
           var x = rect.left + Math.min(Math.max(rect.width / 2, 1), Math.max(rect.width - 1, 1));
           var y = rect.top + rect.height / 2;
           if (x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight) {
+            // Decoration containers are pointer-events:none, so this resolves the source text
+            // underneath the overlay rather than the overlay itself.
             source = document.elementFromPoint(x, y);
           }
           var mediaSelector = 'img,svg,picture,canvas,video,object,embed,iframe';
@@ -71,6 +76,9 @@ internal val HIGHLIGHT_LEADING_ADJUSTMENT_HELPER_JS: String = """
           if (intersectsMedia || (source && source.closest && source.closest(mediaSelector))) return;
           var lineHeight = lineHeightOf(source);
           if (lineHeight <= baseHeight && box.parentNode) {
+            // A short final line's centre can fall beyond the paragraph's painted content, making
+            // elementFromPoint return body/html. Infer its line-height from the nearest sibling
+            // box's original top instead. The 1.5x ceiling excludes paragraph/page breaks.
             var nearestAdvance = Infinity;
             var siblings = box.parentNode.querySelectorAll('.$HIGHLIGHT_TINT_CLASS');
             Array.prototype.forEach.call(siblings, function(sibling) {

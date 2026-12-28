@@ -30,9 +30,13 @@ class ContinuousAnnotationJsTest {
 
     @Test
     fun applyAnnotationHighlightsJsEmptyListProducesClearJs() {
+        // Android is the source of truth (epic #1506 / #1510): an empty list builds the apply JS
+        // with an empty `([])` anns array. The diff-cleanup pass still strips every stale
+        // [data-riffle-ann] mark and note glyph, so an empty apply clears exactly like
+        // CLEAR_ANNOTATION_HIGHLIGHTS_JS — functionally equivalent to the old short-circuit.
         val js = ContinuousAnnotationJs.applyAnnotationHighlightsJs(emptyList())
+        assertContains(js, "([])")
         assertContains(js, "data-riffle-ann")
-        assertFalse(js.contains("locateRanges"), "empty list must not emit locate-ranges block")
     }
 
     @Test
