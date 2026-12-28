@@ -281,7 +281,8 @@ class KavitaCatalog(
                         val body = http.getString(apiUrl("Reader/get-progress?chapterId=${ch.id}"))
                         KavitaJson.decodeFromString(KavitaProgressDto.serializer(), body)
                     }.getOrNull() ?: continue
-                    if (prog.pageNum <= 0) continue
+                    // toCatalogProgress returns null for a genuinely-unread chapter but keeps a
+                    // finished single-page book (pageNum 0, totalPages 1) — matching pullProgress.
                     prog.toCatalogProgress(ch.id.toString(), ch.pages.takeIf { it > 0 })?.let { out += it }
                 }
             }
@@ -445,10 +446,6 @@ class KavitaCatalog(
                 seriesName = seriesName,
                 format = bookFormatFor(series.format).takeIf { it != BookFormat.Unsupported }
                     ?: bookFormatFor(ch.files.firstOrNull()?.format ?: 2),
-                // A multi-chapter (comic/manga) series names every issue so the shared library
-                // title-dedup cannot collapse issues that share a bare number across series
-                // (every Kavita comic chapter's title is just "1", "2", …). A single-chapter
-                // (ebook) series keeps the plain series name.
                 titleOverride = displayTitleFor(seriesName, ch.title, ch.range, ch.number, singleChapter),
             )
         }
