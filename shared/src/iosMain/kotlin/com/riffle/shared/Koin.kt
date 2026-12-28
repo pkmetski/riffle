@@ -331,6 +331,7 @@ private fun iosLibraryModule(
     // commonMain classes Android binds (#1101): iOS used to answer `null` for every version and
     // `LocalOnly` for every sync namespace.
     single<KomgaServerInfoApi> { KomgaServerInfoApiClient(get()) }
+    single<com.riffle.core.network.KavitaServerInfoApi> { com.riffle.core.network.KavitaServerInfoApiClient(get()) }
     single<Map<SourceType, RemoteUserIdResolver>>(named(REMOTE_USER_ID_RESOLVERS_BY_SOURCE_TYPE)) {
         mapOf(
             SourceType.ABS to AbsRemoteUserIdResolver(get()),
@@ -345,6 +346,7 @@ private fun iosLibraryModule(
             tokenStorage = get(),
             absServerInfoApi = get(),
             komgaServerInfoApi = get(),
+            kavitaServerInfoApi = get(),
             remoteUserIdResolvers = get(named(REMOTE_USER_ID_RESOLVERS_BY_SOURCE_TYPE)),
             dispatchers = get(),
             filesCleaner = get(),

@@ -675,6 +675,7 @@ private val coreDataNetworkModule = module {
     single<StorytellerPositionApi> { StorytellerPositionApiImpl(get()) }
 
     single<KomgaServerInfoApi> { KomgaServerInfoApiClient(get()) }
+    single<com.riffle.core.network.KavitaServerInfoApi> { com.riffle.core.network.KavitaServerInfoApiClient(get()) }
     single { AbsSourceAdapter(get(), get(), get()) }
     single { KomgaSourceAdapter(get()) }
     single { KavitaSourceAdapter(get()) }
@@ -690,6 +691,7 @@ private val coreDataRepositoriesModule = module {
             tokenStorage = get(),
             serverInfoApi = get(),
             komgaServerInfoApi = get(),
+            kavitaServerInfoApi = get(),
             filesCleaner = get(),
             sidecarPurger = { get<ReadaloudSidecarPurger>() },
             installer = get(),

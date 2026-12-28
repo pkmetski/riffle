@@ -28,6 +28,7 @@ class SourceRepositoryImpl constructor(
     private val tokenStorage: TokenStorage,
     private val serverInfoApi: AbsServerInfoApi,
     private val komgaServerInfoApi: KomgaServerInfoApi,
+    private val kavitaServerInfoApi: com.riffle.core.network.KavitaServerInfoApi,
     private val filesCleaner: SourceFilesCleaner,
     // Lambda (not direct injection) breaks the SourceRepository ↔ ReadaloudSidecarStore DI
     // cycle: the sidecar store needs SourceRepository to look up per-source credentials, and the
@@ -85,7 +86,7 @@ class SourceRepositoryImpl constructor(
     }
 
     // Both lookups are the shared commonMain algorithms iOS runs too (#1101).
-    private val versionResolver = SourceVersionResolver(tokenStorage, serverInfoApi, komgaServerInfoApi)
+    private val versionResolver = SourceVersionResolver(tokenStorage, serverInfoApi, komgaServerInfoApi, kavitaServerInfoApi)
     private val namespaceResolver = SyncNamespaceResolver(
         sourceLookup = { id -> dao.getById(id)?.toDomain() },
         tokenStorage = tokenStorage,

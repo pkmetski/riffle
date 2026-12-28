@@ -33,6 +33,12 @@ fun mockKomgaLibraryClient(vararg responses: Pair<String, HttpStatusCode>): Pair
     return engine to KomgaLibraryApiClient(client)
 }
 
+/** Creates a Ktor [MockEngine] that serves [responses] in queue order, paired with a [KavitaServerInfoApiClient]. */
+fun mockKavitaServerInfoClient(vararg responses: Pair<String, HttpStatusCode>): Pair<MockEngine, KavitaServerInfoApiClient> {
+    val (engine, client) = mockKtorClient(*responses)
+    return engine to KavitaServerInfoApiClient(client)
+}
+
 /** Creates a Ktor [MockEngine] that serves [responses] in queue order, paired with a [StorytellerApiClient]. */
 fun mockStorytellerClient(vararg responses: Pair<String, HttpStatusCode>): Pair<MockEngine, StorytellerApiClient> {
     val (engine, client) = mockKtorClient(*responses)

@@ -5,6 +5,7 @@ import com.riffle.core.models.ServerType
 import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import com.riffle.core.network.AbsServerInfoApi
+import com.riffle.core.network.KavitaServerInfoApi
 import com.riffle.core.network.KomgaServerInfoApi
 
 /**
@@ -13,18 +14,26 @@ import com.riffle.core.network.KomgaServerInfoApi
  *
  * - Storyteller exposes no server-info endpoint; the UI deliberately shows no version for it.
  * - Komga authenticates with Basic auth, so the stored password (not the token) is what it needs.
+ * - Kavita's `Server/server-info` is Admin-only, but `Plugin/version` is readable by any API key
+ *   (the stored password), so a non-admin reader account still gets a version.
  * - Everything else is the ABS `/status` call, which returns null on any failure.
  */
 class SourceVersionResolver(
     private val tokenStorage: TokenStorage,
     private val absServerInfoApi: AbsServerInfoApi,
     private val komgaServerInfoApi: KomgaServerInfoApi,
+    private val kavitaServerInfoApi: KavitaServerInfoApi,
 ) {
     suspend fun resolve(source: Source): String? {
         if (source.serverType == ServerType.STORYTELLER_SERVICE) return null
-        // Kavita's version endpoint (server-info-slim) requires admin, so non-admin reader accounts
-        // can't read it — show no version rather than firing a pointless ABS /status call.
-        if (source.type == SourceType.KAVITA) return null
+        if (source.type == SourceType.KAVITA) {
+            val apiKey = tokenStorage.getPassword(source.id) ?: return null
+            return kavitaServerInfoApi.getServerVersion(
+                baseUrl = source.url.value,
+                apiKey = apiKey,
+                insecureAllowed = source.insecureConnectionAllowed,
+            )
+        }
         if (source.type == SourceType.KOMGA) {
             val password = tokenStorage.getPassword(source.id) ?: return null
             return komgaServerInfoApi.getServerVersion(

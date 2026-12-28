@@ -31,6 +31,7 @@ class IosSourceRepositoryImpl(
     private val tokenStorage: TokenStorage,
     absServerInfoApi: AbsServerInfoApi,
     komgaServerInfoApi: KomgaServerInfoApi,
+    kavitaServerInfoApi: com.riffle.core.network.KavitaServerInfoApi,
     remoteUserIdResolvers: Map<SourceType, RemoteUserIdResolver>,
     private val dispatchers: DispatcherProvider,
     private val filesCleaner: SourceFilesCleaner,
@@ -43,7 +44,7 @@ class IosSourceRepositoryImpl(
     // The same commonMain lookups Android's SourceRepositoryImpl runs (#1101): the version used
     // to be a hard-coded null here, and ensureSyncNamespace fell through to the interface default
     // (LocalOnly for everything), which starved the annotation sweep of anything to push.
-    private val versionResolver = SourceVersionResolver(tokenStorage, absServerInfoApi, komgaServerInfoApi)
+    private val versionResolver = SourceVersionResolver(tokenStorage, absServerInfoApi, komgaServerInfoApi, kavitaServerInfoApi)
     private val namespaceResolver = SyncNamespaceResolver(
         sourceLookup = { id -> dao.getById(id)?.toDomain() },
         tokenStorage = tokenStorage,
