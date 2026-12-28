@@ -26,7 +26,7 @@ import com.riffle.feature.settings.ui.readersettings.DARK_DIM_TEXT
  * [ContinuousAnnotationJs]) so iOS consumes the same construction instead of forking it in Swift
  * (epic #1506, slice E4 / #1510). This object maps Android's [FormattingPreferences] onto the
  * shared [ContinuousUserStyle] model and keeps only the byte-level *injection* ([injectInto]) —
- * where in `<head>` the links go — which is genuinely host-specific (ADR 0060).
+ * where in `<head>` the links go — which is genuinely host-specific (ADR 0066).
  */
 internal object ContinuousStyleInjector {
 
@@ -130,7 +130,7 @@ internal object ContinuousStyleInjector {
     /**
      * Injects ReadiumCSS + the user-settings `style` attribute into a raw EPUB chapter [html],
      * returning the styled HTML. Mirrors Readium's `ReadiumCss.injectHtml`. This byte-level
-     * placement is host-specific (ADR 0060); it calls the shared builders for every string it inserts.
+     * placement is host-specific (ADR 0066); it calls the shared builders for every string it inserts.
      */
     fun injectInto(html: String, prefs: FormattingPreferences): String {
         var out = html

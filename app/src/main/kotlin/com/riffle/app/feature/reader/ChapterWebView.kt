@@ -53,6 +53,12 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
         const val MEASURE_IMAGE_SETTLE_DELAY_MS = 50L
     }
 
+    // Per-WebView decoration memo for the shared ContinuousDecorationDispatcher (the #1497
+    // sibling-slice fix): state lives on the view so it is released with the WebView and each slice
+    // of a tall chapter dedups independently.
+    override var lastAppliedAnnotations: List<com.riffle.feature.reader.ContinuousAnnotationInput>? = null
+    override var figureBordersEverApplied: Boolean = false
+
     /** Called on the main thread once the content height is known. */
     var onHeightMeasured: ((heightPx: Int) -> Unit)? = null
 

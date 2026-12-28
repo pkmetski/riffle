@@ -1,6 +1,7 @@
 package com.riffle.app.feature.reader
 
 import com.riffle.feature.reader.AnnotationHighlight
+import com.riffle.feature.reader.SearchHighlightsState
 
 /**
  * Narrow interface over [ContinuousReaderView]'s highlight-related methods.
@@ -25,20 +26,3 @@ internal interface ContinuousHighlightTarget {
      */
     fun applySearchHighlights(state: SearchHighlightsState?)
 }
-
-/**
- * Full snapshot of the current search-highlight state.
- *
- * [resultsByHref] maps chapter hrefs to the unique highlighted-text snippets (up to 40 chars each)
- * for all search results in that chapter.  All results are displayed with [inactiveCssColor]; the
- * single active result ([activeHref] / [activeText] / [activeProgression]) is additionally
- * distinguished with [activeCssColor].
- */
-internal data class SearchHighlightsState(
-    val resultsByHref: Map<String, List<String>>,
-    val activeHref: String?,
-    val activeText: String?,
-    val activeProgression: Float,
-    val activeCssColor: String,
-    val inactiveCssColor: String,
-)

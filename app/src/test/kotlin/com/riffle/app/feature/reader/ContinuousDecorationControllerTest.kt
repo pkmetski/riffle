@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.feature.reader.AnnotationHighlight
+import com.riffle.feature.reader.SearchHighlightsState
 
 class ContinuousDecorationControllerTest {
 
@@ -30,6 +31,8 @@ class ContinuousDecorationControllerTest {
             evaluatedJs.lastOrNull()?.second?.invoke(result)
         }
 
+        override var lastAppliedAnnotations: List<com.riffle.feature.reader.ContinuousAnnotationInput>? = null
+        override var figureBordersEverApplied: Boolean = false
         override var onTap: (() -> Unit)? = null
         override var onRenderGone: (() -> Unit)? = null
         override var onInternalLink: ((String) -> Unit)? = null

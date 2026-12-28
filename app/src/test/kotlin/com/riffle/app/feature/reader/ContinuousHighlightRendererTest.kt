@@ -17,6 +17,7 @@ import org.readium.r2.shared.util.mediatype.MediaType
 import com.riffle.feature.reader.toCssRgba
 import com.riffle.feature.reader.toCssRgbaWithAlpha
 import com.riffle.feature.reader.AnnotationHighlight
+import com.riffle.feature.reader.SearchHighlightsState
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContinuousHighlightRendererTest {

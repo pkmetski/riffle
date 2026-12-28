@@ -53,6 +53,21 @@ final class IosContinuousScrollView: UIView {
     private var loadedWebViews: [Int: WKWebView] = [:]
     private var heightMeasured: [Int: Bool] = [:]
 
+    // Per-chapter decoration targets for the shared ContinuousDecorationDispatcher. Lifecycle-tied to
+    // loadedWebViews (created in registerChapter, dropped in unregisterChapter) so each carries the
+    // per-WebView decoration memo (the #1497 fix) and it is released with the WebView.
+    fileprivate var chapterTargets: [Int: IosChapterTarget] = [:]
+    private lazy var decorationSeam: IosDecorationSeam = {
+        let seam = IosDecorationSeam()
+        seam.owner = self
+        return seam
+    }()
+    private lazy var decorationDispatcher = ContinuousDecorationDispatcher(
+        seam: decorationSeam,
+        logDebug: { _ in },
+        logWarn: { _ in }
+    )
+
     var continuousNavigatorSeam: IosContinuousNavigator?
 
     private var currentPrefs: IosReaderPreferences?
@@ -305,7 +320,7 @@ final class IosContinuousScrollView: UIView {
         }
         for key in keysToEvict {
             loadedWebViews[key]?.removeFromSuperview()
-            loadedWebViews.removeValue(forKey: key)
+            unregisterChapter(at: key)
             // Release any pending gate lock for the evicted slot so the gate can't deadlock.
             compensationGate.end(key)
         }
@@ -314,7 +329,7 @@ final class IosContinuousScrollView: UIView {
             for idx in low...high {
                 guard loadedWebViews[idx] == nil else { continue }
                 let webView = makeWebView()
-                loadedWebViews[idx] = webView
+                registerChapter(webView, at: idx)
                 contentContainer.addSubview(webView)
                 positionWebView(webView, at: idx)
                 loadChapter(index: idx, in: webView)
@@ -327,7 +342,7 @@ final class IosContinuousScrollView: UIView {
            pendingInitialIndex < spineHrefs.count,
            loadedWebViews[pendingInitialIndex] == nil {
             let webView = makeWebView()
-            loadedWebViews[pendingInitialIndex] = webView
+            registerChapter(webView, at: pendingInitialIndex)
             contentContainer.addSubview(webView)
             positionWebView(webView, at: pendingInitialIndex)
             loadChapter(index: pendingInitialIndex, in: webView)
@@ -526,40 +541,49 @@ final class IosContinuousScrollView: UIView {
 
 extension IosContinuousScrollView {
 
+    // Decoration dispatch — which marks apply to which chapter WebView, the per-WebView memo — is the
+    // shared ContinuousDecorationDispatcher (Android is the source of truth; epic #1506 / #1510).
+    // This view only builds the primitive inputs and runs the resulting evaluateJavaScript via the
+    // IosChapterTarget seam.
     fileprivate func reapplyAnnotationHighlights() {
-        let inputsByHref = buildAnnotationInputs()
-        for (index, webView) in loadedWebViews {
-            guard index < spineHrefs.count else { continue }
-            let href = normalizeHref(spineHrefs[index])
-            let inputs = inputsByHref[href] ?? []
-            let js = ContinuousAnnotationJs.shared.applyAnnotationsFromInputs(annotations: inputs)
-            webView.evaluateJavaScript(js, completionHandler: nil)
-        }
+        decorationDispatcher.applyAnnotationHighlights(annotationsByHref: buildAnnotationInputs(), onEachApplied: { _ in })
     }
 
     fileprivate func reapplySearchHighlights() {
-        guard let decoded = try? JSONSerialization.jsonObject(with: Data(searchGroupJson.utf8)) as? [[String: Any]] else { return }
+        guard let decoded = try? JSONSerialization.jsonObject(with: Data(searchGroupJson.utf8)) as? [[String: Any]] else {
+            decorationDispatcher.applySearchHighlights(state: nil)
+            return
+        }
         let inputs = buildSearchInputsByHref(from: decoded)
-        let clearJs = ContinuousAnnotationJs.shared.CLEAR_SEARCH_HIGHLIGHTS_JS
-        for (index, webView) in loadedWebViews {
-            guard index < spineHrefs.count else { continue }
-            let href = normalizeHref(spineHrefs[index])
-            let items = inputs[href] ?? []
-            if items.isEmpty {
-                webView.evaluateJavaScript(clearJs, completionHandler: nil)
-            } else {
-                let inactiveTexts = items.filter { !$0.isCurrent }.compactMap { $0.text }
-                let activeItem = items.first { $0.isCurrent }
-                let js = ContinuousAnnotationJs.shared.applySearchHighlightsJs(
-                    inactiveTexts: inactiveTexts,
-                    inactiveCssColor: "rgba(255,235,59,0.45)",
-                    activeText: activeItem?.text,
-                    activeProgression: activeItem?.progression ?? -1,
-                    activeCssColor: "rgba(255,152,0,0.55)"
-                )
-                webView.evaluateJavaScript(js, completionHandler: nil)
+        if inputs.isEmpty {
+            decorationDispatcher.applySearchHighlights(state: nil)
+            return
+        }
+        // Seed an (empty) entry for every loaded chapter so the dispatcher clears chapters that no
+        // longer have a match (its applySearchTo clears-then-applies each href present in the map),
+        // preserving the per-chapter clear the Swift loop used to do.
+        var resultsByHref: [String: [String]] = [:]
+        for target in chapterTargets.values { resultsByHref[target.chapterHref] = [] }
+        var activeHref: String?
+        var activeText: String?
+        var activeProgression: Float = -1
+        for (href, items) in inputs {
+            resultsByHref[href] = items.map { $0.text }
+            if let current = items.first(where: { $0.isCurrent }) {
+                activeHref = href
+                activeText = current.text
+                activeProgression = current.progression
             }
         }
+        let state = SearchHighlightsState(
+            resultsByHref: resultsByHref,
+            activeHref: activeHref,
+            activeText: activeText,
+            activeProgression: activeProgression,
+            activeCssColor: "rgba(255,152,0,0.55)",
+            inactiveCssColor: "rgba(255,235,59,0.45)"
+        )
+        decorationDispatcher.applySearchHighlights(state: state)
     }
 
     fileprivate func buildAnnotationInputs() -> [String: [ContinuousAnnotationInput]] {
@@ -849,15 +873,81 @@ extension IosContinuousScrollView: WKNavigationDelegate {
         for (_, script) in pendingDecorationScripts {
             webView.evaluateJavaScript(script, completionHandler: nil)
         }
-        // Re-apply any pending annotation highlights to this newly loaded chapter.
-        let chapterHref = normalizeHref(rawPath)
-        let inputsByHref = buildAnnotationInputs()
-        let inputs = inputsByHref[chapterHref] ?? []
-        if !inputs.isEmpty {
-            let annJs = ContinuousAnnotationJs.shared.applyAnnotationsFromInputs(annotations: inputs)
-            webView.evaluateJavaScript(annJs, completionHandler: nil)
+        // Re-apply pending annotation highlights. The shared dispatcher's per-WebView memo makes
+        // this a no-op for chapters that already carry their marks, so only the freshly loaded
+        // chapter actually receives the apply JS.
+        reapplyAnnotationHighlights()
+    }
+}
+
+// MARK: - Decoration target lifecycle
+
+extension IosContinuousScrollView {
+
+    /// Registers a chapter WebView and its decoration target together so the dispatcher's seam sees
+    /// it and its per-WebView memo lives exactly as long as the WebView.
+    fileprivate func registerChapter(_ webView: WKWebView, at index: Int) {
+        loadedWebViews[index] = webView
+        guard index >= 0, index < spineHrefs.count else { return }
+        chapterTargets[index] = IosChapterTarget(href: normalizeHref(spineHrefs[index]), webView: webView)
+    }
+
+    fileprivate func unregisterChapter(at index: Int) {
+        loadedWebViews.removeValue(forKey: index)
+        chapterTargets.removeValue(forKey: index)
+    }
+}
+
+// MARK: - IosChapterTarget / IosDecorationSeam (shared ContinuousDecorationDispatcher bridge)
+
+/// One continuous-mode chapter WebView as a [ContinuousDecorationTarget]. Holds the per-WebView
+/// decoration memo (the #1497 fix); `evaluateJavascript` bridges to WKWebView.
+final class IosChapterTarget: ContinuousDecorationTarget {
+    private let href: String
+    private weak var webView: WKWebView?
+
+    init(href: String, webView: WKWebView) {
+        self.href = href
+        self.webView = webView
+    }
+
+    var chapterHref: String { href }
+
+    func evaluateJavascript(js: String, callback: ((String?) -> Void)?) {
+        guard let webView = webView else { callback?(nil); return }
+        webView.evaluateJavaScript(js) { result, _ in callback?(result as? String) }
+    }
+
+    var lastAppliedAnnotations: [ContinuousAnnotationInput]?
+    var figureBordersEverApplied: Bool = false
+}
+
+/// Seam over the loaded chapter targets. Only the annotation/search paths are driven on iOS; the
+/// scroll-oriented members exist for the shared highlightInChapter path, which iOS does not route
+/// through this dispatcher, so they are inert.
+final class IosDecorationSeam: ContinuousDecorationDispatcherSeam {
+    weak var owner: IosContinuousScrollView?
+
+    // The dispatcher is only ever called on the main thread (all WebView work is), so these reach the
+    // MainActor-isolated owner state through assumeIsolated.
+    func forEachLoadedTarget(block: @escaping (ContinuousDecorationTarget) -> Void) {
+        MainActor.assumeIsolated {
+            guard let owner = owner else { return }
+            for target in owner.chapterTargets.values { block(target) }
         }
     }
+
+    func findLoadedTarget(href: String) -> ContinuousDecorationTarget? {
+        MainActor.assumeIsolated {
+            owner?.chapterTargets.values.first { $0.chapterHref == href }
+        }
+    }
+
+    func smoothScrollTo(y: Int32) {}
+    func clearLandingHold() {}
+    func buildWindow() -> [ContinuousPositionTracker.ChapterSlot] { [] }
+    var viewportHeightPx: Int32 { 0 }
+    var currentScrollY: Int32 { 0 }
 }
 
 // MARK: - WeakScriptMessageHandler
@@ -955,7 +1045,7 @@ extension IosContinuousScrollView {
             || index == (loadedWebViews.keys.min() ?? index) - 1
         guard isWindowEdge else { return }
         let webView = makeWebView()
-        loadedWebViews[index] = webView
+        registerChapter(webView, at: index)
         contentContainer.addSubview(webView)
         positionWebView(webView, at: index)
         loadChapter(index: index, in: webView)
@@ -965,7 +1055,7 @@ extension IosContinuousScrollView {
         guard let webView = loadedWebViews[index] else { return }
         guard index == loadedWebViews.keys.min() || index == loadedWebViews.keys.max() else { return }
         webView.removeFromSuperview()
-        loadedWebViews.removeValue(forKey: index)
+        unregisterChapter(at: index)
         compensationGate.end(index)
     }
 

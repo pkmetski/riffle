@@ -2,6 +2,8 @@ package com.riffle.app.feature.reader
 
 import android.graphics.Rect
 import androidx.compose.ui.unit.IntRect
+import com.riffle.feature.reader.ContinuousAnnotationInput
+import com.riffle.feature.reader.ContinuousDecorationTarget
 import com.riffle.feature.reader.FigureLongPressPayload
 import com.riffle.feature.reader.FootnoteContent
 import org.json.JSONObject
@@ -11,10 +13,16 @@ import org.readium.r2.shared.publication.Locator
  * The subset of [ChapterWebView]'s callback surface that [ChapterWebViewBinder] wires. Extracted
  * as an interface (rather than operating on [ChapterWebView] directly) so tests can drive the
  * binder against a hand-written fake instead of spinning up a live [android.webkit.WebView].
+ *
+ * Also the Android [ContinuousDecorationTarget]: the shared decoration dispatcher reads
+ * [chapterHref] / issues JS through [evaluateJavascript] and keeps the per-WebView decoration memo
+ * ([lastAppliedAnnotations] / [figureBordersEverApplied]) on each view — the #1497 sibling-slice fix.
  */
-internal interface ChapterWebViewLike {
-    val chapterHref: String
-    fun evaluateJavascript(script: String, resultCallback: ((String?) -> Unit)?)
+internal interface ChapterWebViewLike : ContinuousDecorationTarget {
+    override val chapterHref: String
+    override fun evaluateJavascript(script: String, resultCallback: ((String?) -> Unit)?)
+    override var lastAppliedAnnotations: List<ContinuousAnnotationInput>?
+    override var figureBordersEverApplied: Boolean
     var onTap: (() -> Unit)?
     var onRenderGone: (() -> Unit)?
     var onInternalLink: ((String) -> Unit)?
