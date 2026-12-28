@@ -13,6 +13,7 @@ import com.riffle.feature.reader.AboveSlotCompensationGate
 import com.riffle.feature.reader.ContinuousBackwardFloorGate
 import com.riffle.feature.reader.ContinuousLandingHold
 import com.riffle.feature.reader.ContinuousLandingPolicy
+import com.riffle.feature.reader.SearchHighlightsState
 import com.riffle.feature.reader.ContinuousMemoryPolicy
 import com.riffle.feature.reader.ContinuousPositionTracker
 import com.riffle.feature.reader.ContinuousSlotGeometry

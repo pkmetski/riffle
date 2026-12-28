@@ -4,6 +4,7 @@ import androidx.annotation.ColorInt
 import com.riffle.core.models.HighlightColor
 import com.riffle.core.domain.SentenceQuote
 import com.riffle.feature.reader.HighlightRender
+import com.riffle.feature.reader.SearchHighlightsState
 import org.readium.r2.shared.publication.Locator
 
 /** ARGB color used for the active (current) search result highlight — warm orange. */

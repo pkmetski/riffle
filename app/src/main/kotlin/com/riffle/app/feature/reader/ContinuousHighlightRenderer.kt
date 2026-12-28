@@ -8,6 +8,7 @@ import org.readium.r2.shared.publication.Locator
 import com.riffle.feature.reader.toCssRgbaWithAlpha
 import com.riffle.feature.reader.toCssRgba
 import com.riffle.feature.reader.AnnotationHighlight
+import com.riffle.feature.reader.SearchHighlightsState
 
 /**
  * [HighlightRenderer] for continuous mode.

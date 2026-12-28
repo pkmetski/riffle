@@ -14,6 +14,7 @@ import androidx.core.widget.NestedScrollView
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.feature.reader.AnnotationHighlight
 import com.riffle.feature.reader.ContinuousPositionTracker
+import com.riffle.feature.reader.SearchHighlightsState
 import com.riffle.feature.reader.FigureLongPressPayload
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Publication

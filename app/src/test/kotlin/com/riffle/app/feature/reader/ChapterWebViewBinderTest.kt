@@ -24,6 +24,8 @@ class ChapterWebViewBinderTest {
         override fun evaluateJavascript(script: String, resultCallback: ((String?) -> Unit)?) {
             resultCallback?.invoke(null)
         }
+        override var lastAppliedAnnotations: List<com.riffle.feature.reader.ContinuousAnnotationInput>? = null
+        override var figureBordersEverApplied: Boolean = false
         override var onTap: (() -> Unit)? = null
         override var onRenderGone: (() -> Unit)? = null
         override var onInternalLink: ((String) -> Unit)? = null
