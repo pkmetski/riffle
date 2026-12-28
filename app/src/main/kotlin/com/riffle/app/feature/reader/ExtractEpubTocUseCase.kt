@@ -22,7 +22,7 @@ import org.readium.r2.streamer.PublicationOpener
 import com.riffle.core.domain.DispatcherProvider
 import kotlinx.coroutines.withContext
 
-private const val READIUM_EPUB_POSITION_PAGE_LENGTH = 1024L
+internal const val READIUM_EPUB_POSITION_PAGE_LENGTH = 1024L
 
 /**
  * Counts positions using Readium's default EPUB strategy from ZIP entry metadata.
