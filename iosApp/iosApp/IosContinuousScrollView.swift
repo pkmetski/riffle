@@ -56,16 +56,9 @@ final class IosContinuousScrollView: UIView {
     // Per-chapter decoration targets for the shared ContinuousDecorationDispatcher. Lifecycle-tied to
     // loadedWebViews (created in registerChapter, dropped in unregisterChapter) so each carries the
     // per-WebView decoration memo (the #1497 fix) and it is released with the WebView.
-    fileprivate var chapterTargets: [Int: IosChapterTarget] = [:]
-    private lazy var decorationSeam: IosDecorationSeam = {
-        let seam = IosDecorationSeam()
-        seam.owner = self
-        return seam
-    }()
+    var chapterTargets: [Int: IosChapterTarget] = [:]
     private lazy var decorationDispatcher = ContinuousDecorationDispatcher(
-        seam: decorationSeam,
-        logDebug: { _ in },
-        logWarn: { _ in }
+        seam: IosDecorationSeam(owner: self), logDebug: { _ in }, logWarn: { _ in }
     )
 
     var continuousNavigatorSeam: IosContinuousNavigator?
@@ -268,39 +261,6 @@ final class IosContinuousScrollView: UIView {
     var currentChapterHref: String? {
         guard lastReportedIndex >= 0, lastReportedIndex < spineHrefs.count else { return nil }
         return spineHrefs[lastReportedIndex]
-    }
-
-    func updatePreferences(_ prefs: IosReaderPreferences) {
-        currentPrefs = prefs
-        applyThemeBackground(theme: prefs.theme)
-        let styleJs = IosContinuousCssInjector.buildStyleSetJs(prefs: prefs)
-        for (_, webView) in loadedWebViews {
-            webView.evaluateJavaScript(styleJs, completionHandler: nil)
-        }
-    }
-
-    // MARK: - Decoration application (continuous-mode annotation/search highlights)
-
-    /// Route a decoration group received from the Kotlin navigator into the correct JS injection
-    /// path. Annotation groups (highlights / noteGlyphs / emphasis) are stored and merged on each
-    /// update; search is applied independently. Unrecognised groups are silently dropped.
-    func applyDecorationsGroup(json: String, group: String) {
-        switch group {
-        case ReaderDecorationGroups.shared.highlights:
-            highlightsGroupJson = json
-            reapplyAnnotationHighlights()
-        case ReaderDecorationGroups.shared.noteGlyphs:
-            noteGlyphsGroupJson = json
-            reapplyAnnotationHighlights()
-        case ReaderDecorationGroups.shared.emphasis:
-            emphasisGroupJson = json
-            reapplyAnnotationHighlights()
-        case ReaderDecorationGroups.shared.search:
-            searchGroupJson = json
-            reapplySearchHighlights()
-        default:
-            break
-        }
     }
 
     // MARK: - Window management
@@ -540,6 +500,37 @@ final class IosContinuousScrollView: UIView {
 // MARK: - Decoration helpers
 
 extension IosContinuousScrollView {
+
+    func updatePreferences(_ prefs: IosReaderPreferences) {
+        currentPrefs = prefs
+        applyThemeBackground(theme: prefs.theme)
+        let styleJs = IosContinuousCssInjector.buildStyleSetJs(prefs: prefs)
+        for (_, webView) in loadedWebViews {
+            webView.evaluateJavaScript(styleJs, completionHandler: nil)
+        }
+    }
+
+    /// Route a decoration group received from the Kotlin navigator into the correct JS injection
+    /// path. Annotation groups (highlights / noteGlyphs / emphasis) are stored and merged on each
+    /// update; search is applied independently. Unrecognised groups are silently dropped.
+    func applyDecorationsGroup(json: String, group: String) {
+        switch group {
+        case ReaderDecorationGroups.shared.highlights:
+            highlightsGroupJson = json
+            reapplyAnnotationHighlights()
+        case ReaderDecorationGroups.shared.noteGlyphs:
+            noteGlyphsGroupJson = json
+            reapplyAnnotationHighlights()
+        case ReaderDecorationGroups.shared.emphasis:
+            emphasisGroupJson = json
+            reapplyAnnotationHighlights()
+        case ReaderDecorationGroups.shared.search:
+            searchGroupJson = json
+            reapplySearchHighlights()
+        default:
+            break
+        }
+    }
 
     // Decoration dispatch — which marks apply to which chapter WebView, the per-WebView memo — is the
     // shared ContinuousDecorationDispatcher (Android is the source of truth; epic #1506 / #1510).
@@ -895,114 +886,6 @@ extension IosContinuousScrollView {
     fileprivate func unregisterChapter(at index: Int) {
         loadedWebViews.removeValue(forKey: index)
         chapterTargets.removeValue(forKey: index)
-    }
-}
-
-// MARK: - IosChapterTarget / IosDecorationSeam (shared ContinuousDecorationDispatcher bridge)
-
-/// One continuous-mode chapter WebView as a [ContinuousDecorationTarget]. Holds the per-WebView
-/// decoration memo (the #1497 fix); `evaluateJavascript` bridges to WKWebView.
-final class IosChapterTarget: ContinuousDecorationTarget {
-    private let href: String
-    private weak var webView: WKWebView?
-
-    init(href: String, webView: WKWebView) {
-        self.href = href
-        self.webView = webView
-    }
-
-    var chapterHref: String { href }
-
-    func evaluateJavascript(js: String, callback: ((String?) -> Void)?) {
-        guard let webView = webView else { callback?(nil); return }
-        webView.evaluateJavaScript(js) { result, _ in callback?(result as? String) }
-    }
-
-    var lastAppliedAnnotations: [ContinuousAnnotationInput]?
-    var figureBordersEverApplied: Bool = false
-}
-
-/// Seam over the loaded chapter targets. Only the annotation/search paths are driven on iOS; the
-/// scroll-oriented members exist for the shared highlightInChapter path, which iOS does not route
-/// through this dispatcher, so they are inert.
-final class IosDecorationSeam: ContinuousDecorationDispatcherSeam {
-    weak var owner: IosContinuousScrollView?
-
-    // The dispatcher is only ever called on the main thread (all WebView work is), so these reach the
-    // MainActor-isolated owner state through assumeIsolated.
-    func forEachLoadedTarget(block: @escaping (ContinuousDecorationTarget) -> Void) {
-        MainActor.assumeIsolated {
-            guard let owner = owner else { return }
-            for target in owner.chapterTargets.values { block(target) }
-        }
-    }
-
-    func findLoadedTarget(href: String) -> ContinuousDecorationTarget? {
-        MainActor.assumeIsolated {
-            owner?.chapterTargets.values.first { $0.chapterHref == href }
-        }
-    }
-
-    func smoothScrollTo(y: Int32) {}
-    func clearLandingHold() {}
-    func buildWindow() -> [ContinuousPositionTracker.ChapterSlot] { [] }
-    var viewportHeightPx: Int32 { 0 }
-    var currentScrollY: Int32 { 0 }
-}
-
-// MARK: - WeakScriptMessageHandler
-
-/// Breaks the retain cycle between WKUserContentController (strong → handler) and the view.
-private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var target: IosContinuousScrollView?
-    init(target: IosContinuousScrollView) { self.target = target }
-
-    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.userContentController(ucc, didReceive: message)
-    }
-}
-
-// MARK: - IosAboveSlotCompensationGate
-
-/// Swift port of `AboveSlotCompensationGate` (feature:reader commonMain).
-/// Sequences external `navigateTo` calls against pending above-viewport slot height measurements.
-/// When a chapter above the viewport reports a new height asynchronously (JS message handler),
-/// any `navigateTo` call that arrives in the window between chapter load and height measurement
-/// would use stale `slotOffsets`. The gate defers those navigations until the slot is settled.
-///
-/// Each `loadChapter` call opens a gate with `begin(index)`; `onHeightMeasured` closes it with
-/// `end(index)`. Eviction also calls `end(index)` so evicted slots can't deadlock the gate.
-/// `navigateTo(href:progression:)` goes through `runWhenSettled`; the scroll fires immediately
-/// when no compensation is pending, or once the last slot reports its height.
-///
-/// Design rules (mirror the Kotlin class): only the LATEST `runWhenSettled` block is kept;
-/// older deferred calls are dropped because they were computed for stale geometry.
-final class IosAboveSlotCompensationGate {
-    private var pendingIndices = Set<Int>()
-    private var deferred: (() -> Void)?
-
-    var pending: Int { pendingIndices.count }
-
-    func begin(_ index: Int) {
-        pendingIndices.insert(index)
-    }
-
-    func end(_ index: Int) {
-        guard pendingIndices.remove(index) != nil, pendingIndices.isEmpty else { return }
-        let block = deferred
-        deferred = nil
-        block?()
-    }
-
-    func runWhenSettled(_ block: @escaping () -> Void) {
-        if !pendingIndices.isEmpty { deferred = block } else { block() }
-    }
-
-    func cancelDeferred() { deferred = nil }
-
-    func reset() {
-        pendingIndices.removeAll()
-        deferred = nil
     }
 }
 
