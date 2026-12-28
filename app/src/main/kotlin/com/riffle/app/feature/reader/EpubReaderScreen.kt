@@ -366,7 +366,7 @@ fun EpubReaderScreen(
     val emphasisPool by viewModel.emphasisPool.collectAsState()
     val lastUsedEmphasisStyles by viewModel.lastUsedEmphasisStyles.collectAsState()
     val lastUsedHighlightColor by viewModel.lastUsedHighlightColor.collectAsState()
-    val lastUsedColorIsNone by viewModel.lastUsedColorIsNone.collectAsState()
+    val draftColorCleared by viewModel.draftColorCleared.collectAsState()
     // ADR 0056 §4: draft-time preview needs the pending selection's text + last-used styles so
     // the DOM emphasis injector can wrap the range BEFORE commit — otherwise a chip that's
     // pre-selected (from the per-book preset) shows checked in the sheet but the text isn't
@@ -642,7 +642,7 @@ fun EpubReaderScreen(
                         emphasisPool = emphasisPool,
                         lastUsedEmphasisStyles = lastUsedEmphasisStyles,
                         lastUsedHighlightColor = lastUsedHighlightColor,
-                        lastUsedColorIsNone = lastUsedColorIsNone,
+                        draftColorCleared = draftColorCleared,
                         draftAnnotation = draftAnnotation,
                         highlightDomPatches = viewModel.highlightDomPatches,
                         showOpenInBook = shouldShowOpenInBook(viewModel.readerSource),
@@ -1305,10 +1305,11 @@ private fun EpubNavigatorView(
     /** ADR 0056 §4: per-book last-used emphasis set, used to preview chip pre-selection while
      *  the sheet is open on a pending draft. */
     lastUsedEmphasisStyles: Set<com.riffle.core.models.EmphasisStyle> = emptySet(),
-    /** ADR 0056 §4: per-book last-used highlight colour + ∅ flag; used to pre-select the swatch
-     *  in the popup when the sheet is open on a pending draft. */
+    /** ADR 0056 §4: per-book last-used highlight colour; used to pre-select the swatch in the popup
+     *  when the sheet is open on a pending draft. [draftColorCleared] overrides it with ∅ only when
+     *  the user has explicitly cleared the current draft's colour. */
     lastUsedHighlightColor: HighlightColor = HighlightColor.DEFAULT,
-    lastUsedColorIsNone: Boolean = false,
+    draftColorCleared: Boolean = false,
     /** ADR 0056 §4: the in-flight draft, if any. Threaded down so the DOM emphasis injector
      *  can preview bold/italic on the pending selection BEFORE commit (chip pre-selected
      *  from the per-book preset must visually match the text). */
@@ -3366,7 +3367,7 @@ private fun EpubNavigatorView(
                 persistedColor = current?.color ?: currentAnnotation?.color,
                 persistedEmphasisStyles = persistedEmphasisStyles,
                 lastUsedHighlightColor = lastUsedHighlightColor,
-                lastUsedColorIsNone = lastUsedColorIsNone,
+                draftColorCleared = draftColorCleared,
                 lastUsedEmphasisStyles = lastUsedEmphasisStyles,
             )
             val selectedColor = popupSelection.selectedColor

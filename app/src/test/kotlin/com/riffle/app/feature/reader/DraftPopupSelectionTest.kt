@@ -7,23 +7,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Pins the popup pre-selection rules (Bug 2, 2026-07-19): a pending draft must pre-select the
- * per-book last-used colour + emphasis so a dismiss-without-explicit-pick auto-commits in the
- * user's remembered state — not the ∅ crossed-circle that used to show for every fresh selection.
- *
- * These assertions would flip red if line 3082 of EpubReaderScreen.kt were reverted to
- * `if (isDraft || …) null` (the pre-fix behaviour).
+ * Pins the popup pre-selection rules: a pending draft pre-selects the per-book last-used COLOUR +
+ * emphasis so a dismiss-without-explicit-pick auto-commits a visible highlight. The crossed-circle
+ * (∅) is shown ONLY when the user explicitly cleared the current draft's colour
+ * ([draftColorCleared]) — never inherited from a per-book "last pick was ∅" preference, which used
+ * to make every new highlight on the book silently discard on close.
  */
 class DraftPopupSelectionTest {
 
     @Test
-    fun draft_preSelectsLastUsedColor_whenNotNone() {
+    fun draft_preSelectsLastUsedColor_whenNotCleared() {
         val result = resolveDraftPopupSelection(
             isDraft = true,
             persistedColor = null,
             persistedEmphasisStyles = emptySet(),
             lastUsedHighlightColor = HighlightColor.GREEN,
-            lastUsedColorIsNone = false,
+            draftColorCleared = false,
             lastUsedEmphasisStyles = emptySet(),
         )
         assertEquals(HighlightColor.GREEN, result.selectedColor)
@@ -31,16 +30,32 @@ class DraftPopupSelectionTest {
     }
 
     @Test
-    fun draft_preSelectsNone_whenLastUsedIsNone() {
+    fun draft_preSelectsNone_onlyWhenDraftColorExplicitlyCleared() {
         val result = resolveDraftPopupSelection(
             isDraft = true,
             persistedColor = null,
             persistedEmphasisStyles = emptySet(),
             lastUsedHighlightColor = HighlightColor.YELLOW,
-            lastUsedColorIsNone = true,
+            draftColorCleared = true,
             lastUsedEmphasisStyles = emptySet(),
         )
         assertNull(result.selectedColor)
+    }
+
+    @Test
+    fun draft_preSelectsLastUsedColor_notNone_evenWhenBookHistoryHadNoneFill() {
+        // Regression (continuous/Kavita silent-vanish): a fresh draft must default to a real colour
+        // even on a book where an earlier highlight had its fill removed (∅). The sticky per-book ∅
+        // default is gone — `draftColorCleared` is false for every fresh selection.
+        val result = resolveDraftPopupSelection(
+            isDraft = true,
+            persistedColor = null,
+            persistedEmphasisStyles = emptySet(),
+            lastUsedHighlightColor = HighlightColor.YELLOW,
+            draftColorCleared = false,
+            lastUsedEmphasisStyles = emptySet(),
+        )
+        assertEquals(HighlightColor.YELLOW, result.selectedColor)
     }
 
     @Test
@@ -51,7 +66,7 @@ class DraftPopupSelectionTest {
             persistedColor = null,
             persistedEmphasisStyles = emptySet(),
             lastUsedHighlightColor = HighlightColor.YELLOW,
-            lastUsedColorIsNone = false,
+            draftColorCleared = false,
             lastUsedEmphasisStyles = preset,
         )
         assertEquals(preset, result.emphasisStyles)
@@ -64,7 +79,7 @@ class DraftPopupSelectionTest {
             persistedColor = HighlightColor.BLUE.token,
             persistedEmphasisStyles = setOf(EmphasisStyle.UNDERLINE),
             lastUsedHighlightColor = HighlightColor.GREEN,
-            lastUsedColorIsNone = false,
+            draftColorCleared = false,
             lastUsedEmphasisStyles = setOf(EmphasisStyle.BOLD),
         )
         assertEquals(HighlightColor.BLUE, result.selectedColor)
@@ -80,7 +95,7 @@ class DraftPopupSelectionTest {
             persistedColor = "",
             persistedEmphasisStyles = emptySet(),
             lastUsedHighlightColor = HighlightColor.GREEN,
-            lastUsedColorIsNone = false,
+            draftColorCleared = false,
             lastUsedEmphasisStyles = emptySet(),
         )
         assertNull(result.selectedColor)
@@ -89,19 +104,21 @@ class DraftPopupSelectionTest {
     // ---- Auto-commit predicate (dismiss behaviour) ----
 
     @Test
-    fun autoCommit_whenColorRemembered() {
-        assertEquals(true, shouldAutoCommitDraftOnDismiss(lastUsedColorIsNone = false, lastUsedEmphasisStyles = emptySet()))
+    fun autoCommit_whenColorNotCleared() {
+        assertEquals(true, shouldAutoCommitDraftOnDismiss(draftColorCleared = false, lastUsedEmphasisStyles = emptySet()))
     }
 
     @Test
-    fun autoCommit_whenEmphasisRemembered_evenIfColorIsNone() {
-        assertEquals(true, shouldAutoCommitDraftOnDismiss(lastUsedColorIsNone = true, lastUsedEmphasisStyles = setOf(EmphasisStyle.BOLD)))
+    fun autoCommit_whenEmphasisRemembered_evenIfColorCleared() {
+        assertEquals(true, shouldAutoCommitDraftOnDismiss(draftColorCleared = true, lastUsedEmphasisStyles = setOf(EmphasisStyle.BOLD)))
     }
 
     @Test
-    fun discard_whenNothingRemembered() {
-        // Only case where dismiss discards the draft entirely — ∅ preset + no emphasis preset.
-        assertEquals(false, shouldAutoCommitDraftOnDismiss(lastUsedColorIsNone = true, lastUsedEmphasisStyles = emptySet()))
+    fun discard_onlyWhenDraftColorClearedAndNoEmphasis() {
+        // Only case where dismiss discards the draft entirely — the user explicitly cleared THIS
+        // draft's colour (∅) and no emphasis preset is remembered. A fresh draft (cleared = false)
+        // always commits, so closing never silently loses a highlight.
+        assertEquals(false, shouldAutoCommitDraftOnDismiss(draftColorCleared = true, lastUsedEmphasisStyles = emptySet()))
     }
 
     // ---- commitDraft phantom-empty guard ----
@@ -146,7 +163,7 @@ class DraftPopupSelectionTest {
         // would discard).
         assertEquals(
             true,
-            shouldCommitDraftOnNoteEditorClose(note = "my thought", lastUsedColorIsNone = true, lastUsedEmphasisStyles = emptySet()),
+            shouldCommitDraftOnNoteEditorClose(note = "my thought", draftColorCleared = true, lastUsedEmphasisStyles = emptySet()),
         )
     }
 
@@ -156,11 +173,11 @@ class DraftPopupSelectionTest {
         // emphasis preset exists, discard when the preset is ∅ + nothing.
         assertEquals(
             true,
-            shouldCommitDraftOnNoteEditorClose(note = null, lastUsedColorIsNone = false, lastUsedEmphasisStyles = emptySet()),
+            shouldCommitDraftOnNoteEditorClose(note = null, draftColorCleared = false, lastUsedEmphasisStyles = emptySet()),
         )
         assertEquals(
             false,
-            shouldCommitDraftOnNoteEditorClose(note = null, lastUsedColorIsNone = true, lastUsedEmphasisStyles = emptySet()),
+            shouldCommitDraftOnNoteEditorClose(note = null, draftColorCleared = true, lastUsedEmphasisStyles = emptySet()),
         )
     }
 
@@ -173,7 +190,7 @@ class DraftPopupSelectionTest {
             persistedColor = HighlightColor.YELLOW.token,
             persistedEmphasisStyles = emptySet(),
             lastUsedHighlightColor = HighlightColor.GREEN,
-            lastUsedColorIsNone = false,
+            draftColorCleared = false,
             lastUsedEmphasisStyles = setOf(EmphasisStyle.BOLD),
         )
         assertEquals(HighlightColor.YELLOW, result.selectedColor)
