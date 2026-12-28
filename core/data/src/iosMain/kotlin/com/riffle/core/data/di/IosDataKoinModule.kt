@@ -308,7 +308,25 @@ val iosDataModule = module {
             sourceAuthState = get<com.riffle.core.domain.SourceAuthState>(),
         )
     }
-    single<LibraryObserver> { get<LibraryRepositoryImpl>() }
+    single<com.riffle.core.data.pdfcover.LocalPdfBytesProvider> {
+        com.riffle.core.data.pdfcover.DefaultLocalPdfBytesProvider(
+            localFilesFileDao = get(),
+            fileStore = get<FileStore>(),
+        )
+    }
+    single<com.riffle.core.data.pdfcover.GeneratedPdfCoverStore> {
+        com.riffle.core.data.pdfcover.DefaultGeneratedPdfCoverStore(
+            fileStore = get<FileStore>(),
+            renderer = get(),
+            localPdfBytes = get(),
+            dispatchers = get(),
+            logger = get<Logger>(),
+            scope = get<com.riffle.core.domain.ApplicationScope>().coroutineScope,
+        )
+    }
+    single<LibraryObserver> {
+        com.riffle.core.data.pdfcover.CoverAwareLibraryObserver(get<LibraryRepositoryImpl>(), get(), get())
+    }
     single<LibraryMutator> { get<LibraryRepositoryImpl>() }
     single<LibraryRefresher> {
         IosLibraryRefresherImpl(

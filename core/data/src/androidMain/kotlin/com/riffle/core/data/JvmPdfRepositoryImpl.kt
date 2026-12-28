@@ -3,6 +3,7 @@ package com.riffle.core.data
 import com.riffle.core.catalog.BookFormat
 import com.riffle.core.catalog.CatalogRegistry
 import com.riffle.core.common.FileStore
+import com.riffle.core.data.pdfcover.GeneratedPdfCoverStore
 import com.riffle.core.domain.JvmPdfRepository
 import com.riffle.core.domain.LocalAvailabilityEvents
 import com.riffle.core.domain.PdfOpenResult
@@ -21,16 +22,24 @@ class JvmPdfRepositoryImpl(
     positionStore: ReadingPositionStore,
     localAvailabilityEvents: LocalAvailabilityEvents = NoopLocalAvailabilityEvents,
     fileSystem: FileSystem = FileSystem.SYSTEM,
+    generatedPdfCoverStore: GeneratedPdfCoverStore? = null,
 ) : PdfRepositoryImpl(
     fileStore = fileStore,
     catalogRegistry = catalogRegistry,
     positionStore = positionStore,
     localAvailabilityEvents = localAvailabilityEvents,
     fileSystem = fileSystem,
+    generatedPdfCoverStore = generatedPdfCoverStore,
 ),
     JvmPdfRepository {
 
     override suspend fun openPdf(item: LibraryItem): PdfOpenResult {
+        val result = openPdfInternal(item)
+        if (result is PdfOpenResult.Success) generatedPdfCoverStore?.requestGeneration(item)
+        return result
+    }
+
+    private suspend fun openPdfInternal(item: LibraryItem): PdfOpenResult {
         val downloadFile = File(downloadPath(item.sourceId, item.id))
         val cacheFile = File(cachePath(item.sourceId, item.id))
         val pdfFile = when {

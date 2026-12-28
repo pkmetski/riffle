@@ -134,6 +134,26 @@ class PdfRepositoryTest {
     }
 
     @Test
+    fun `openPdf requests cover generation after success`() = runTest {
+        source.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(pdfBytes)))
+        val coverStore = com.riffle.core.data.pdfcover.SpyGeneratedPdfCoverStore()
+        val repoWithCovers = JvmPdfRepositoryImpl(
+            fileStore = TestNamespaceFileStore(mapOf(NS_PDF_DOWNLOADS to downloadsDir, NS_PDF_CACHE to cacheDir)),
+            catalogRegistry = TestCatalogRegistry(
+                fakeServerRepository(source.url("/").toString().trimEnd('/')),
+                mapOf("source-1" to "test-token"),
+            ),
+            positionStore = positionStore,
+            generatedPdfCoverStore = coverStore,
+        )
+
+        val result = repoWithCovers.openPdf(item())
+
+        assertTrue(result is PdfOpenResult.Success)
+        assertEquals(listOf("source-1" to "item-1"), coverStore.requested)
+    }
+
+    @Test
     fun `openPdf with cache miss writes file to cache for subsequent opens`() = runTest {
         source.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(pdfBytes)))
         repo.openPdf(item())

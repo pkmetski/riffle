@@ -304,6 +304,9 @@ val appKoinModule: Module = module {
     single<FiguresInRangeResolver> { NoopFiguresInRangeResolver() }
     single<ResourceFetcher> { NoopResourceFetcher() }
     single<PdfMetadataExtractor> { PdfiumPdfMetadataExtractor(context = androidContext()) }
+    single<com.riffle.core.data.pdfcover.PdfFirstPageCoverRenderer> {
+        com.riffle.app.feature.library.PdfiumFirstPageCoverRenderer(context = androidContext(), dispatchers = get())
+    }
 
     // ---- Audiobook state --------------------------------------------------------------------
 

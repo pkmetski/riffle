@@ -3,6 +3,7 @@ package com.riffle.core.data
 import com.riffle.core.catalog.BookFormat
 import com.riffle.core.catalog.CatalogRegistry
 import com.riffle.core.common.FileStore
+import com.riffle.core.data.pdfcover.GeneratedPdfCoverStore
 import com.riffle.core.domain.LocalAvailabilityEvents
 import com.riffle.core.domain.PdfDownloadResult
 import com.riffle.core.domain.PdfRepository
@@ -21,6 +22,7 @@ open class PdfRepositoryImpl(
     protected val positionStore: ReadingPositionStore,
     protected val localAvailabilityEvents: LocalAvailabilityEvents = NoopLocalAvailabilityEvents,
     protected val fileSystem: FileSystem = FileSystem.SYSTEM,
+    protected val generatedPdfCoverStore: GeneratedPdfCoverStore? = null,
 ) : PdfRepository {
 
     private val fetchLocks = mutableMapOf<Pair<String, String>, Mutex>()
@@ -63,6 +65,7 @@ open class PdfRepositoryImpl(
                     }
                 }
                 localAvailabilityEvents.notifyChanged(item.sourceId, item.id)
+                generatedPdfCoverStore?.requestGeneration(item)
                 PdfDownloadResult.Success
             } catch (e: CancellationException) {
                 runCatching { fileSystem.delete(destPath) }
@@ -91,6 +94,7 @@ open class PdfRepositoryImpl(
             val size = runCatching { fileSystem.metadata(to).size ?: 0L }.getOrDefault(0L)
             onProgress(size, size)
             localAvailabilityEvents.notifyChanged(item.sourceId, item.id)
+            generatedPdfCoverStore?.requestGeneration(item)
             PdfDownloadResult.Success
         } catch (e: CancellationException) {
             throw e

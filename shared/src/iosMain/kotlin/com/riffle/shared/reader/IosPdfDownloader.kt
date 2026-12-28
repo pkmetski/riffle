@@ -7,6 +7,7 @@ import com.riffle.core.common.FileStore
 import com.riffle.core.data.IosItemFiles
 import com.riffle.core.data.NS_PDF_CACHE
 import com.riffle.core.data.NS_PDF_DOWNLOADS
+import com.riffle.core.data.pdfcover.GeneratedPdfCoverStore
 import com.riffle.core.domain.ContentCacheAccessStore
 import com.riffle.core.domain.ContentCacheArtifactKind
 import com.riffle.core.domain.ContentCacheKey
@@ -60,9 +61,17 @@ class IosPdfDownloader(
         override val changes = MutableSharedFlow<StoredItemRef>()
         override fun notifyChanged(sourceId: String, itemId: String) {}
     },
+    private val generatedPdfCoverStore: GeneratedPdfCoverStore? = null,
 ) {
     @OptIn(ExperimentalForeignApi::class)
     suspend fun localPath(item: LibraryItem): String? {
+        val path = resolveLocalPath(item)
+        if (path != null) generatedPdfCoverStore?.requestGeneration(item)
+        return path
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private suspend fun resolveLocalPath(item: LibraryItem): String? {
         val downloadPath = fileStore.resolve(NS_PDF_DOWNLOADS, IosItemFiles.relativePath(item.sourceId, item.id, ".pdf"))
         if (NSFileManager.defaultManager.fileExistsAtPath(downloadPath)) {
             if (isValidPdf(downloadPath)) return downloadPath

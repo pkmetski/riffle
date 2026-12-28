@@ -674,6 +674,7 @@ private fun SearchBookListRow(item: LibraryItem, token: String, onClick: () -> U
                 contentDescription = null,
                 isAudiobook = item.isAudiobookOnly,
                 modifier = Modifier.fillMaxSize(),
+                fallbackUrl = item.generatedCoverUrl,
                 instrumentationKey = item.id,
             )
         }
@@ -921,6 +922,7 @@ private fun SimpleItemList(
                         contentDescription = null,
                         isAudiobook = item.isAudiobookOnly,
                         modifier = Modifier.fillMaxSize(),
+                        fallbackUrl = item.generatedCoverUrl,
                         instrumentationKey = item.id,
                     )
                 }

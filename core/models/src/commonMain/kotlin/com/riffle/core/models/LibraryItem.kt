@@ -35,6 +35,9 @@ data class LibraryItem(
     // count computed at Add-to-Library); potentially PDF/EPUB in future. Null for EPUB (reflowable,
     // no natural page count) and audiobook-only items.
     val pageCount: Int? = null,
+    // A device-generated cover (first PDF page), used as a fallback when the source [coverUrl] is
+    // blank or returns an HTTP error. Runtime-only — populated by the cover layer, never persisted.
+    val generatedCoverUrl: String? = null,
 ) {
     /** Has an ebook file Riffle can open in the reader (EPUB, PDF, or CBZ). */
     val isReadable: Boolean get() = ebookFormat != EbookFormat.Unsupported

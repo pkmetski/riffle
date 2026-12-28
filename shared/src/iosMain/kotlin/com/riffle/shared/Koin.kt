@@ -569,7 +569,18 @@ private fun iosLibraryModule(
 
     // PDF reader
     single<IosPdfNavigatorBridgeFactory> { pdfNavigatorBridgeFactory }
-    single { IosPdfDownloader(catalogRegistry = get(), fileStore = get(), contentCacheAccessStore = get(), localAvailabilityEvents = get()) }
+    single<com.riffle.core.data.pdfcover.PdfFirstPageCoverRenderer> {
+        com.riffle.shared.library.IosPdfFirstPageCoverRenderer()
+    }
+    single {
+        IosPdfDownloader(
+            catalogRegistry = get(),
+            fileStore = get(),
+            contentCacheAccessStore = get(),
+            localAvailabilityEvents = get(),
+            generatedPdfCoverStore = get(),
+        )
+    }
 
     // CBZ reader
     single<CbzRepository> {
@@ -1108,7 +1119,13 @@ private fun iosLibraryModule(
     single<EpubRepository> { get<OpenableEpubRepository>() }
     single<EbookCfiTranslatorFactory> { IosEbookCfiTranslatorFactory(get()) }
     single<PdfRepository> {
-        PdfRepositoryImpl(fileStore = get(), catalogRegistry = get(), positionStore = get(), localAvailabilityEvents = get())
+        PdfRepositoryImpl(
+            fileStore = get(),
+            catalogRegistry = get(),
+            positionStore = get(),
+            localAvailabilityEvents = get(),
+            generatedPdfCoverStore = get(),
+        )
     }
     single { IosPdfSharedRepository(libraryObserver = get(), downloader = get(), positionStore = get()) }
     single<SharedPdfRepository> { get<IosPdfSharedRepository>() }

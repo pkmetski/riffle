@@ -34,5 +34,5 @@ runs:
     - name: Download Gradle wrapper jar
       shell: bash
       run: |
-        curl -fsSL -o gradle/wrapper/gradle-wrapper.jar \
+        curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors -o gradle/wrapper/gradle-wrapper.jar \
           "https://raw.githubusercontent.com/gradle/gradle/v9.4.1/gradle/wrapper/gradle-wrapper.jar"

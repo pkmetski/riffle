@@ -44,7 +44,8 @@ final class ElidedAnnotationsViewTests: XCTestCase {
         isbn: nil,
         asin: nil,
         sourceId: "src",
-        pageCount: nil
+        pageCount: nil,
+        generatedCoverUrl: nil
     )
 
     /// Returns a minimal AnnotationEntity for a highlight, providing all Kotlin constructor
