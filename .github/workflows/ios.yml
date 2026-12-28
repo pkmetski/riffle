@@ -84,8 +84,11 @@ jobs:
           restore-keys: |
             derived-data-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
-      - name: Assemble Riffle XCFramework
-        run: ./gradlew assembleRiffleDebugXCFramework
+      # Simulator slice only. Device (iosArm64) linking is intentionally not run in CI: no
+      # target-specific source sets exist, so iosArm64 and iosSimulatorArm64 compile the identical
+      # iosMain/commonMain source for the same arch — the simulator path already covers it.
+      - name: Link Riffle simulator framework
+        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
 
       - name: Select simulator
         run: |
@@ -134,11 +137,8 @@ jobs:
   unit-test:
     name: Unit Tests
     runs-on: macos-15
-    # needs: build caps peak macOS-runner usage the same way xctest-unit-tests does — this 2h+ job
-    # otherwise requests a third runner at t=0 alongside lint and build, and when the hosted macOS
-    # pool is tight that extra simultaneous request is what starves the later harness job (0-step,
-    # empty runner, 15-min auto-cancel). It does not gate the harness, which needs build, not unit.
-    needs: build
+    # Runs independently from t=0: this job rebuilds its own K/N test binaries via gradle and consumes
+    # nothing the build job produces, so there is no real dependency edge to honour.
     # 240 min: :shared:iosSimulatorArm64Test alone takes 2h+ (largest K/N module; test binary links all transitive deps).
     # Other 28 modules complete in ~21 min. xcodebuild split to xctest-unit-tests job which runs in parallel.
     # Raised 65→90→120→150→240 to accommodate :shared K/N test compilation on loaded runners.
@@ -240,11 +240,9 @@ jobs:
   xctest-unit-tests:
     name: XCTest unit tests (iOS)
     runs-on: macos-15
-    # needs: build caps peak macOS-runner usage — 7 parallel macOS jobs starve the runner pool and
-    # a random pair gets cancelled while queued; this job links the XCFramework build assembles.
-    needs: build
+    # Runs independently from t=0: it links its own simulator framework (linkDebugFrameworkIosSimulatorArm64)
+    # and consumes nothing the build job produces, so there is no real dependency edge to honour.
     # 90 min: framework link (~10 min) + xcodebuild test iosAppUnitTests (~46 min on fast runner).
-    # Runs in parallel with the unit-test job so K/N compilation no longer blocks xcodebuild.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -284,7 +282,7 @@ jobs:
           restore-keys: |
             derived-data-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
-      # Simulator slice only; assembleRiffleDebugXCFramework also links the device framework (~5 min) unused here.
+      # Simulator slice only; device (iosArm64) linking is not run in CI (identical source/arch, covered by sim path).
       - name: Link Riffle simulator framework
         run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
 
@@ -356,17 +354,10 @@ jobs:
   harness-test-phone:
     name: Harness tests (phone)
     runs-on: macos-15
-    # Serialised after xctest-unit-tests (not just build) so the two heavy post-build macOS jobs
-    # never demand a runner at the same time: with the long-running unit-test job still holding one,
-    # build→xctest→harness keeps peak macOS concurrency at 2, not 3. Three concurrent macOS jobs
-    # starve the hosted runner pool and a queued job is cancelled with no runner at 15m2s
-    # (see reference_ios_ci_macos_runner_pool_and_modulecache). This job builds on the same
-    # XCFramework the build job assembles, so gating it also removes a redundant cold build.
-    needs: [build, xctest-unit-tests]
-    # Still run once the build is green even if xctest-unit-tests failed or was starved — needs:
-    # only orders the start (after xctest finishes); without this a red/cancelled xctest would skip
-    # harness, and a skipped required check blocks the merge.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # Runs independently from t=0: it links its own simulator framework and runs its own
+    # build-for-testing, so it consumes nothing the build/xctest jobs produce. The former
+    # needs: [build, xctest-unit-tests] edge was a concurrency throttle, not a real dependency —
+    # it only forced this (critical-path) job to wait out xctest's full duration before queuing.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -407,7 +398,7 @@ jobs:
           restore-keys: |
             derived-data-harness-${{ runner.os }}-${{ steps.xcode-version.outputs.version }}-
 
-      # Simulator slice only; assembleRiffleDebugXCFramework also links the device framework (~5 min) unused here.
+      # Simulator slice only; device (iosArm64) linking is not run in CI (identical source/arch, covered by sim path).
       - name: Link Riffle simulator framework
         run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
 
