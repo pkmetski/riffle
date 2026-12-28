@@ -6,6 +6,7 @@ import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import com.riffle.core.models.SourceUrl
 import com.riffle.core.network.AbsServerInfoApi
+import com.riffle.core.network.KavitaServerInfoApi
 import com.riffle.core.network.KomgaServerInfoApi
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -43,6 +44,14 @@ class SourceVersionResolverTest {
         }
     }
 
+    private class FakeKavita(private val version: String?) : KavitaServerInfoApi {
+        val calls = mutableListOf<Triple<String, String, Boolean>>()
+        override suspend fun getServerVersion(baseUrl: String, apiKey: String, insecureAllowed: Boolean): String? {
+            calls += Triple(baseUrl, apiKey, insecureAllowed)
+            return version
+        }
+    }
+
     private fun source(id: String, type: SourceType = SourceType.ABS, serverType: ServerType = ServerType.AUDIOBOOKSHELF) = Source(
         id = id,
         url = SourceUrl.parse("https://$id.example.test/")!!,
@@ -56,7 +65,7 @@ class SourceVersionResolverTest {
     @Test
     fun absSourceResolvesThroughTheServerInfoApiWithItsToken() = runTest {
         val abs = FakeAbs("2.19.0")
-        val resolver = SourceVersionResolver(FakeTokens(mapOf("abs-1" to "tok"), emptyMap()), abs, FakeKomga("x"))
+        val resolver = SourceVersionResolver(FakeTokens(mapOf("abs-1" to "tok"), emptyMap()), abs, FakeKomga("x"), FakeKavita("x"))
 
         assertEquals("2.19.0", resolver.resolve(source("abs-1")))
         assertEquals(listOf(Triple("https://abs-1.example.test", "tok", true)), abs.calls)
@@ -66,7 +75,7 @@ class SourceVersionResolverTest {
     fun komgaSourceResolvesThroughBasicAuthWithTheStoredPassword() = runTest {
         val komga = FakeKomga("1.14.1")
         val abs = FakeAbs("should-not-be-used")
-        val resolver = SourceVersionResolver(FakeTokens(mapOf("k-1" to "tok"), mapOf("k-1" to "pw")), abs, komga)
+        val resolver = SourceVersionResolver(FakeTokens(mapOf("k-1" to "tok"), mapOf("k-1" to "pw")), abs, komga, FakeKavita("x"))
 
         assertEquals("1.14.1", resolver.resolve(source("k-1", type = SourceType.KOMGA)))
         assertEquals(listOf(listOf<Any>("https://k-1.example.test", "alice", "pw", true)), komga.calls)
@@ -74,9 +83,22 @@ class SourceVersionResolverTest {
     }
 
     @Test
+    fun kavitaSourceResolvesThroughThePluginVersionApiWithItsApiKey() = runTest {
+        // Kavita's version was hard-coded to null (Server/server-info is admin-only); it now reads
+        // Plugin/version with the stored API key (the password slot).
+        val kavita = FakeKavita("0.9.2.0")
+        val abs = FakeAbs("should-not-be-used")
+        val resolver = SourceVersionResolver(FakeTokens(emptyMap(), mapOf("kv-1" to "apikey")), abs, FakeKomga("x"), kavita)
+
+        assertEquals("0.9.2.0", resolver.resolve(source("kv-1", type = SourceType.KAVITA)))
+        assertEquals(listOf(Triple("https://kv-1.example.test", "apikey", true)), kavita.calls)
+        assertEquals(emptyList<Triple<String, String, Boolean>>(), abs.calls)
+    }
+
+    @Test
     fun storytellerServiceHasNoVersion() = runTest {
         val abs = FakeAbs("2.19.0")
-        val resolver = SourceVersionResolver(FakeTokens(mapOf("st-1" to "tok"), emptyMap()), abs, FakeKomga("x"))
+        val resolver = SourceVersionResolver(FakeTokens(mapOf("st-1" to "tok"), emptyMap()), abs, FakeKomga("x"), FakeKavita("x"))
 
         assertNull(resolver.resolve(source("st-1", serverType = ServerType.STORYTELLER_SERVICE)))
         assertEquals(emptyList<Triple<String, String, Boolean>>(), abs.calls)
@@ -86,7 +108,7 @@ class SourceVersionResolverTest {
     fun missingCredentialsShortCircuitToNullWithoutANetworkCall() = runTest {
         val abs = FakeAbs("2.19.0")
         val komga = FakeKomga("1.14.1")
-        val resolver = SourceVersionResolver(FakeTokens(emptyMap(), emptyMap()), abs, komga)
+        val resolver = SourceVersionResolver(FakeTokens(emptyMap(), emptyMap()), abs, komga, FakeKavita("x"))
 
         assertNull(resolver.resolve(source("abs-1")))
         assertNull(resolver.resolve(source("k-1", type = SourceType.KOMGA)))

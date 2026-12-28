@@ -1,5 +1,6 @@
 package com.riffle.core.catalog.kavita
 
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 
 /**
@@ -168,11 +169,18 @@ internal data class KavitaCreateReadingListDto(
     val title: String,
 )
 
+/**
+ * Kavita's `HasAccessToAllVolumes` dereferences `volumeIds` and `chapterIds` server-side and 500s
+ * on a missing array ("Value cannot be null (Parameter 'source')"). [KavitaJson] does not encode
+ * defaults, so the empty lists must be forced onto the wire or the add silently fails.
+ */
 @Serializable
 internal data class KavitaUpdateReadingListByMultipleDto(
     val readingListId: Int,
     val seriesId: Int,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val volumeIds: List<Int> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val chapterIds: List<Int> = emptyList(),
 )
 

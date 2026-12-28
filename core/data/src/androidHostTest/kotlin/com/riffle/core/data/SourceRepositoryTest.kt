@@ -17,6 +17,7 @@ import com.riffle.core.models.SourceUrl
 import com.riffle.core.network.AbsApi
 import com.riffle.core.network.AbsLibraryApi
 import com.riffle.core.network.AbsServerInfoApi
+import com.riffle.core.network.KavitaServerInfoApi
 import com.riffle.core.network.KomgaServerInfoApi
 import com.riffle.core.network.NetworkLibrary
 import com.riffle.core.network.NetworkResult
@@ -322,11 +323,15 @@ class SourceRepositoryTest {
         val fakeKomgaServerInfoApi = object : KomgaServerInfoApi {
             override suspend fun getServerVersion(baseUrl: String, username: String, password: String, insecureAllowed: Boolean): String? = null
         }
+        val fakeKavitaServerInfoApi = object : KavitaServerInfoApi {
+            override suspend fun getServerVersion(baseUrl: String, apiKey: String, insecureAllowed: Boolean): String? = null
+        }
         return SourceRepositoryImpl(
             dao = dao,
             tokenStorage = tokens,
             serverInfoApi = serverInfoApi,
             komgaServerInfoApi = fakeKomgaServerInfoApi,
+            kavitaServerInfoApi = fakeKavitaServerInfoApi,
             filesCleaner = filesCleaner,
             sidecarPurger = sidecarPurgerProvider,
             installer = installer,

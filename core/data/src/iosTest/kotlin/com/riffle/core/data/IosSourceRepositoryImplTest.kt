@@ -15,6 +15,7 @@ import com.riffle.core.models.ServerType
 import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import com.riffle.core.network.AbsServerInfoApi
+import com.riffle.core.network.KavitaServerInfoApi
 import com.riffle.core.network.KomgaServerInfoApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -84,16 +85,25 @@ class IosSourceRepositoryImplTest {
         override suspend fun getServerVersion(baseUrl: String, username: String, password: String, insecureAllowed: Boolean): String? = version
     }
 
+    private class FakeKavita(private val version: String?) : KavitaServerInfoApi {
+        override suspend fun getServerVersion(baseUrl: String, apiKey: String, insecureAllowed: Boolean): String? = version
+    }
+
     // The production provider: its io/default are non-Main dispatchers, which is all the
     // repository's `withContext(dispatchers.io)` hop needs here.
     private val dispatchers: DispatcherProvider = IosDispatcherProvider
 
-    private fun repo(abs: AbsServerInfoApi, komga: KomgaServerInfoApi = FakeKomga(null)) = IosSourceRepositoryImpl(
+    private fun repo(
+        abs: AbsServerInfoApi,
+        komga: KomgaServerInfoApi = FakeKomga(null),
+        kavita: KavitaServerInfoApi = FakeKavita(null),
+    ) = IosSourceRepositoryImpl(
         dao = db.sourceDao(),
         libraryDao = db.libraryDao(),
         tokenStorage = tokens,
         absServerInfoApi = abs,
         komgaServerInfoApi = komga,
+        kavitaServerInfoApi = kavita,
         remoteUserIdResolvers = mapOf(
             SourceType.ABS to object : RemoteUserIdResolver {
                 override suspend fun resolve(source: Source, token: String): String? =
