@@ -63,6 +63,28 @@ class ContinuousDecorationDispatcherTest {
     }
 
     @Test
+    fun onChapterLoadedReappliesEvenWhenMemoAlreadyMatches() {
+        // Load-race regression (#1510 review). applyAnnotationHighlights iterates every registered
+        // target — including a sibling chapter WebView still loading, whose DOM is empty so the apply
+        // JS renders nothing — and seeds its per-WebView memo. The per-chapter load hook must then
+        // re-apply unconditionally (ignoring the memo) so that sibling actually renders its marks when
+        // its own load completes, instead of being dedup-skipped. iOS routes didFinish through this
+        // hook for exactly this reason; Android always has.
+        val seam = FakeSeam()
+        val d = ContinuousDecorationDispatcher(seam)
+        val href = "ch-2.xhtml"
+        val marks = listOf(mark("id1"))
+        val sibling = FakeTarget(href).also { seam.loaded += it }
+
+        d.applyAnnotationHighlights(mapOf(href to marks))
+        assertEquals(marks, sibling.lastAppliedAnnotations)
+        val afterIterateAll = sibling.evaluatedJsCount
+
+        d.onChapterLoaded(sibling)
+        assertTrue(sibling.evaluatedJsCount > afterIterateAll)
+    }
+
+    @Test
     fun clearingStateIssuesNoApplyJsOnNextChapterLoad() {
         val seam = FakeSeam()
         val d = ContinuousDecorationDispatcher(seam)

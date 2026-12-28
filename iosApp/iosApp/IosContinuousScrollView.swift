@@ -864,10 +864,19 @@ extension IosContinuousScrollView: WKNavigationDelegate {
         for (_, script) in pendingDecorationScripts {
             webView.evaluateJavaScript(script, completionHandler: nil)
         }
-        // Re-apply pending annotation highlights. The shared dispatcher's per-WebView memo makes
-        // this a no-op for chapters that already carry their marks, so only the freshly loaded
-        // chapter actually receives the apply JS.
-        reapplyAnnotationHighlights()
+        // Apply persisted decorations to the freshly loaded chapter only, via the shared dispatcher's
+        // per-chapter load hook — the same path Android drives from ContinuousDecorationController.
+        // onChapterLoaded applies this target's annotations and active search state unconditionally
+        // (it does NOT consult the per-WebView memo), so a sibling WebView that was memo-seeded by an
+        // earlier iterate-all while its own DOM was still empty still renders its marks on its load.
+        // Routing didFinish through the deduped reapplyAnnotationHighlights() instead would let that
+        // stale memo skip the sibling's real apply.
+        if let index = loadedWebViews.first(where: { $0.value === webView })?.key,
+           let target = chapterTargets[index] {
+            decorationDispatcher.onChapterLoaded(target: target, onAnnotationsApplied: {})
+        } else {
+            reapplyAnnotationHighlights()
+        }
     }
 }
 
