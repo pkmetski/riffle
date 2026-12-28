@@ -371,7 +371,6 @@ fun EpubReaderScreen(
     }
     val annotations by annotationSession.annotations.collectAsState()
     val lastUsedHighlightColor by annotationSession.lastUsedHighlightColor.collectAsState()
-    val lastUsedColorIsNone by annotationSession.lastUsedColorIsNone.collectAsState()
     val highlightToEdit by annotationSession.highlightToEdit.collectAsState()
     val orientationRef = remember { mutableStateOf(ReaderOrientation.Horizontal) }
     val viewportFractionRef = remember { mutableStateOf(emptyMap<String, Double>()) }
@@ -1932,7 +1931,9 @@ fun EpubReaderScreen(
                 onAnnotate = {
                     val capturedSelection = liveSelection
                     val capturedPendingStyles = pendingStyles
-                    val capturedColor = if (lastUsedColorIsNone) null else lastUsedHighlightColor
+                    // Always the real last-used colour — a plain ANNOTATE tap must create a visible
+                    // highlight, never an invisible ∅ row inherited from a per-book sticky default.
+                    val capturedColor: HighlightColor? = lastUsedHighlightColor
                     lastSelectionRect = capturedSelection.rect
                     annotateSheetOpen = true
                     scope.launch {
@@ -2031,7 +2032,9 @@ fun EpubReaderScreen(
                 selectedColor = resolveAnnotationSheetColor(
                     persistedColor = editTarget?.color,
                     lastUsedHighlightColor = lastUsedHighlightColor,
-                    lastUsedColorIsNone = lastUsedColorIsNone,
+                    // iOS commits upfront, so the sheet always edits a real row (editTarget.color
+                    // drives the swatch). ∅ is shown only when that row's stored colour is empty.
+                    lastUsedColorIsNone = false,
                 ),
                 emphasisStyles = editTarget?.let { emphasisStylesForAnnotation(it, annotationSession.emphasisPool.value) } ?: pendingStyles,
                 note = editTarget?.note,

@@ -439,6 +439,74 @@ class AnnotationSessionTest {
         sessionScope.coroutineContext[Job]?.cancel()
     }
 
+    private fun makeDraft() = AnnotationSession.DraftAnnotation(
+        sourceId = "srv1",
+        itemId = "item1",
+        cfiRange = "epubcfi(/6/4!/4/2,/1:0,/1:5)",
+        textSnippet = "Hello",
+        textBefore = "",
+        textAfter = "",
+        chapterHref = "chapter1.xhtml",
+        spineIndex = 0,
+        progression = 0.3,
+        embeddedFigures = null,
+        originFontFamily = "serif",
+        textSnippetHtml = null,
+        anchorRect = AnchorRect.Zero,
+        locatorJson = buildLocator(),
+    )
+
+    @Test
+    fun removingFillFromExistingHighlightDoesNotMakeTheNextDraftOpenOnNone() = runTest {
+        // Regression (continuous/Kavita silent-vanish): tapping ∅ to remove the fill of an EXISTING
+        // highlight must not poison the book so that the next NEW highlight opens on ∅ and discards
+        // on close. A fresh draft always opens on the real last-used colour.
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val sessionScope = CoroutineScope(dispatcher)
+        val store = FakeAnnotationStore()
+        val colorPrefs = FakeHighlightColorPreferencesStore(initial = HighlightColor.YELLOW)
+        val session = makeSession(store = store, syncOps = FakeSyncOps(), scope = sessionScope, colorPrefsStore = colorPrefs)
+        session.bind(
+            sourceId = "srv1", namespace = "ns1", itemId = "item1",
+            highlightRenderResolver = { emptyList() }, cfiLocatorResolver = { null },
+        )
+        store.allAnnotations.value = listOf(makeAnnotation(id = "existing", color = "yellow"))
+
+        session.recolorHighlightRaw("existing", "")
+
+        session.beginAnnotationDraft(makeDraft())
+
+        assertFalse(session.draftColorCleared.value, "a fresh draft must not inherit a per-book ∅ default")
+        val draftRender = session.highlightRenders.value.firstOrNull { it.id == AnnotationSession.DRAFT_ANNOTATION_ID }
+        assertNotNull(draftRender, "the draft must render a preview")
+        assertEquals(HighlightColor.YELLOW.token, draftRender.color, "fresh draft preview is the real last-used colour, not ∅")
+
+        sessionScope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun markDraftColorClearedIsDraftLocalAndResetsWhenANewDraftBegins() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val sessionScope = CoroutineScope(dispatcher)
+        val session = makeSession(syncOps = FakeSyncOps(), scope = sessionScope)
+        defaultBind(session)
+
+        session.beginAnnotationDraft(makeDraft())
+        assertFalse(session.draftColorCleared.value)
+
+        session.markDraftColorCleared()
+        assertTrue(session.draftColorCleared.value, "explicit ∅ on the draft sets the draft-local flag")
+
+        session.beginAnnotationDraft(makeDraft())
+        assertFalse(session.draftColorCleared.value, "a brand-new draft resets the explicit-∅ flag")
+
+        session.markDraftColorCleared()
+        session.consumeDraft()
+        assertFalse(session.draftColorCleared.value, "consuming the draft clears the flag")
+
+        sessionScope.coroutineContext[Job]?.cancel()
+    }
+
     @Test
     fun deleteAnnotationCascadesSiblingEmphasisRowsAtTheSameCfi() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)

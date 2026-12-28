@@ -1014,13 +1014,14 @@ class EpubReaderViewModel constructor(
 
     /** ADR 0056 §4: per-book last-used highlight colour, delegated so the screen can preview it
      *  as the swatch row's pre-selection when the sheet opens on a draft. Pair with
-     *  [lastUsedColorIsNone] — when true the ∅ swatch is pre-selected instead. */
+     *  [draftColorCleared] — when true the ∅ swatch is pre-selected instead. */
     val lastUsedHighlightColor: StateFlow<com.riffle.core.models.HighlightColor> =
         annotationSession.lastUsedHighlightColor
 
-    /** ADR 0056 §4: `true` when the last colour pick was ∅ so the swatch row pre-selects the
-     *  crossed circle instead of the [lastUsedHighlightColor] value. */
-    val lastUsedColorIsNone: StateFlow<Boolean> = annotationSession.lastUsedColorIsNone
+    /** `true` only while the user has explicitly cleared the CURRENT draft's colour (∅ swatch), so
+     *  the swatch row pre-selects the crossed circle. Draft-local and non-persisted — deliberately
+     *  not a per-book sticky preference, which used to make every new highlight discard on close. */
+    val draftColorCleared: StateFlow<Boolean> = annotationSession.draftColorCleared
 
     /** ADR 0056 §4: the in-flight [AnnotationSession.DraftAnnotation], if any. The screen reads
      *  this so the DOM emphasis injector can preview bold/italic on the pending selection using
@@ -1077,10 +1078,10 @@ class EpubReaderViewModel constructor(
     fun dismissHighlightActions() {
         val target = annotationSession.highlightToEdit.value
         if (target?.id == com.riffle.feature.reader.AnnotationSession.DRAFT_ANNOTATION_ID) {
-            val presetColorIsNone = annotationSession.lastUsedColorIsNone.value
+            val draftColorCleared = annotationSession.draftColorCleared.value
             val presetEmphasis = annotationSession.lastUsedEmphasisStyles.value
-            if (shouldAutoCommitDraftOnDismiss(presetColorIsNone, presetEmphasis)) {
-                val colorToken = if (presetColorIsNone) "" else annotationSession.lastUsedHighlightColor.value.token
+            if (shouldAutoCommitDraftOnDismiss(draftColorCleared, presetEmphasis)) {
+                val colorToken = if (draftColorCleared) "" else annotationSession.lastUsedHighlightColor.value.token
                 // Clear the edit target synchronously so the popup disappears on the next frame
                 // without waiting for the commitDraft suspend chain (readChapterHtml + Room writes +
                 // DataStore writes). The draft itself is cleared by consumeDraft() inside commitDraft.
@@ -2263,13 +2264,13 @@ class EpubReaderViewModel constructor(
      * semantics: auto-commit the per-book preset, or discard when the preset is ∅ + nothing.
      */
     private suspend fun commitDraftFromNoteEditor(note: String?) {
-        val presetColorIsNone = annotationSession.lastUsedColorIsNone.value
+        val draftColorCleared = annotationSession.draftColorCleared.value
         val presetEmphasis = annotationSession.lastUsedEmphasisStyles.value
-        if (!shouldCommitDraftOnNoteEditorClose(note, presetColorIsNone, presetEmphasis)) {
+        if (!shouldCommitDraftOnNoteEditorClose(note, draftColorCleared, presetEmphasis)) {
             annotationSession.discardDraft()
             return
         }
-        val colorToken = if (presetColorIsNone) "" else annotationSession.lastUsedHighlightColor.value.token
+        val colorToken = if (draftColorCleared) "" else annotationSession.lastUsedHighlightColor.value.token
         commitDraft(initialColor = colorToken, note = note, keepSheetOpen = false)
     }
 
@@ -2297,10 +2298,8 @@ class EpubReaderViewModel constructor(
         val presetStyles = annotationSession.lastUsedEmphasisStyles.value
         val combinedStyles = combineDraftEmphasisStyles(presetStyles, addEmphasisStyle)
         if (shouldDiscardPhantomDraftCommit(initialColor, combinedStyles, note)) {
-            // Persist the ∅ preference so a subsequent dismiss-auto-commit evaluates
-            // shouldAutoCommitDraftOnDismiss(true, …) = false and does not try to auto-commit
-            // with whatever the previous colour was. Draft stays alive for the caller to handle.
-            annotationSession.persistLastUsedColorToken("")
+            // ∅ + nothing: no row created, draft stays alive; the clear is held draft-locally in
+            // [AnnotationSession.draftColorCleared], never as a per-book ∅ preference.
             return
         }
         // Deferred overlap MERGE — a new selection that partially or fully overlaps existing
@@ -3024,7 +3023,7 @@ class EpubReaderViewModel constructor(
         // cleared the colour"). Preserves any last-used emphasis pre-selection as the base, then
         // adds the tapped chip on top.
         if (highlightId == com.riffle.feature.reader.AnnotationSession.DRAFT_ANNOTATION_ID) {
-            val presetColor = if (annotationSession.lastUsedColorIsNone.value) ""
+            val presetColor = if (annotationSession.draftColorCleared.value) ""
                 else annotationSession.lastUsedHighlightColor.value.token
             viewModelScope.launch { commitDraft(initialColor = presetColor, addEmphasisStyle = style) }
             return
@@ -3356,7 +3355,8 @@ class EpubReaderViewModel constructor(
     fun removeHighlightColor(id: String) {
         viewModelScope.launch {
             if (id == com.riffle.feature.reader.AnnotationSession.DRAFT_ANNOTATION_ID) {
-                // Draft ∅ pick → commit with empty color.
+                // Draft ∅ pick → record the draft-local clear so dismiss discards, then commit empty.
+                annotationSession.markDraftColorCleared()
                 commitDraft(initialColor = "")
                 return@launch
             }

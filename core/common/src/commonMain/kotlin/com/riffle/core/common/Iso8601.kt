@@ -12,6 +12,13 @@ import kotlin.time.Instant
  */
 fun formatIso8601(epochMillis: Long): String = Instant.fromEpochMilliseconds(epochMillis).toString()
 
-/** Parses an ISO-8601 instant (with or without fractional seconds) to epoch millis; null if malformed. */
+/**
+ * Parses an ISO-8601 instant (with or without fractional seconds) to epoch millis; null if malformed.
+ *
+ * Tolerates a zoneless timestamp — e.g. Kavita emits `*Utc` fields as `2026-12-25T23:00:08.8553218`
+ * with no `Z`/offset — by retrying as UTC. Without this, such timestamps parse as null and callers
+ * fall back to a sweep-time default, which collapses "Recently Added" ordering to insertion order.
+ */
 fun parseIso8601ToEpochMillis(iso: String): Long? =
     runCatching { Instant.parse(iso).toEpochMilliseconds() }.getOrNull()
+        ?: runCatching { Instant.parse("${iso}Z").toEpochMilliseconds() }.getOrNull()

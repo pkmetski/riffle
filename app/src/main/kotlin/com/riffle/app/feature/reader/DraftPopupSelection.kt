@@ -13,24 +13,25 @@ import com.riffle.feature.reader.resolveAnnotationSheetColor
  * - **Persisted annotation** (`isDraft = false`): `selectedColor` reflects the row's stored color;
  *   empty color → `null` (∅ shown); `emphasisStyles` reflects the sibling emphasis row at the same
  *   CFI, empty otherwise.
- * - **Pending draft** (`isDraft = true`): ADR 0056 §4 — pre-select the per-book last-used state so
- *   dismissing the sheet with no explicit pick auto-commits the "last color" annotation the user
- *   is used to (see [com.riffle.app.feature.reader.session.AnnotationSession.dismissHighlightActions]).
- *   `selectedColor` = last-used color (or `null` when the last pick was ∅);
- *   `emphasisStyles` = last-used emphasis set.
+ * - **Pending draft** (`isDraft = true`): pre-select the per-book last-used COLOUR (+ emphasis) so
+ *   dismissing the sheet with no explicit pick auto-commits the "last color" annotation the user is
+ *   used to. `selectedColor` = last-used color, shown as `null` (∅) ONLY when the user has
+ *   explicitly cleared THIS draft's colour ([draftColorCleared]) — never inherited from a per-book
+ *   "last pick was ∅" preference, which used to make every new highlight on the book discard
+ *   silently on dismiss. `emphasisStyles` = last-used emphasis set.
  */
 internal fun resolveDraftPopupSelection(
     isDraft: Boolean,
     persistedColor: String?,
     persistedEmphasisStyles: Set<EmphasisStyle>,
     lastUsedHighlightColor: HighlightColor,
-    lastUsedColorIsNone: Boolean,
+    draftColorCleared: Boolean,
     lastUsedEmphasisStyles: Set<EmphasisStyle>,
 ): DraftPopupSelection {
     val color = resolveAnnotationSheetColor(
         persistedColor = if (isDraft) null else persistedColor,
         lastUsedHighlightColor = lastUsedHighlightColor,
-        lastUsedColorIsNone = lastUsedColorIsNone,
+        lastUsedColorIsNone = draftColorCleared,
     )
     val emphasisStyles = if (isDraft) lastUsedEmphasisStyles else persistedEmphasisStyles
     return DraftPopupSelection(selectedColor = color, emphasisStyles = emphasisStyles)
@@ -67,20 +68,21 @@ internal fun shouldDiscardPhantomDraftCommit(
  */
 internal fun shouldCommitDraftOnNoteEditorClose(
     note: String?,
-    lastUsedColorIsNone: Boolean,
+    draftColorCleared: Boolean,
     lastUsedEmphasisStyles: Set<EmphasisStyle>,
-): Boolean = note != null || shouldAutoCommitDraftOnDismiss(lastUsedColorIsNone, lastUsedEmphasisStyles)
+): Boolean = note != null || shouldAutoCommitDraftOnDismiss(draftColorCleared, lastUsedEmphasisStyles)
 
 /**
- * Dismiss behaviour predicate for a pending draft (Bug 2, 2026-07-19).
+ * Dismiss behaviour predicate for a pending draft.
  *
  * Returns `true` when the popup's dismiss should COMMIT the draft using the per-book last-used
- * preset (colour + emphasis) instead of discarding — the user's explicit spec was "dismissal
- * must only happen when no colour selected AND no formatting done either." When the last colour
- * pick was ∅ AND no emphasis preset is remembered, there is no meaningful preset to commit, so
- * the dismiss discards the draft (pre-fix behaviour).
+ * preset (colour + emphasis) instead of discarding — "dismissal only discards when no colour and
+ * no formatting." The draft discards ONLY when the user has explicitly cleared this draft's colour
+ * ([draftColorCleared]) AND no emphasis preset is remembered. A fresh draft always has
+ * `draftColorCleared = false`, so closing it always commits a visible highlight — it never inherits
+ * a per-book sticky-∅ default (which caused silent-vanish on close).
  */
 internal fun shouldAutoCommitDraftOnDismiss(
-    lastUsedColorIsNone: Boolean,
+    draftColorCleared: Boolean,
     lastUsedEmphasisStyles: Set<EmphasisStyle>,
-): Boolean = !lastUsedColorIsNone || lastUsedEmphasisStyles.isNotEmpty()
+): Boolean = !draftColorCleared || lastUsedEmphasisStyles.isNotEmpty()

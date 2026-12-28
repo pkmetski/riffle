@@ -105,8 +105,14 @@ class AnnotationSession constructor(
     private val _lastUsedHighlightColor = MutableStateFlow(HighlightColor.DEFAULT)
     val lastUsedHighlightColor: StateFlow<HighlightColor> = _lastUsedHighlightColor
 
-    private val _lastUsedColorIsNone = MutableStateFlow(false)
-    val lastUsedColorIsNone: StateFlow<Boolean> = _lastUsedColorIsNone
+    // Draft-local ∅ state, reset per draft: NOT the per-book persisted preference, whose stickiness
+    // made every new highlight silently discard on dismiss once any row on the book had its fill removed.
+    private val _draftColorCleared = MutableStateFlow(false)
+    val draftColorCleared: StateFlow<Boolean> = _draftColorCleared
+
+    fun markDraftColorCleared() {
+        _draftColorCleared.value = true
+    }
 
     private val _draftAnnotation = MutableStateFlow<DraftAnnotation?>(null)
     val draftAnnotation: StateFlow<DraftAnnotation?> = _draftAnnotation
@@ -129,6 +135,7 @@ class AnnotationSession constructor(
     )
 
     fun beginAnnotationDraft(draft: DraftAnnotation) {
+        _draftColorCleared.value = false
         _draftAnnotation.value = draft
         _highlightToEdit.value = HighlightEditTarget(
             id = DRAFT_ANNOTATION_ID,
@@ -137,11 +144,13 @@ class AnnotationSession constructor(
     }
 
     fun discardDraft() {
+        _draftColorCleared.value = false
         _draftAnnotation.value = null
         _highlightToEdit.value = null
     }
 
     fun consumeDraft() {
+        _draftColorCleared.value = false
         _draftAnnotation.value = null
     }
 
@@ -220,7 +229,7 @@ class AnnotationSession constructor(
                             r.copy(isBeingEdited = r.id == editingId)
                         }
                     }
-                    val draftPreviewColor = if (_lastUsedColorIsNone.value) "" else _lastUsedHighlightColor.value.token
+                    val draftPreviewColor = if (_draftColorCleared.value) "" else _lastUsedHighlightColor.value.token
                     val draftRender = draft?.let { d ->
                         HighlightRender(
                             id = DRAFT_ANNOTATION_ID,
@@ -240,12 +249,7 @@ class AnnotationSession constructor(
                 _lastUsedHighlightColor.value = it
             }
         }
-        _lastUsedColorIsNone.value = false
-        scope.launch {
-            highlightColorPreferencesStore.lastUsedIsNone(sourceId, itemId).collect {
-                _lastUsedColorIsNone.value = it
-            }
-        }
+        _draftColorCleared.value = false
 
         _lastUsedEmphasisStyles.value = emptySet()
         lastUsedEmphasisObserveJob = scope.launch {
@@ -372,14 +376,11 @@ class AnnotationSession constructor(
     suspend fun persistLastUsedColorToken(colorToken: String) {
         val sid = syncCoordinator.sourceId ?: return
         val iid = syncCoordinator.itemId ?: return
-        if (colorToken.isEmpty()) {
-            _lastUsedColorIsNone.value = true
-            highlightColorPreferencesStore.setLastUsedIsNone(sid, iid, true)
-        } else {
-            _lastUsedColorIsNone.value = false
+        // Only a real colour is remembered per book; a cleared (∅) commit leaves it untouched so the
+        // next draft opens on the last real colour instead of inheriting a sticky ∅ default.
+        if (colorToken.isNotEmpty()) {
             _lastUsedHighlightColor.value = HighlightColor.fromToken(colorToken)
             highlightColorPreferencesStore.setLastUsedColor(sid, iid, HighlightColor.fromToken(colorToken))
-            highlightColorPreferencesStore.setLastUsedIsNone(sid, iid, false)
         }
     }
 
@@ -388,17 +389,13 @@ class AnnotationSession constructor(
         val sid = syncCoordinator.sourceId ?: return
         val iid = syncCoordinator.itemId ?: return
         highlightColorPreferencesStore.setLastUsedColor(sid, iid, color)
-        highlightColorPreferencesStore.setLastUsedIsNone(sid, iid, false)
         syncCoordinator.scheduleSyncIfReady()
     }
 
     suspend fun recolorHighlightRaw(id: String, colorToken: String) {
+        // Clearing an existing highlight's fill (∅) must NOT teach the book a sticky ∅ default —
+        // that was the per-book poison that made every subsequent new highlight discard on dismiss.
         annotationStore.recolor(id, colorToken)
-        val sid = syncCoordinator.sourceId ?: return
-        val iid = syncCoordinator.itemId ?: return
-        if (colorToken.isEmpty()) {
-            highlightColorPreferencesStore.setLastUsedIsNone(sid, iid, true)
-        }
         syncCoordinator.scheduleSyncIfReady()
     }
 
