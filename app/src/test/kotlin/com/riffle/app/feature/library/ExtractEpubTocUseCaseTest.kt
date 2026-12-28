@@ -2,6 +2,7 @@ package com.riffle.app.feature.library
 
 import android.net.Uri
 import com.riffle.app.feature.reader.ExtractEpubTocUseCase
+import com.riffle.app.feature.reader.READIUM_EPUB_POSITION_PAGE_LENGTH
 import com.riffle.app.feature.reader.countEpubPositionsFromArchive
 import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.EpubRepository
@@ -26,7 +27,9 @@ import okio.Path.Companion.toPath
 import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.math.ceil
 import com.riffle.core.domain.DefaultDispatcherProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -86,6 +89,51 @@ class ExtractEpubTocUseCaseTest {
                 }
             }
         }
+
+    private fun deflatedEpub(vararg entries: Pair<String, Int>): File =
+        File.createTempFile("riffle-deflated", ".epub").apply {
+            deleteOnExit()
+            ZipOutputStream(outputStream()).use { archive ->
+                archive.setLevel(9)
+                entries.forEach { (name, size) ->
+                    val bytes = ByteArray(size)
+                    val entry = ZipEntry(name).apply { method = ZipEntry.DEFLATED }
+                    archive.putNextEntry(entry)
+                    archive.write(bytes)
+                    archive.closeEntry()
+                }
+            }
+        }
+
+    @Test
+    fun `position count uses compressed entry length for deflated entries matching Readium ArchiveEntryLength`() {
+        val hrefs = listOf("OPS/a.xhtml", "OPS/b.xhtml")
+        val file = deflatedEpub(
+            "OPS/a.xhtml" to 64 * 1024,
+            "OPS/b.xhtml" to 32 * 1024,
+        )
+
+        var compressedBased = 0
+        var uncompressedBased = 0
+        ZipFile(file).use { zip ->
+            hrefs.forEach { href ->
+                val entry = zip.getEntry(href)!!
+                assertTrue(
+                    "deflated entry must have compressed size below uncompressed size",
+                    entry.compressedSize < entry.size,
+                )
+                val page = READIUM_EPUB_POSITION_PAGE_LENGTH.toDouble()
+                compressedBased += ceil(entry.compressedSize.toDouble() / page).toInt().coerceAtLeast(1)
+                uncompressedBased += ceil(entry.size.toDouble() / page).toInt().coerceAtLeast(1)
+            }
+        }
+        assertNotEquals(compressedBased, uncompressedBased)
+
+        val actual = countEpubPositionsFromArchive(file, hrefs, layout = null)
+
+        assertEquals(compressedBased, actual)
+        assertNotEquals(uncompressedBased, actual)
+    }
 
     @Test
     fun `position count matches Readium stored entry length strategy`() {
