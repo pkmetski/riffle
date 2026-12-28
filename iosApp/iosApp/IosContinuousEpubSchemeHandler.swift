@@ -333,81 +333,71 @@ enum IosContinuousCssInjector {
 
     // MARK: - CSS variable builder (used for initial HTML injection only)
 
+    // No !important on custom properties set via an HTML attribute — inline style already wins the
+    // cascade, and WebKit's HTML-attribute parser and CSSOM (setAttribute) parser handle !important
+    // on custom properties differently, causing silent update failures. So emitImportant is false.
+    // Assembly (variable order, scroll-on/advanced-on flags, fontOverride pairing) is the shared
+    // ContinuousStyleBuilders.buildUserStyleAttr (epic #1506 / #1510); iOS owns only the
+    // WebKit-specific value formatting below.
     static func buildHtmlStyleAttr(prefs: IosReaderPreferences) -> String {
-        var props: [(String, String)] = []
+        ContinuousStyleBuilders.shared.buildUserStyleAttr(style: continuousUserStyle(prefs), emitImportant: false)
+    }
 
-        // Always scrolled in Continuous mode.
-        props.append(("--USER__view", "readium-scroll-on"))
-
-        // Page margins.
+    /// Maps iOS's [IosReaderPreferences] onto the shared [ContinuousUserStyle] model, keeping iOS's
+    /// exact WebKit value formatting (margins/font-size trailing-zero trim, unquoted generic family).
+    static func continuousUserStyle(_ prefs: IosReaderPreferences) -> ContinuousUserStyle {
         let marginsVal = prefs.pageMargins.truncatingRemainder(dividingBy: 1) == 0
             ? "\(Int(prefs.pageMargins))" : "\(prefs.pageMargins)"
-        props.append(("--USER__pageMargins", marginsVal))
 
-        // Appearance.
+        let appearance: ContinuousAppearance
         switch prefs.theme {
-        case "dark":  props.append(("--USER__appearance", "readium-night-on"))
-        case "sepia": props.append(("--USER__appearance", "readium-sepia-on"))
-        default: break
+        case "dark":  appearance = ContinuousAppearance.night
+        case "sepia": appearance = ContinuousAppearance.sepia
+        default:      appearance = ContinuousAppearance.none
         }
 
-        // DarkDim muted text colour.
+        var textColorHex: String?
         if prefs.textColorArgb != 0 {
             let red = (prefs.textColorArgb >> 16) & 0xFF
             let grn = (prefs.textColorArgb >> 8) & 0xFF
             let blu = prefs.textColorArgb & 0xFF
-            props.append(("--USER__textColor", String(format: "#%02X%02X%02X", red, grn, blu)))
+            textColorHex = String(format: "#%02X%02X%02X", red, grn, blu)
         }
 
-        // Font family.
+        var fontFamilyCss: String?
         if !prefs.fontFamilyCss.isEmpty {
-            props.append(("--USER__fontOverride", "readium-font-on"))
+            // CSS generic keywords stay unquoted; named families get quoted-string form "Name".
             let isGeneric = ["serif", "sans-serif", "monospace", "cursive", "fantasy"]
                 .contains(prefs.fontFamilyCss)
-            let cssFamily = isGeneric ? prefs.fontFamilyCss : "\"\(prefs.fontFamilyCss)\""
-            props.append(("--USER__fontFamily", cssFamily))
+            fontFamilyCss = isGeneric ? prefs.fontFamilyCss : "\"\(prefs.fontFamilyCss)\""
         }
 
-        // Font size: fontSizePercent is a multiplier (1.0 = 100 %, 1.5 = 150 %).
+        // fontSizePercent is a multiplier (1.0 = 100 %, 1.5 = 150 %).
         let pct = prefs.fontSizePercent * 100
-        let pctStr = pct.truncatingRemainder(dividingBy: 1) == 0
-            ? "\(Int(pct))%" : "\(pct)%"
-        props.append(("--USER__fontSize", pctStr))
+        let pctStr = pct.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(pct))%" : "\(pct)%"
 
-        // Always advanced settings (publisher styles off).
-        props.append(("--USER__advancedSettings", "readium-advanced-on"))
+        let lineHeightCss: String? = prefs.lineHeightMultiplier > 0 ? String(prefs.lineHeightMultiplier) : nil
 
-        // Text alignment.
-        if prefs.justifyText {
-            props.append(("--USER__textAlign", "justify"))
-        }
-
-        // Line height.
-        if prefs.lineHeightMultiplier > 0 {
-            props.append(("--USER__lineHeight", String(prefs.lineHeightMultiplier)))
-        }
-
-        // No !important on custom properties — inline style already wins the cascade, and
-        // WebKit's HTML-attribute parser and CSSOM (setAttribute) parser handle !important
-        // on custom properties differently, causing silent update failures.
-        return props.map { "\($0.0): \($0.1);" }.joined(separator: " ")
+        return ContinuousUserStyle(
+            pageMarginsCss: marginsVal,
+            appearance: appearance,
+            textColorHex: textColorHex,
+            fontFamilyCss: fontFamilyCss,
+            fontSizePercentCss: pctStr,
+            justify: prefs.justifyText,
+            lineHeightCss: lineHeightCss
+        )
     }
 
     // MARK: - Private helpers
 
     private static func bundledFontFaces() -> String {
-        "@font-face{font-family:Literata;font-style:normal;font-weight:400;" +
-        "src:url('\(fontBase)/Literata-Regular.ttf') format('truetype');}\n" +
-        "@font-face{font-family:Merriweather;font-style:normal;font-weight:400;" +
-        "src:url('\(fontBase)/Merriweather-Regular.ttf') format('truetype');}\n" +
-        "@font-face{font-family:OpenDyslexic;font-style:normal;font-weight:400;" +
-        "src:url('\(fontBase)/OpenDyslexic-Regular.otf') format('opentype');}\n"
+        ContinuousStyleBuilders.shared.bundledFontFaces(fontBase: fontBase)
     }
 
     private static func domReadyScript() -> String {
-        "<script type=\"text/javascript\">//<![CDATA[\n" +
-        "(function(){document.addEventListener('DOMContentLoaded',function(){" +
-        "if(window.RiffleChapter&&window.RiffleChapter.onDomReady){window.RiffleChapter.onDomReady();}});})();\n" +
-        "//]]></script>\n"
+        // iOS always calls onDomReady at DOMContentLoaded (no all-images-sized gate — WebKit's
+        // image-cap CSS keeps layout stable), so gateOnSized is false.
+        ContinuousStyleBuilders.shared.domReadyScript(sized: true, gateOnSized: false)
     }
 }

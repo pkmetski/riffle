@@ -89,22 +89,6 @@ class ContinuousStyleBuildersTest {
     }
 
     @Test
-    fun styleSetPropertiesJsSetsAndRemovesPerProperty() {
-        val set = ContinuousStyleBuilders.buildStyleSetPropertiesJs(androidStyle)
-        assertContains(set, "r.style.setProperty('--USER__view','readium-scroll-on','important');")
-        assertContains(set, "r.style.setProperty('--USER__appearance','readium-night-on','important');")
-        assertContains(set, "r.style.setProperty('--USER__textAlign','justify','important');")
-
-        val cleared = ContinuousStyleBuilders.buildStyleSetPropertiesJs(minimalStyle)
-        assertContains(cleared, "r.style.removeProperty('--USER__appearance');")
-        assertContains(cleared, "r.style.removeProperty('--USER__textColor');")
-        assertContains(cleared, "r.style.removeProperty('--USER__fontOverride');")
-        assertContains(cleared, "r.style.removeProperty('--USER__fontFamily');")
-        assertContains(cleared, "r.style.removeProperty('--USER__textAlign');")
-        assertContains(cleared, "r.style.removeProperty('--USER__lineHeight');")
-    }
-
-    @Test
     fun bundledFontFacesUseTheGivenBase() {
         val faces = ContinuousStyleBuilders.bundledFontFaces("riffle-epub://app-fonts")
         assertContains(faces, "src:url('riffle-epub://app-fonts/Literata-Regular.ttf') format('truetype');")

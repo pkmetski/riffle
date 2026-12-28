@@ -82,40 +82,6 @@ object ContinuousStyleBuilders {
         """.trimIndent()
     }
 
-    /**
-     * Live-update JS for WebKit/iOS: sets each `--USER__*` property via the three-argument
-     * `setProperty(key, value, 'important')` and `removeProperty` for cleared values. WebKit
-     * silently drops `!important` when it rides inside a `setAttribute('style', …)` value, so the
-     * per-property form is the only one that makes ReadiumCSS's `[style*="--USER__…"]` selectors
-     * match on a live update.
-     */
-    fun buildStyleSetPropertiesJs(style: ContinuousUserStyle): String {
-        val lines = StringBuilder()
-        lines.append("var r=document.documentElement;")
-        setProp(lines, "--USER__view", "readium-scroll-on")
-        setProp(lines, "--USER__pageMargins", style.pageMarginsCss)
-        when (style.appearance.css) {
-            null -> removeProp(lines, "--USER__appearance")
-            else -> setProp(lines, "--USER__appearance", style.appearance.css)
-        }
-        if (style.textColorHex != null) setProp(lines, "--USER__textColor", style.textColorHex)
-        else removeProp(lines, "--USER__textColor")
-        if (style.fontFamilyCss != null) {
-            setProp(lines, "--USER__fontOverride", "readium-font-on")
-            setProp(lines, "--USER__fontFamily", style.fontFamilyCss)
-        } else {
-            removeProp(lines, "--USER__fontOverride")
-            removeProp(lines, "--USER__fontFamily")
-        }
-        setProp(lines, "--USER__fontSize", style.fontSizePercentCss)
-        setProp(lines, "--USER__advancedSettings", "readium-advanced-on")
-        if (style.justify) setProp(lines, "--USER__textAlign", "justify")
-        else removeProp(lines, "--USER__textAlign")
-        if (style.lineHeightCss != null) setProp(lines, "--USER__lineHeight", style.lineHeightCss)
-        else removeProp(lines, "--USER__lineHeight")
-        return "(function(){$lines})()"
-    }
-
     private fun userStyleDeclarations(style: ContinuousUserStyle): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         out += "--USER__view" to "readium-scroll-on"
@@ -131,15 +97,6 @@ object ContinuousStyleBuilders {
         if (style.justify) out += "--USER__textAlign" to "justify"
         style.lineHeightCss?.let { out += "--USER__lineHeight" to it }
         return out
-    }
-
-    private fun setProp(sb: StringBuilder, key: String, value: String) {
-        val safe = value.escapeForJsSingleQuote()
-        sb.append("r.style.setProperty('$key','$safe','important');")
-    }
-
-    private fun removeProp(sb: StringBuilder, key: String) {
-        sb.append("r.style.removeProperty('$key');")
     }
 
     /**
