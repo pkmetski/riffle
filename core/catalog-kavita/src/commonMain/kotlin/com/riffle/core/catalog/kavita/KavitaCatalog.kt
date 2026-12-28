@@ -535,9 +535,12 @@ class KavitaCatalog(
 
         internal fun sortFieldFor(sort: SortKey): Int = when (sort) {
             SortKey.TITLE, SortKey.AUTHOR -> KavitaSortField.SORT_NAME
-            SortKey.ADDED_AT -> KavitaSortField.CREATED
+            // "Recently Added" must surface a series when its newest volume was added — matching ABS's
+            // per-item addedAt ordering and Kavita's own web UI — not when the series record was first
+            // created. A long-standing series that just got a new book therefore rises to the top.
+            SortKey.ADDED_AT -> KavitaSortField.LAST_CHAPTER_ADDED
             SortKey.PUBLISHED_YEAR -> KavitaSortField.RELEASE_YEAR
-            SortKey.RECENTLY_OPENED -> KavitaSortField.LAST_CHAPTER_ADDED
+            SortKey.RECENTLY_OPENED -> KavitaSortField.LAST_MODIFIED
         }
 
         /**

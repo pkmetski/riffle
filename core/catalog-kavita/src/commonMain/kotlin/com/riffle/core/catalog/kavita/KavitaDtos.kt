@@ -132,10 +132,15 @@ internal object KavitaFilterComparison {
     const val CONTAINS = 4
 }
 
+// Mirrors Kavita's API `SortField` enum (API/DTOs/Filtering/v2/SortField.cs). Verified against a
+// live v0.9.x server: field 3 is LastModifiedDate (series record touched), field 4 is
+// LastChapterAdded (newest volume/chapter added to the series) — the value Kavita's own
+// "Recently Added" uses. An earlier revision mislabeled 3 as "last chapter added".
 internal object KavitaSortField {
     const val SORT_NAME = 1
     const val CREATED = 2
-    const val LAST_CHAPTER_ADDED = 3
+    const val LAST_MODIFIED = 3
+    const val LAST_CHAPTER_ADDED = 4
     const val RELEASE_YEAR = 6
 }
 
