@@ -113,12 +113,12 @@ class ContinuousAnnotationJsTest {
     }
 
     @Test
-    fun applyAnnotationHighlightsJsEmptyListHasNoRasterNudgeState() {
-        // The raster nudge must only run when a mark was actually inserted. The clear/empty path
-        // builds the apply JS too; it still declares the insertedMarks accumulator but the nudge is
-        // gated on insertedMarks.length, so an empty apply never schedules a layer toggle.
+    fun applyAnnotationHighlightsJsGatesRasterNudgeOnInsertedMarkCount() {
+        // The raster nudge must be gated on the number of marks actually inserted, so a clear/no-op
+        // apply never schedules a layer toggle (which would churn the compositor for nothing). Pin
+        // the guard literally: removing it to make the nudge unconditional flips this red.
         val js = ContinuousAnnotationJs.applyAnnotationHighlightsJs(emptyList())
-        assertContains(js, "insertedMarks.length")
+        assertContains(js, "insertedMarks.length > 0")
     }
 
     @Test

@@ -441,10 +441,7 @@ object ContinuousAnnotationJs {
                     }
                 });
                 var sel = window.getSelection();
-                // #1537: a freshly-materialized continuous slice WebView can leave its layer
-                // un-rastered after a <mark> is injected until a later scroll recycles the tile, so
-                // the highlight stays invisible though the DOM is correct. Collect the marks inserted
-                // this pass and force a raster on them at the end (will-change layer toggle).
+                // #1537: a freshly-materialized continuous slice can leave an injected <mark> un-rastered until scroll; collect this pass's marks and force-raster them below.
                 var insertedMarks = [];
                 anns.forEach(function(ann) {
                     // Multi-paragraph annotations can have several marks sharing the same id — one
@@ -505,16 +502,19 @@ object ContinuousAnnotationJs {
                 if (sel) sel.removeAllRanges();
                 // #1537 raster nudge — see the insertedMarks declaration above.
                 if (insertedMarks.length > 0 && typeof requestAnimationFrame === 'function') {
+                    var clearNudge = function() {
+                        for (var j = 0; j < insertedMarks.length; j++) {
+                            insertedMarks[j].style.willChange = '';
+                        }
+                    };
                     requestAnimationFrame(function() {
                         for (var i = 0; i < insertedMarks.length; i++) {
                             insertedMarks[i].style.willChange = 'transform';
                         }
                         void document.documentElement.offsetHeight;
-                        requestAnimationFrame(function() {
-                            for (var j = 0; j < insertedMarks.length; j++) {
-                                insertedMarks[j].style.willChange = '';
-                            }
-                        });
+                        requestAnimationFrame(clearNudge);
+                        // Guaranteed release even if a throttled offscreen slice never fires the inner rAF, so a mark can't keep a composited layer pinned (continuous tile-exhaustion guard).
+                        setTimeout(clearNudge, 200);
                     });
                 }
             })($json);
