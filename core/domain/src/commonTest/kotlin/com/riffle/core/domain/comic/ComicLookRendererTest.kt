@@ -65,7 +65,7 @@ class ComicLookRendererTest {
         val full = solid(48, 48, original)
         val half = solid(48, 48, original)
         ComicLookRenderer.render(full, 48, 48, ComicLook.HALFTONE, strength = 1.0)
-        ComicLookRenderer.render(half, 48, 48, ComicLook.HALFTONE) // default 0.5
+        ComicLookRenderer.render(half, 48, 48, ComicLook.HALFTONE) // default 0.05
         var sawBlend = false
         for (i in half.indices) {
             val o = ((original shr 16) and 0xFF).toDouble()

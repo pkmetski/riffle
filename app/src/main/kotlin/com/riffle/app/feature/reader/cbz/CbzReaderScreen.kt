@@ -64,8 +64,7 @@ import org.koin.androidx.compose.koinViewModel
 private const val MAX_PAGE_DIMENSION = 4096
 private const val MAX_THUMB_DIMENSION = 256
 
-// Styling (halftone/Ben-Day) is baked per-pixel on the CPU, so cap the worked resolution to keep
-// the bake within a sane time budget (ADR 0066). The dots magnify under zoom regardless.
+// Cap the halftone bake's worked resolution to keep the per-pixel CPU pass within budget (ADR 0066).
 private const val STYLED_MAX_PAGE_DIMENSION = 2048
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -259,7 +258,7 @@ private fun CbzAndroidPageContent(
             value = CbzPageDecodeState(bitmap = cached, settled = true, forPage = page)
             return@produceState
         }
-        value = CbzPageDecodeState()
+        // Keep the previously-baked page visible while a re-bake runs; decodeForPage blanks a real page switch.
         val result = decodeWithRetry(attempts = decodeAttemptsFor(imageSource)) {
             withContext(Dispatchers.IO) {
                 runCatching { decodeSampledBitmap(imageSource, page, MAX_PAGE_DIMENSION, look, strength) }.getOrNull()

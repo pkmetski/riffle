@@ -273,7 +273,7 @@ private fun IosComicPageContent(
     strength: Double,
     modifier: Modifier = Modifier,
 ) {
-    var state by remember(imageSource, pageIndex, look, strength) { mutableStateOf<PageState>(PageState.Loading) }
+    var state by remember(imageSource, pageIndex) { mutableStateOf<PageState>(PageState.Loading) }
 
     LaunchedEffect(imageSource, pageIndex, look, strength) {
         val cached = cache[pageIndex]
@@ -281,7 +281,7 @@ private fun IosComicPageContent(
             state = PageState.Loaded(cached)
             return@LaunchedEffect
         }
-        state = PageState.Loading
+        // Keep the previously-baked page visible while a re-bake runs; a real page switch resets state via remember(pageIndex).
         val result = withContext(Dispatchers.IO) {
             iosDecodeWithRetry(attempts = imageSource.decodeRetries) {
                 runCatching {
