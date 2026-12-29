@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
@@ -307,7 +308,7 @@ class AnnotationSyncMaintenanceViewModel constructor(
     private fun humanizeIso(iso: String): String = try {
         val instant = Instant.parse(iso)
         val ldt = instant.toLocalDateTime(TimeZone.currentSystemDefault())
-        formatDateTime(ldt.year, ldt.monthNumber, ldt.dayOfMonth, ldt.hour, ldt.minute)
+        formatDateTime(ldt.year, ldt.month.number, ldt.day, ldt.hour, ldt.minute)
     } catch (_: Exception) {
         iso
     }
@@ -316,7 +317,7 @@ class AnnotationSyncMaintenanceViewModel constructor(
     private fun humanizeEpochMs(atMs: Long): String {
         val instant = Instant.fromEpochMilliseconds(atMs)
         val ldt = instant.toLocalDateTime(TimeZone.currentSystemDefault())
-        return formatDateTime(ldt.year, ldt.monthNumber, ldt.dayOfMonth, ldt.hour, ldt.minute)
+        return formatDateTime(ldt.year, ldt.month.number, ldt.day, ldt.hour, ldt.minute)
     }
 
     private fun formatDateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int): String {
