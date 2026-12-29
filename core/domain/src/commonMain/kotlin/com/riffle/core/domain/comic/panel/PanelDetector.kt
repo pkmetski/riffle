@@ -1391,6 +1391,22 @@ class PanelDetector(
                 val heightFrac = unionHeight.toDouble() / downscaledHeight
                 if (heightFrac !in 0.16..0.55) continue
 
+                // Skip diagonal widening when a STRAIGHT vertical flood-fill gutter column already
+                // separates the pair through ≥85% of the shared height: the panels are cleanly
+                // split and the "diagonal" is a false slope traced through an enclosed bright region
+                // (a balloon/handbill) in one panel (#1528). A real diagonal gutter has no such
+                // full-height straight column (#783/#834); gap=0 has no interior column (no-op).
+                if (gap >= 1) {
+                    val straightGutter = (left.maxX + 1 until right.minX).any { x ->
+                        var accessible = 0
+                        for (y in yOverlapTop..yOverlapBottom) {
+                            if (gutter[y * cropped.width + x]) accessible++
+                        }
+                        accessible.toDouble() / (yOverlapBottom - yOverlapTop + 1) >= 0.85
+                    }
+                    if (straightGutter) continue
+                }
+
                 // Try the profile scan first: it detects gradual diagonals (< 1 row/column) that
                 // are invisible to the 45 %-strip-density threshold. The scan is restricted to the
                 // pair's y-overlap zone so pairs whose y-overlap doesn't contain the diagonal are

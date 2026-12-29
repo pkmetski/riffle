@@ -403,6 +403,11 @@ class JsonPanelStore constructor(
          *      whose outline scanned to luma ~115-140 is recovered and its owner panel's crop grows to
          *      include it (issue #1517). v50 caches of such pages hold a crop that cuts the balloon
          *      off; re-detect.
+         * v52: repairDiagonalAdjacentColumnPairs no longer diagonally widens a column pair when a
+         *      straight vertical flood-fill gutter already separates them for ≥85% of the shared
+         *      height — a bright sloped region (balloon/handbill) in one panel no longer traces a
+         *      false diagonal that overruns the straight gutter (issue #1528). v51 caches of such
+         *      pages hold an over-wide left panel overlapping its neighbour; re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 
