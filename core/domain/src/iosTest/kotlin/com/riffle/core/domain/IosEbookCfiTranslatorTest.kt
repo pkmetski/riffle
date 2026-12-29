@@ -70,19 +70,6 @@ class IosEbookCfiTranslatorTest {
         return path
     }
 
-    private fun writeFile(path: String, bytes: ByteArray) {
-        val file = fopen(path, "wb") ?: error("failed to open $path for writing")
-        try {
-            if (bytes.isNotEmpty()) {
-                bytes.usePinned { pinned ->
-                    fwrite(pinned.addressOf(0), 1u, bytes.size.toULong(), file)
-                }
-            }
-        } finally {
-            fclose(file)
-        }
-    }
-
     // ── cfiToLocatorJson ──────────────────────────────────────────────────────
 
     @Test
@@ -160,7 +147,7 @@ class IosEbookCfiTranslatorTest {
 // reads COMPRESSION_STORED entries verbatim, matching what real EPUB producers rarely use but the
 // reader still supports; CRC-32 is not validated by IosZipArchive so zeros are fine here). ──────
 
-private fun buildStoredZip(entries: List<Pair<String, ByteArray>>): ByteArray {
+internal fun buildStoredZip(entries: List<Pair<String, ByteArray>>): ByteArray {
     val localSections = mutableListOf<ByteArray>()
     val centralSections = mutableListOf<ByteArray>()
     var offset = 0
@@ -220,6 +207,20 @@ private fun buildStoredZip(entries: List<Pair<String, ByteArray>>): ByteArray {
     }.toByteArray()
 
     return localSections.reduce { acc, bytes -> acc + bytes } + centralDirectory + eocd
+}
+
+@OptIn(ExperimentalForeignApi::class)
+internal fun writeFile(path: String, bytes: ByteArray) {
+    val file = fopen(path, "wb") ?: error("failed to open $path for writing")
+    try {
+        if (bytes.isNotEmpty()) {
+            bytes.usePinned { pinned ->
+                fwrite(pinned.addressOf(0), 1u, bytes.size.toULong(), file)
+            }
+        }
+    } finally {
+        fclose(file)
+    }
 }
 
 private fun le16(value: Int): List<Byte> = listOf(
