@@ -65,6 +65,7 @@ import com.riffle.feature.settings.ui.generated.resources.ui_the_app_has_not_cra
 import com.riffle.feature.settings.ui.generated.resources.ui_used_to_submit_panel_detection_bug_reports_to_the_github_repository
 import com.riffle.feature.settings.ui.generated.resources.ui_view_share_the_in_app_log_buffer
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -230,7 +231,7 @@ internal fun DiagnosticsSection(
             val timestamp = remember(item.timestampMillis) {
                 val dt = Instant.fromEpochMilliseconds(item.timestampMillis)
                     .toLocalDateTime(TimeZone.currentSystemDefault())
-                "${dt.year}-${dt.monthNumber.toString().padStart(2, '0')}-${dt.dayOfMonth.toString().padStart(2, '0')}" +
+                "${dt.year}-${dt.month.number.toString().padStart(2, '0')}-${dt.day.toString().padStart(2, '0')}" +
                     " ${dt.hour.toString().padStart(2, '0')}:${dt.minute.toString().padStart(2, '0')}"
             }
             val isOpen = expandedCrashes[item.id] == true
