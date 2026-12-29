@@ -32,6 +32,7 @@ class ProgressSyncController(
                 is ProgressSyncCycleResult.LocalWins -> Unit
                 is ProgressSyncCycleResult.InSync -> Unit
                 is ProgressSyncCycleResult.Offline -> Unit
+                is ProgressSyncCycleResult.SyncFailed -> onSyncError()
             }
         }
     }

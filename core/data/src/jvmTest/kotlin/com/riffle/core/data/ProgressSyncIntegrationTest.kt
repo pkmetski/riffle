@@ -135,13 +135,16 @@ class ProgressSyncIntegrationTest {
     }
 
     @Test
-    fun `GET failure returns Offline, sends no PATCH, and leaves localUpdatedAt unchanged`() = runTest {
+    fun `GET failure returns SyncFailed, sends no PATCH, and leaves localUpdatedAt unchanged`() = runTest {
+        // A reachable-intended server whose GET errored (500) is a genuine sync failure now reported
+        // as SyncFailed so the reader can surface it (U-13); the no-PATCH / untouched-timestamp
+        // invariants are unchanged.
         positionStore.localUpdatedAt = 5_000L
         source.enqueue(MockResponse().setResponseCode(500).setBody("error"))
 
         val result = buildRepo().runSyncCycle("item-1", payload)
 
-        assertTrue(result is ProgressSyncCycleResult.Offline)
+        assertTrue(result is ProgressSyncCycleResult.SyncFailed)
         assertEquals(1, source.requestCount)
         assertEquals("GET", source.takeRequest().method)
         assertEquals(null, positionStore.updatedTimestamp)

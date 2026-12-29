@@ -131,6 +131,7 @@ class ReadingSessionRepositoryImplTest {
     /** Implements both Catalog and ProgressPeerCapability so the impl's `catalog as? ProgressPeerCapability` succeeds. */
     private open class RecordingProgressPeer(
         private val pullResult: CatalogProgress? = null,
+        private val pullThrows: Boolean = false,
     ) : Catalog, ProgressPeerCapability {
         val pushed: MutableList<Triple<String, String, Float>> = mutableListOf()
         val pushedIsFinished: MutableList<Boolean?> = mutableListOf()
@@ -160,7 +161,10 @@ class ReadingSessionRepositoryImplTest {
             pushedIsFinished += isFinished
             return lastUpdateEpochMs + 1
         }
-        override suspend fun pullProgress(itemId: String): CatalogProgress? = pullResult
+        override suspend fun pullProgress(itemId: String): CatalogProgress? {
+            if (pullThrows) throw RuntimeException("network unreachable")
+            return pullResult
+        }
         override suspend fun pullAllProgress(): List<CatalogProgress> = listOfNotNull(pullResult)
     }
 
@@ -318,6 +322,20 @@ class ReadingSessionRepositoryImplTest {
         val repo = makeRepo(peer = null)
         val result = repo.runSyncCycle("item-1", SessionPayload("loc", 0.5f))
         assertEquals(ProgressSyncCycleResult.Offline, result)
+    }
+
+    @Test
+    fun `runSyncCycle returns SyncFailed when a configured peer pull throws`() = runTest {
+        // Distinct from Offline (no source/peer): a peer IS configured but the network pull failed,
+        // which is a genuine sync failure the reader surfaces to the user (U-13).
+        val peer = RecordingProgressPeer(pullThrows = true)
+        val positionStore = FakeReadingPositionStore()
+        val repo = makeRepo(peer = peer, positionStore = positionStore)
+        val result = repo.runSyncCycle("item-1", SessionPayload("loc", 0.5f))
+        assertEquals(ProgressSyncCycleResult.SyncFailed, result)
+        // Nothing pushed and no local position written when the pull fails — nothing is lost.
+        assertEquals(0, peer.pushed.size)
+        assertEquals(null, positionStore.load(activeSource.id, "item-1"))
     }
 
     @Test

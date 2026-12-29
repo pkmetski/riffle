@@ -156,6 +156,7 @@
     <string name="ui_no_crashes_recorded">No crashes recorded</string>
     <string name="ui_no_device_files_found_on_the_server_yet">No device files found on the server yet.</string>
     <string name="ui_no_entries_match_current_filter">No entries match the current filter</string>
+    <string name="ui_no_table_of_contents">No table of contents for this book</string>
     <string name="ui_no_fully_matched_readalouds_yet">No fully matched readalouds yet.</string>
     <string name="ui_no_log_entries_yet">No log entries yet</string>
     <string name="ui_no_match_don_t_ask_again">No match — don't ask again</string>

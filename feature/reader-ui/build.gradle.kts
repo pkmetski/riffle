@@ -116,6 +116,10 @@ tasks.withType<Test>().configureEach {
         // constraint, runs on iOS sim; the pure gesture-routing/edit logic is JVM-covered in
         // PanelReportEditingTest / PanelReportOutlineStyleTest / PanelReportViewModelTest.
         excludeTestsMatching("com.riffle.feature.reader.ui.PanelReportSheetGestureTest")
+        // ShareHighlightsAction + ReaderLoadingIndicator: same run-on-iOS-only policy — they drive
+        // real Compose test surfaces; the pure-logic suites beside them stay on the JVM.
+        excludeTestsMatching("com.riffle.feature.reader.ui.ShareHighlightsActionTest")
+        excludeTestsMatching("com.riffle.feature.reader.ui.ReaderLoadingIndicatorTest")
         isFailOnNoMatchingTests = false
     }
 }

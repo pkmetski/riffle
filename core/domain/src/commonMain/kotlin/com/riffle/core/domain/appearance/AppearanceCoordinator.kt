@@ -50,6 +50,14 @@ enum class ChromeTheme {
 }
 
 /**
+ * Whether the system status bar should render light (white) content for the given app-chrome theme.
+ * Dark chrome needs light content; light chrome needs dark content. This is the single decision both
+ * platforms apply — Android as `isAppearanceLightStatusBars = !lightContent` and iOS by publishing
+ * `.preferredColorScheme(.dark)` when true.
+ */
+fun statusBarUsesLightContent(appChrome: ChromeTheme): Boolean = appChrome.isDark
+
+/**
  * Resolved reader theme — Light/Dark/DarkDim/Sepia, never Auto. The coordinator resolves Auto
  * via the [com.riffle.core.domain.ThemeSchedule] before exposing it; downstream consumers can
  * therefore type out the Auto case (`when (theme)` exhaustively over four values, not five).

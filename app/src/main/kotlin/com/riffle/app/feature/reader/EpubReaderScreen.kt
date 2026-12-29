@@ -117,6 +117,7 @@ import com.riffle.app.feature.reader.renderer.DefaultRendererBridge
 import com.riffle.app.feature.reader.renderer.RendererBridge
 import com.riffle.app.feature.reader.sentence.SentencePlaybackController
 import com.riffle.feature.settings.ui.readersettings.TocPanel
+import com.riffle.feature.settings.ui.readersettings.ReaderSettingsSheet
 import com.riffle.feature.settings.ui.readersettings.formatting.RenderCapabilities
 import com.riffle.feature.source.ui.CornerBookmarkIndicator
 import com.riffle.feature.source.ui.RiffleSnackbarHost
@@ -147,7 +148,12 @@ import com.riffle.feature.reader.toCssRgba
 import com.riffle.feature.reader.ui.ChapterMapOverlay
 import com.riffle.feature.reader.ui.NoteEditorSheet
 import com.riffle.feature.reader.ui.PullChip
+import com.riffle.feature.reader.ui.ReaderLoadingIndicator
+import com.riffle.feature.reader.ui.SelectionMenuAction
+import com.riffle.feature.reader.ui.ShareHighlightsAction
 import com.riffle.feature.reader.ui.annotationSheetLabels
+import com.riffle.feature.reader.ui.selectionMenuActions
+import com.riffle.feature.reader.ui.shouldShowAutoScrollToggle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
@@ -455,19 +461,10 @@ fun EpubReaderScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             when (val s = state) {
                 ReaderState.Loading -> {
-                    Column(
+                    ReaderLoadingIndicator(
+                        preparation = bookPreparation?.let { it.done to it.total },
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.testTag(TestTags.READER_LOADING))
-                        bookPreparation?.let { p ->
-                            Text(
-                                text = stringResource(R.string.ui_preparing_book_progress, p.done, p.total),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 16.dp),
-                            )
-                        }
-                    }
+                    )
                 }
                 // Prefs haven't propagated to effectiveFormattingPreferences yet — keep
                 // the spinner up rather than constructing the Readium navigator with the
@@ -939,9 +936,7 @@ fun EpubReaderScreen(
             extraActions = {
                 if (state is ReaderState.Ready) {
                     val autoScrollState by viewModel.autoScrollState.collectAsState()
-                    if (formattingPrefs.showAutoScroll &&
-                        (effectiveOrientation == ReaderOrientation.Vertical || effectiveOrientation == ReaderOrientation.Continuous)
-                    ) {
+                    if (shouldShowAutoScrollToggle(formattingPrefs.showAutoScroll, effectiveOrientation)) {
                         com.riffle.feature.reader.ui.AutoScrollToggleIcon(
                             isRunning = autoScrollState is com.riffle.core.domain.autoscroll.AutoScrollState.Running,
                             modifier = Modifier.testTag(TestTags.READER_AUTOSCROLL),
@@ -974,33 +969,17 @@ fun EpubReaderScreen(
                             modifier = Modifier.testTag(TestTags.READER_READALOUD),
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_readaloud),
+                                imageVector = RiffleIcons.Readaloud,
                                 contentDescription = dsStringResource(DsRes.string.ui_readaloud),
                             )
                         }
                     }
                     if (shouldShowShareHighlights(viewModel.readerSource)) {
-                        if (isExporting) {
-                            Box(
-                                modifier = Modifier.size(48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                        } else {
-                            IconButton(
-                                onClick = viewModel::onShareElidedView,
-                                modifier = Modifier.testTag(TestTags.READER_SHARE_HIGHLIGHTS),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = androidx.compose.ui.res.stringResource(com.riffle.app.R.string.ui_share_annotations_as_pdf),
-                                )
-                            }
-                        }
+                        ShareHighlightsAction(
+                            isExporting = isExporting,
+                            onShare = viewModel::onShareElidedView,
+                            contentDescription = androidx.compose.ui.res.stringResource(com.riffle.app.R.string.ui_share_annotations_as_pdf),
+                        )
                     }
                 }
             },
@@ -1765,20 +1744,25 @@ private fun EpubNavigatorView(
                 // its own selection-active plumbing on ContinuousReaderView.
                 currentOnSelectionActiveChanged(true)
                 handoff.reset()
-                menu.add(0, copyMenuId, 0, android.R.string.copy)
-                if (currentAnnotationsAvailable) {
-                    menu.add(0, highlightMenuId, 1, currentLabelAnnotate)
-                        .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
-                }
-                if (currentReadaloudAvailable) {
-                    menu.add(0, playFromHereMenuId, 2, currentLabelPlay)
-                        .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
-                }
-                menu.add(0, searchMenuId, 3, currentLabelSearch)
-                menu.add(0, shareMenuId, 4, currentLabelShare)
-                if (publicationLanguageTag != null && currentOnLookupWord != null) {
-                    menu.add(0, lookupMenuId, 5, currentLabelLookUp)
-                        .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                // Order and gating come from the shared commonMain derivation so Android (paged +
+                // continuous) and iOS present the same items in the same order (U-23/U-24).
+                val actions = selectionMenuActions(
+                    annotationsAvailable = currentAnnotationsAvailable,
+                    readaloudAvailable = currentReadaloudAvailable,
+                    lookupAvailable = publicationLanguageTag != null && currentOnLookupWord != null,
+                )
+                actions.forEachIndexed { order, action ->
+                    when (action) {
+                        SelectionMenuAction.Copy -> menu.add(0, copyMenuId, order, android.R.string.copy)
+                        SelectionMenuAction.Annotate -> menu.add(0, highlightMenuId, order, currentLabelAnnotate)
+                            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                        SelectionMenuAction.PlayFromHere -> menu.add(0, playFromHereMenuId, order, currentLabelPlay)
+                            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                        SelectionMenuAction.Search -> menu.add(0, searchMenuId, order, currentLabelSearch)
+                        SelectionMenuAction.Share -> menu.add(0, shareMenuId, order, currentLabelShare)
+                        SelectionMenuAction.LookUp -> menu.add(0, lookupMenuId, order, currentLabelLookUp)
+                            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                    }
                 }
                 return true
             }

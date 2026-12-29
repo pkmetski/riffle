@@ -108,6 +108,9 @@ tasks.withType<Test>().configureEach {
         excludeTestsMatching("com.riffle.feature.settings.ui.ComicDisplaySettingsPanelTest")
         excludeTestsMatching("com.riffle.feature.settings.ui.AppVersionSectionTest")
         excludeTestsMatching("com.riffle.feature.settings.ui.ComicFormattingSheetTest")
+        // TocPanel empty-state render test: same run-on-iOS-only policy (drives a real
+        // ModalBottomSheet surface; no Robolectric on the JVM host).
+        excludeTestsMatching("com.riffle.feature.settings.ui.readersettings.TocPanelTest")
     }
 }
 

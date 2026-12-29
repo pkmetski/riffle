@@ -44,6 +44,7 @@
 
     <!-- Loading state -->
     <string name="ui_opening_book">Opening book…</string>
+    <string name="ui_preparing_book_progress">Preparing book… %1$d / %2$d</string>
 
     <!-- Chapter map overlay -->
     <string name="ui_chapter_progress_count">Chapter %1$d of %2$d</string>

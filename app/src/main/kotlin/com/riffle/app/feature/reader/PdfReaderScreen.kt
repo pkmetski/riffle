@@ -40,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.riffle.app.feature.reader.formatting.toPdfiumPreferences
 import com.riffle.feature.settings.ui.readersettings.TocPanel
+import com.riffle.feature.settings.ui.readersettings.ReaderSettingsSheet
 import com.riffle.feature.settings.ui.readersettings.formatting.RenderCapabilities
 import com.riffle.core.domain.FormattingPreferences
 import com.riffle.core.domain.ReaderTheme
@@ -173,7 +174,7 @@ fun PdfReaderScreen(
         // TopAppBarDefaults.windowInsets to position itself below the status bar; the system
         // nav bar overlays the bottom of the PDF view without reflowing it. See ADR 0017.
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag(TestTags.PDF_READER_CONTAINER),
         ) {
             when (val s = state) {
                 PdfReaderState.Loading -> {

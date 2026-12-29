@@ -67,7 +67,10 @@ class ReadingSessionRepositoryImpl constructor(
         val peer = catalog as? ProgressPeerCapability ?: return ProgressSyncCycleResult.Offline
 
         val serverProgress = runCatching { peer.pullProgress(itemId) }.getOrElse {
-            return ProgressSyncCycleResult.Offline
+            // A peer is configured but the pull threw (network error) — a genuine sync failure the
+            // user should see, as opposed to Offline (no source/peer configured). Local timestamps
+            // are left untouched so nothing is lost.
+            return ProgressSyncCycleResult.SyncFailed
         }
         val serverLastUpdate = serverProgress?.lastUpdate ?: 0L
         val localUpdatedAt = positionStore.loadLocalUpdatedAt(sid, itemId)
