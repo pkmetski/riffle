@@ -48,3 +48,7 @@ All EPUB `ebookLocation` values crossing the Riffle↔ABS boundary — in **both
 - Round-trips are self-consistent: a position saved from Riffle and immediately read back produces a within-chapter progression within a small margin of the original (character approximation; tested in `EpubCfiTranslatorTest`).
 - `serverProgressToLocator` must use the CFI + translator path as the primary route. `pub.locateProgression(ebookProgress)` is permitted only as a last-resort fallback when `ebookLocation` is empty or fails to parse (the 404 / no-progress case).
 - PDF sync is unaffected — PDFs have no chapters and use `locations.progression` directly as `ebookProgress`.
+
+## Amendment (2026-12-29): spine and path numbering follow epub.js (#1536)
+
+The spine step `/6/N` counts every OPF itemref, `linear="no"` included, not the position in Readium's `readingOrder`. The in-chapter path is built on an XHTML parse and numbers text slots as epub.js does. Legacy Riffle paths are still read. An inbound CFI that names a chapter opens in that chapter, and `ebookProgress` is no longer a fallback for it. See [ADR 0066](0066-epub-cfi-paths-match-epubjs.md).
