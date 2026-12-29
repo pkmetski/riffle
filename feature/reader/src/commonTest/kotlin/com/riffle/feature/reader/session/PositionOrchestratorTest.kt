@@ -211,6 +211,114 @@ class PositionOrchestratorTest {
         assertTrue(fakeStore.savedTimestamps.any { it.first == 999L }, "Stamp should be recorded")
     }
 
+    @Test
+    fun serverJumpKeepsTheServerTimestampWhenTheReaderSettlesOnIt() = runTest(testDispatcher) {
+        val (orchestrator, _, fakeStore) = makeOrchestrator()
+        orchestrator.onPositionChanged(pos("ch1.html", 0f))
+
+        orchestrator.requestServerJumpWithSuppressCheck(pos("ch2.html", 0.4f), serverStamp = 1_234L)
+        orchestrator.onPositionChanged(pos("ch2.html", 0.39f))
+
+        assertEquals(listOf(1_234L to "item1"), fakeStore.savedTimestamps)
+    }
+
+    @Test
+    fun newerServerPositionOnResumeWinsOverTheBackgroundRestore() = runTest(testDispatcher) {
+        val (orchestrator, _, fakeStore) = makeOrchestrator()
+        val navigations = mutableListOf<NavigatorPosition>()
+        val job = launch { orchestrator.serverLocatorEvents.collect { navigations += it } }
+        val beforeSleep = pos("ch02.xhtml", 0.35f)
+        val serverPosition = pos("ch02.xhtml", 0.02f)
+        orchestrator.onPositionChanged(beforeSleep)
+
+        orchestrator.resetInitialLocatorSeen()
+        orchestrator.armReturnRestore(beforeSleep)
+        orchestrator.onPositionChanged(beforeSleep)
+        orchestrator.requestServerJumpWithSuppressCheck(serverPosition, serverStamp = 1_234L)
+        orchestrator.onPositionChanged(serverPosition)
+        orchestrator.onPositionChanged(pos("ch02.xhtml", 0.021f))
+        job.cancel()
+
+        assertEquals(listOf(beforeSleep, serverPosition), navigations, "the restore must not pull the reader back")
+        assertEquals("ch02.xhtml", orchestrator.snapshotLastLocator()?.href)
+        assertEquals(0.021f, orchestrator.snapshotLastLocator()?.progression)
+        assertTrue(1_234L to "item1" in fakeStore.savedTimestamps)
+    }
+
+    @Test
+    fun restoreArmedAfterAServerJumpIsSkipped() = runTest(testDispatcher) {
+        val (orchestrator, _, _) = makeOrchestrator()
+        val navigations = mutableListOf<NavigatorPosition>()
+        val job = launch { orchestrator.serverLocatorEvents.collect { navigations += it } }
+        orchestrator.onPositionChanged(pos("ch02.xhtml", 0.35f))
+
+        orchestrator.resetInitialLocatorSeen()
+        orchestrator.requestServerJumpWithSuppressCheck(pos("ch02.xhtml", 0.02f), serverStamp = 1_234L)
+        orchestrator.armReturnRestore(pos("ch02.xhtml", 0.35f))
+        job.cancel()
+
+        assertEquals(listOf(pos("ch02.xhtml", 0.02f)), navigations)
+    }
+
+    @Test
+    fun restoreStillRunsWhenTheServerHasNothingNewer() = runTest(testDispatcher) {
+        val (orchestrator, _, _) = makeOrchestrator()
+        val navigations = mutableListOf<NavigatorPosition>()
+        val job = launch { orchestrator.serverLocatorEvents.collect { navigations += it } }
+        val beforeSleep = pos("ch02.xhtml", 0.35f)
+        orchestrator.onPositionChanged(beforeSleep)
+
+        orchestrator.resetInitialLocatorSeen()
+        orchestrator.armReturnRestore(beforeSleep)
+        orchestrator.onPositionChanged(pos("ch02.xhtml", 0f))
+        job.cancel()
+
+        assertEquals(listOf(beforeSleep, beforeSleep), navigations, "a Readium chapter-top reset is still undone")
+    }
+
+    @Test
+    fun touchAfterResumeBeatsALateServerAnswer() = runTest(testDispatcher) {
+        val (orchestrator, _, fakeStore) = makeOrchestrator()
+        val navigations = mutableListOf<NavigatorPosition>()
+        val job = launch { orchestrator.serverLocatorEvents.collect { navigations += it } }
+        orchestrator.onPositionChanged(pos("ch02.xhtml", 0.35f))
+
+        orchestrator.resetInitialLocatorSeen()
+        orchestrator.onUserInteracted()
+        orchestrator.requestServerJumpWithSuppressCheck(pos("ch02.xhtml", 0.02f), serverStamp = 1_234L)
+        job.cancel()
+
+        assertTrue(navigations.isEmpty(), "the user's page stays")
+        assertTrue(fakeStore.savedTimestamps.isEmpty())
+    }
+
+    @Test
+    fun serverJumpsAreFollowedAgainAfterTheNextResume() = runTest(testDispatcher) {
+        val (orchestrator, _, _) = makeOrchestrator()
+        val navigations = mutableListOf<NavigatorPosition>()
+        val job = launch { orchestrator.serverLocatorEvents.collect { navigations += it } }
+        orchestrator.onPositionChanged(pos("ch02.xhtml", 0.35f))
+        orchestrator.onUserInteracted()
+
+        orchestrator.resetInitialLocatorSeen()
+        orchestrator.requestServerJumpWithSuppressCheck(pos("ch02.xhtml", 0.02f), serverStamp = 1_234L)
+        job.cancel()
+
+        assertEquals(listOf(pos("ch02.xhtml", 0.02f)), navigations)
+    }
+
+    @Test
+    fun suppressedServerJumpDoesNotAdoptItsTimestamp() = runTest(testDispatcher) {
+        val (orchestrator, _, fakeStore) = makeOrchestrator()
+        orchestrator.onPositionChanged(pos("ch1.html", 0f))
+        orchestrator.markSuppressNextServerLocator()
+
+        orchestrator.requestServerJumpWithSuppressCheck(pos("ch2.html", 0.4f), serverStamp = 1_234L)
+        orchestrator.onPositionChanged(pos("ch3.html", 0.1f))
+
+        assertTrue(fakeStore.savedTimestamps.isEmpty(), "an explicit open-at navigation is a local move")
+    }
+
     /**
      * Regression: the periodic sync tick reads `localUpdatedAt` from the store to decide dirty vs
      * server-wins. Before the [PositionOrchestrator.withSaveLock] gate existed, that read could

@@ -1250,7 +1250,10 @@ class EpubReaderViewModel constructor(
                 // sync on first open — otherwise ABS's last-read position races in and yanks the
                 // reader away from the annotation to wherever the user was reading last.
                 // Suppress/emit logic delegated to the orchestrator.
-                position.requestServerJumpWithSuppressCheck(locator.toNavigatorPosition())
+                position.requestServerJumpWithSuppressCheck(
+                    locator.toNavigatorPosition(),
+                    serverStamp = serverProgress.lastUpdate.takeIf { it > 0L },
+                )
             }
         }
         // Highlights mode only (Task 10, ADR 0048): persist the highlight the reader is currently

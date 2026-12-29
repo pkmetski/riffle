@@ -133,6 +133,12 @@ class ResumeRestorer(
         returnRestoreAttempts = 0
     }
 
+    /** Drop any pending restore: a newer server position has replaced the pre-background page. */
+    fun cancel() {
+        pendingReturnLocator = null
+        returnRestoreAttempts = 0
+    }
+
     /** Reset all per-book state. Called from [PositionOrchestrator.bindBook]. */
     fun reset() {
         pendingReturnLocator = null

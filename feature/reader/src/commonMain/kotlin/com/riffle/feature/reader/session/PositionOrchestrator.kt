@@ -109,6 +109,8 @@ class PositionOrchestrator constructor(
         _currentLocatorTotalProgression.value = null
         lastLocator = null
         initialLocatorSeen = false
+        userInteractedSinceResume = false
+        serverJumpedSinceResume = false
         serverJump.reset()
         resumeRestorer.reset()
 
@@ -183,7 +185,11 @@ class PositionOrchestrator constructor(
     // ---- Facade delegations preserved so the host's call sites don't churn -------------------
 
     /** @see ServerJumpCoordinator.requestJump */
-    fun requestServerJump(position: NavigatorPosition) = serverJump.requestJump(position)
+    fun requestServerJump(position: NavigatorPosition) {
+        resumeRestorer.cancel()
+        serverJumpedSinceResume = true
+        serverJump.requestJump(position)
+    }
 
     /**
      * @see ServerJumpCoordinator.requestJumpWithSuppressCheck. When the jump is honored, also
@@ -191,9 +197,18 @@ class PositionOrchestrator constructor(
      * navigator.go completes) doesn't cause `onClose` to save the stale pre-jump position and
      * push it back over the fresh server value on the next sync (#528).
      */
-    fun requestServerJumpWithSuppressCheck(position: NavigatorPosition) {
+    fun requestServerJumpWithSuppressCheck(position: NavigatorPosition, serverStamp: Long? = null) {
+        // A touch after resume means the user took over before the server answered: the user wins.
+        if (userInteractedSinceResume) return
         if (serverJump.requestJumpWithSuppressCheck(position)) {
+            // Otherwise the restore watcher reads the jump as a Readium chapter-top reset and sends
+            // the reader back to the pre-background page.
+            resumeRestorer.cancel()
+            serverJumpedSinceResume = true
             lastLocator = position
+            // The reader settling on the jump target must not look like a local move, or the next
+            // tick re-encodes the settled page and pushes it over the server's own position.
+            serverStamp?.let(serverJump::setPendingStamp)
         }
     }
 
@@ -230,11 +245,19 @@ class PositionOrchestrator constructor(
     /** @see ResumeRestorer.peekReturnAnchor */
     fun peekReturnAnchor(): NavigatorPosition? = resumeRestorer.peekReturnAnchor()
 
-    /** @see ResumeRestorer.armReturnRestore */
-    fun armReturnRestore(origin: NavigatorPosition) = resumeRestorer.armReturnRestore(origin)
+    /** @see ResumeRestorer.armReturnRestore. Skipped once a server jump has already won this resume. */
+    fun armReturnRestore(origin: NavigatorPosition) {
+        if (!serverJumpedSinceResume) resumeRestorer.armReturnRestore(origin)
+    }
 
     /** @see ResumeRestorer.onUserInteracted */
-    fun onUserInteracted() = resumeRestorer.onUserInteracted()
+    fun onUserInteracted() {
+        userInteractedSinceResume = true
+        resumeRestorer.onUserInteracted()
+    }
+
+    private var userInteractedSinceResume = false
+    private var serverJumpedSinceResume = false
 
     /**
      * Resets [initialLocatorSeen] — called when the reader is resumed so the first navigator
@@ -242,5 +265,7 @@ class PositionOrchestrator constructor(
      */
     fun resetInitialLocatorSeen() {
         initialLocatorSeen = false
+        userInteractedSinceResume = false
+        serverJumpedSinceResume = false
     }
 }
