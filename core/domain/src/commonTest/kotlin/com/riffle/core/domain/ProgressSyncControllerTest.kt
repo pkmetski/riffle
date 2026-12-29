@@ -68,6 +68,65 @@ class ProgressSyncControllerTest {
         assertFalse(errorInvoked)
     }
 
+    private fun sequencedRepo(results: List<ProgressSyncCycleResult>): ReadingSessionRepository {
+        var index = 0
+        return object : ReadingSessionRepository {
+            override suspend fun syncProgress(itemId: String, payload: SessionPayload): SyncSessionResult = SyncSessionResult.Success
+            override suspend fun runSyncCycle(itemId: String, payload: SessionPayload, sourceId: String?): ProgressSyncCycleResult =
+                results[index.coerceAtMost(results.size - 1)].also { index++ }
+            override suspend fun markFinished(sourceId: String, itemId: String, finished: Boolean) = Unit
+            override suspend fun touchOpenTimestamp(itemId: String) = Unit
+        }
+    }
+
+    @Test
+    fun consecutiveSyncFailuresInvokeOnSyncErrorOnlyOnce() = runTest {
+        var errorCount = 0
+        val controller = ProgressSyncController(
+            itemId = "item-1",
+            repository = sequencedRepo(
+                listOf(
+                    ProgressSyncCycleResult.SyncFailed,
+                    ProgressSyncCycleResult.SyncFailed,
+                    ProgressSyncCycleResult.SyncFailed,
+                ),
+            ),
+            scope = this,
+            onSyncError = { errorCount++ },
+        )
+        controller.sync(payload)
+        advanceUntilIdle()
+        controller.sync(payload)
+        advanceUntilIdle()
+        controller.sync(payload)
+        advanceUntilIdle()
+        assertEquals(1, errorCount)
+    }
+
+    @Test
+    fun syncFailureAfterRecoveryReInvokesOnSyncError() = runTest {
+        var errorCount = 0
+        val controller = ProgressSyncController(
+            itemId = "item-1",
+            repository = sequencedRepo(
+                listOf(
+                    ProgressSyncCycleResult.SyncFailed,
+                    ProgressSyncCycleResult.InSync,
+                    ProgressSyncCycleResult.SyncFailed,
+                ),
+            ),
+            scope = this,
+            onSyncError = { errorCount++ },
+        )
+        controller.sync(payload)
+        advanceUntilIdle()
+        controller.sync(payload)
+        advanceUntilIdle()
+        controller.sync(payload)
+        advanceUntilIdle()
+        assertEquals(2, errorCount)
+    }
+
     @Test
     fun syncEmitsServerPositionOnServerWins() = runTest {
         val server = ServerProgress(ebookLocation = "loc", ebookProgress = 0.9f, lastUpdate = 10L)

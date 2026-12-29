@@ -288,6 +288,9 @@ fun EpubReaderScreen(
     // configured peer's sync fails (U-13).
     val messages = rememberTransientMessages()
     val syncErrorText = stringResource(DsRes.string.ui_could_not_sync_reading_progress)
+    // The ~30s heartbeat keeps failing while a configured peer is unreachable; show the error only on
+    // the transition into failure so an offline session shows one snackbar, not an endless run (U-13).
+    val lastSyncFailed = remember { arrayOf(false) }
     // Ko-fi nudge: dismissal is sticky for the open book (survives recomposition and state
     // restoration), matching Android's VM-scoped guard rather than a transient local flag (U-21).
     var koFiShown by rememberSaveable(item.id) { mutableStateOf(false) }
@@ -1200,7 +1203,10 @@ fun EpubReaderScreen(
                 item.sourceId,
             )
             if (result is com.riffle.core.models.ProgressSyncCycleResult.SyncFailed) {
-                messages.show(syncErrorText)
+                if (!lastSyncFailed[0]) messages.show(syncErrorText)
+                lastSyncFailed[0] = true
+            } else {
+                lastSyncFailed[0] = false
             }
         })
     }
@@ -1678,7 +1684,10 @@ fun EpubReaderScreen(
                         )
                         val closeResult = sessionRepository.runSyncCycle(item.id, payload, item.sourceId)
                         if (closeResult is com.riffle.core.models.ProgressSyncCycleResult.SyncFailed) {
-                            messages.show(syncErrorText)
+                            if (!lastSyncFailed[0]) messages.show(syncErrorText)
+                            lastSyncFailed[0] = true
+                        } else {
+                            lastSyncFailed[0] = false
                         }
                     }
                 }
@@ -2576,8 +2585,10 @@ fun EpubReaderScreen(
  * the only honest answer, and 120 ms is fast enough that the crossing feels like part of the
  * gesture rather than a delayed jump.
  */
-private const val NAV_COVER_SETTLE_MS = 250L
 private const val BOUNDARY_POLL_INTERVAL_MS = 120L
+
+// How long the nav-jump cover stays up after navigateTo, masking the cross-resource reflow.
+private const val NAV_COVER_SETTLE_MS = 250L
 
 // Maps a Compose logical-pixel dimension to a Material3-style window size class, using the same
 // breakpoints Android's WindowSizeClass uses (600 dp = Compact/Medium, 840 dp = Medium/Expanded).
