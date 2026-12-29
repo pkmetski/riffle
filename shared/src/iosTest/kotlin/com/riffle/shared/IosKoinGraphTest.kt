@@ -310,7 +310,7 @@ class IosKoinGraphTest {
         val koin = KoinPlatform.getKoin()
 
         val filtered = koin.get<FilteredBooksViewModel> {
-            parametersOf("lib-7", FacetType.GENRE.name, "Science Fiction")
+            parametersOf("lib-7", "src-7", FacetType.GENRE.name, "Science Fiction")
         }
         assertEquals(FacetType.GENRE, filtered.facetType)
         assertEquals("Science Fiction", filtered.facetValue)

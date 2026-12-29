@@ -11,7 +11,7 @@ object NoOp {
     val playlistAdvanceUnavailable: (String, String) -> Unit = { _, _ -> }
 
     /** Facet navigation is not available in the Downloads context — there is no library tab to drill into. */
-    val facetNavUnavailableInDownloads: (String, FacetType, String) -> Unit = { _, _, _ -> }
+    val facetNavUnavailableInDownloads: (String, String, FacetType, String) -> Unit = { _, _, _, _ -> }
 
     /** Series navigation is not available in the Downloads context — there is no library tab to navigate to. */
     val seriesNavUnavailableInDownloads: (String, String, String) -> Unit = { _, _, _ -> }

@@ -22,7 +22,7 @@ sealed interface NavigationIntent {
     data class OpenSeriesDetail(val libraryId: String, val seriesId: String, val seriesName: String) : NavigationIntent
     data class OpenCollectionDetail(val libraryId: String, val collectionId: String, val collectionName: String) : NavigationIntent
     data class ShowAnnotationSearch(val libraryId: String, val query: String) : NavigationIntent
-    data class OpenFilteredBooks(val libraryId: String, val facetType: FacetType, val facetValue: String) : NavigationIntent
+    data class OpenFilteredBooks(val libraryId: String, val sourceId: String, val facetType: FacetType, val facetValue: String) : NavigationIntent
     data object Back : NavigationIntent
 }
 
@@ -64,6 +64,6 @@ fun reduceNavStack(
     is NavigationIntent.ShowAnnotationSearch ->
         currentStack + LibraryNav.AnnotationSearch(intent.libraryId, intent.query)
     is NavigationIntent.OpenFilteredBooks ->
-        currentStack + LibraryNav.FilteredBooks(intent.libraryId, intent.facetType, intent.facetValue)
+        currentStack + LibraryNav.FilteredBooks(intent.libraryId, intent.sourceId, intent.facetType, intent.facetValue)
     NavigationIntent.Back -> currentStack.dropLast(1)
 }

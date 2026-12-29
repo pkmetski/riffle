@@ -1493,15 +1493,17 @@ private fun iosLibraryModule(
             tokenStorage = get(),
         )
     }
-    // (libraryId, facetType, facetValue) — the three route args Android's
-    // `filtered_books/{libraryId}/{facetType}/{facetValue}` carries. The facet type travels as
-    // its enum name because that is what the ViewModel parses on both hosts.
+    // (libraryId, sourceId, facetType, facetValue) — the route args Android's
+    // `filtered_books/{libraryId}/{sourceId}/{facetType}/{facetValue}` carries. The facet type
+    // travels as its enum name because that is what the ViewModel parses on both hosts. sourceId
+    // scopes the facet to the item's own Source so the aggregated Riffle view resolves matches.
     factory { params ->
         FilteredBooksViewModel(
             savedStateHandle = filteredBooksSavedStateHandle(
                 libraryId = params.get(0),
-                facetType = params.get(1),
-                facetValue = params.get(2),
+                sourceId = params.get(1),
+                facetType = params.get(2),
+                facetValue = params.get(3),
             ),
             libraryObserver = get(),
             sourceRepository = get(),
@@ -1562,11 +1564,13 @@ private fun annotationSearchSavedStateHandle(
  */
 private fun filteredBooksSavedStateHandle(
     libraryId: String,
+    sourceId: String,
     facetType: String,
     facetValue: String,
 ): SavedStateHandle = SavedStateHandle(
     mapOf(
         FilteredBooksViewModel.ROUTE_ARG_LIBRARY_ID to libraryId,
+        FilteredBooksViewModel.ROUTE_ARG_SOURCE_ID to sourceId,
         FilteredBooksViewModel.ROUTE_ARG_FACET_TYPE to facetType,
         FilteredBooksViewModel.ROUTE_ARG_FACET_VALUE to facetValue.urlFormEncode(),
     ),
