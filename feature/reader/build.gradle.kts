@@ -40,5 +40,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.jsoup)
         }
+        iosTest.dependencies {
+            // The real iOS Room database, so annotation repairs are tested against the store iOS ships.
+            implementation(project(":core:database"))
+        }
     }
 }

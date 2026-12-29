@@ -66,6 +66,16 @@ class CfiChapterDocumentTest {
     }
 
     @Test
+    fun footnotesMatchTheCfisEpubJsWritesAndReads() {
+        assertMatchesEpubJs(footnotes, footnotesEpubJsVectors)
+    }
+
+    @Test
+    fun selfClosedAnchorHeadingMatchesTheCfisEpubJsWritesAndReads() {
+        assertMatchesEpubJs(headingWithSelfClosedAnchor, headingEpubJsVectors)
+    }
+
+    @Test
     fun whitespaceBeforeTheTextCountsInTheSlotOffset() {
         val document = CfiChapterDocument(footnotes)
 
@@ -124,6 +134,48 @@ class CfiChapterDocumentTest {
 
     // An HTML parse nests <em> inside the self-closed anchor; the file has it as a sibling.
     private val headingWithSelfClosedAnchor = xhtml("<p>Opening.</p><h2><a id=\"part_2\"/><em>Part Two</em></h2>")
+
+    private fun assertMatchesEpubJs(chapter: String, vectors: List<Pair<Long, String>>) {
+        val document = CfiChapterDocument(chapter)
+        vectors.forEach { (char, path) ->
+            assertEquals(path, document.docPathAtChar(char), "write char $char")
+            assertEquals(char, document.standardCharAt(path), "read $path")
+        }
+    }
+
+    // Written by epub.js 0.3.93 (Audiobookshelf's CFI code) for the first, middle and last char of each slot.
+    private val footnotesEpubJsVectors = listOf(
+        0L to "/4/2[pgepubid00060]/2/1:0",
+        4L to "/4/2[pgepubid00060]/2/1:4",
+        8L to "/4/2[pgepubid00060]/2/1:8",
+        9L to "/4/2[pgepubid00060]/4/4/1:0",
+        10L to "/4/2[pgepubid00060]/4/4/1:1",
+        11L to "/4/2[pgepubid00060]/4/4/1:2",
+        12L to "/4/2[pgepubid00060]/4/5:0",
+        54L to "/4/2[pgepubid00060]/4/5:42",
+        96L to "/4/2[pgepubid00060]/4/5:84",
+        97L to "/4/2[pgepubid00060]/6/4/1:0",
+        98L to "/4/2[pgepubid00060]/6/4/1:1",
+        99L to "/4/2[pgepubid00060]/6/4/1:2",
+        100L to "/4/2[pgepubid00060]/6/5:0",
+        118L to "/4/2[pgepubid00060]/6/5:18",
+        136L to "/4/2[pgepubid00060]/6/5:36",
+        137L to "/4/2[pgepubid00060]/6/6/1:0",
+        142L to "/4/2[pgepubid00060]/6/6/1:5",
+        146L to "/4/2[pgepubid00060]/6/6/1:9",
+        147L to "/4/2[pgepubid00060]/6/7:0",
+        185L to "/4/2[pgepubid00060]/6/7:38",
+        222L to "/4/2[pgepubid00060]/6/7:75",
+    )
+
+    private val headingEpubJsVectors = listOf(
+        0L to "/4/2/1:0",
+        4L to "/4/2/1:4",
+        7L to "/4/2/1:7",
+        8L to "/4/4/4/1:0",
+        12L to "/4/4/4/1:4",
+        15L to "/4/4/4/1:7",
+    )
 
     private fun xhtml(body: String) =
         """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>$body</body></html>"""
