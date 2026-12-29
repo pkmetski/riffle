@@ -8,6 +8,7 @@ import com.riffle.feature.source.ui.generated.resources.Res
 import com.riffle.feature.source.ui.generated.resources.ic_source_audiobookshelf
 import com.riffle.feature.source.ui.generated.resources.ic_source_chitanka
 import com.riffle.feature.source.ui.generated.resources.ic_source_gutenberg
+import com.riffle.feature.source.ui.generated.resources.ic_source_kavita
 import com.riffle.feature.source.ui.generated.resources.ic_source_local_files
 import com.riffle.feature.source.ui.generated.resources.ic_source_radio_es
 import com.riffle.feature.source.ui.generated.resources.ic_source_storyteller
@@ -208,6 +209,20 @@ class SourceIconResolverTest {
     fun `type-only faviconUrlFor returns fixed CDN url for RADIO_ES without a server url`() {
         val url = SourceIconResolver.faviconUrlFor(SourceType.RADIO_ES)
         assertEquals("https://www.radio.es/assets/fav/favicon-48x48.png", url)
+    }
+
+    @Test
+    fun `favicon URL for a configured Kavita source is null so the switcher renders the bundled logo`() {
+        val url = SourceIconResolver.faviconUrlFor(
+            source(type = SourceType.KAVITA, url = "https://kavita.example.com"),
+        )
+        assertNull(url)
+    }
+
+    @Test
+    fun `fallback drawable for Kavita source is the Kavita logo`() {
+        val res = SourceIconResolver.fallbackDrawableFor(source(type = SourceType.KAVITA))
+        assertEquals(Res.drawable.ic_source_kavita, res)
     }
 
     @Test
