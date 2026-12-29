@@ -8,7 +8,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.riffle.core.domain.comic.BookComicFormattingOverrides
+import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.core.domain.comic.ComicFormattingPreferences
+import com.riffle.core.domain.comic.ComicLook
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.settings.ui.panels.ComicFormattingSheet
 import kotlin.test.Test
@@ -43,9 +45,49 @@ class ComicFormattingSheetTest {
             )
         }
         onNodeWithText("Background").assertExists()
+        onNodeWithText("Comic look").assertExists()
         onNodeWithText("Panel View").assertExists()
         onNodeWithText("Panel Overflow").assertExists()
         onNodeWithText("On-screen info").assertExists()
+    }
+
+    @Test
+    fun selectingIntensityEmitsLookAndIntensity() = runComposeUiTest {
+        val updates = mutableListOf<BookComicFormattingOverrides>()
+        setContent {
+            ComicFormattingSheet(
+                formatting = ComicFormattingPreferences(comicLook = ComicLook.OFF, comicEffectIntensity = ComicEffectIntensity.OFF),
+                hasBookOverrides = false,
+                onUpdate = { updates += it },
+                onReset = {},
+                onDismiss = {},
+            )
+        }
+        onNodeWithTag(TestTags.comicEffectIntensityOption(ComicEffectIntensity.MEDIUM.name)).performScrollTo().performClick()
+        assertEquals(1, updates.size)
+        assertEquals(ComicEffectIntensity.MEDIUM, updates[0].comicEffectIntensity)
+        assertEquals(ComicLook.HALFTONE, updates[0].comicLook, "picking an intensity must enable the look")
+        assertNull(updates[0].panelViewOn, "panelViewOn must not be set")
+        assertNull(updates[0].backgroundTheme, "backgroundTheme must not be set")
+    }
+
+    @Test
+    fun selectingOffEmitsLookOffAndIntensityOff() = runComposeUiTest {
+        val updates = mutableListOf<BookComicFormattingOverrides>()
+        setContent {
+            ComicFormattingSheet(
+                formatting = ComicFormattingPreferences(comicLook = ComicLook.HALFTONE, comicEffectIntensity = ComicEffectIntensity.MEDIUM),
+                hasBookOverrides = false,
+                onUpdate = { updates += it },
+                onReset = {},
+                onDismiss = {},
+            )
+        }
+        onNodeWithTag(TestTags.comicEffectIntensityOption(ComicEffectIntensity.OFF.name)).performScrollTo().performClick()
+        assertEquals(1, updates.size)
+        assertEquals(ComicEffectIntensity.OFF, updates[0].comicEffectIntensity)
+        assertEquals(ComicLook.OFF, updates[0].comicLook, "picking Off must disable the look")
+        assertNull(updates[0].panelViewOn, "panelViewOn must not be set")
     }
 
     @Test

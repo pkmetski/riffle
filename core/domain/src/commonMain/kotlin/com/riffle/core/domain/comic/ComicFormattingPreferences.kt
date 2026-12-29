@@ -32,6 +32,8 @@ data class ComicFormattingPreferences(
     val panelAnimationSpeedMs: Int = 250,
     val showChapterMap: Boolean = false,
     val showPageProgress: Boolean = false,
+    val comicLook: ComicLook = ComicLook.OFF,
+    val comicEffectIntensity: ComicEffectIntensity = ComicEffectIntensity.OFF,
 )
 
 data class BookComicFormattingOverrides(
@@ -41,6 +43,8 @@ data class BookComicFormattingOverrides(
     val panelAnimationSpeedMs: Int? = null,
     val showChapterMap: Boolean? = null,
     val showPageProgress: Boolean? = null,
+    val comicLook: ComicLook? = null,
+    val comicEffectIntensity: ComicEffectIntensity? = null,
 ) {
     fun applyTo(global: ComicFormattingPreferences) = global.copy(
         backgroundTheme = (backgroundTheme ?: global.backgroundTheme).asComicBackgroundTheme(),
@@ -49,9 +53,12 @@ data class BookComicFormattingOverrides(
         panelAnimationSpeedMs = panelAnimationSpeedMs ?: global.panelAnimationSpeedMs,
         showChapterMap = showChapterMap ?: global.showChapterMap,
         showPageProgress = showPageProgress ?: global.showPageProgress,
+        comicLook = comicLook ?: global.comicLook,
+        comicEffectIntensity = comicEffectIntensity ?: global.comicEffectIntensity,
     )
 
     fun isEmpty() = backgroundTheme == null &&
         panelViewOn == null && panelOverflow == null && panelAnimationSpeedMs == null &&
-        showChapterMap == null && showPageProgress == null
+        showChapterMap == null && showPageProgress == null && comicLook == null &&
+        comicEffectIntensity == null
 }

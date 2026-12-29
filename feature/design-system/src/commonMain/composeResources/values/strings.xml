@@ -88,6 +88,12 @@
     <string name="ui_close">Close</string>
     <string name="ui_close_readaloud">Close readaloud</string>
     <string name="ui_collapse">Collapse</string>
+    <string name="ui_comic_look">Comic look</string>
+    <string name="ui_comic_look_description">Give comic pages an aged, printed look</string>
+    <string name="ui_comic_effect_intensity_off">Off</string>
+    <string name="ui_comic_effect_intensity_low">Low</string>
+    <string name="ui_comic_effect_intensity_medium">Medium</string>
+    <string name="ui_comic_effect_intensity_high">High</string>
     <string name="ui_current_page_and_remaining_pages">Current page and remaining pages</string>
     <string name="ui_cuts_oversized_panels_in_half">Cuts oversized panels in half and shows each half as its own page</string>
     <string name="ui_dark">Dark</string>

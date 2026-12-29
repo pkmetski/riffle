@@ -5,6 +5,8 @@ import com.riffle.core.database.BookComicFormattingPreferencesEntity
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.core.domain.comic.BookComicFormattingOverrides
 import com.riffle.core.domain.comic.BookComicFormattingPreferencesStore
+import com.riffle.core.domain.comic.ComicEffectIntensity
+import com.riffle.core.domain.comic.ComicLook
 import com.riffle.core.domain.comic.PanelOverflowBehavior
 import com.riffle.core.domain.comic.asComicBackgroundTheme
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +39,8 @@ class BookComicFormattingPreferencesStoreImpl constructor(
                 panelAnimationSpeedMs = overrides.panelAnimationSpeedMs,
                 showChapterMap = overrides.showChapterMap,
                 showPageProgress = overrides.showPageProgress,
+                comicLook = overrides.comicLook?.name,
+                comicEffectIntensity = overrides.comicEffectIntensity?.name,
             )
         )
     }
@@ -57,5 +61,11 @@ class BookComicFormattingPreferencesStoreImpl constructor(
         panelAnimationSpeedMs = panelAnimationSpeedMs,
         showChapterMap = showChapterMap,
         showPageProgress = showPageProgress,
+        comicLook = comicLook?.let {
+            runCatching { ComicLook.valueOf(it) }.getOrNull()
+        },
+        comicEffectIntensity = comicEffectIntensity?.let {
+            runCatching { ComicEffectIntensity.valueOf(it) }.getOrNull()
+        },
     )
 }

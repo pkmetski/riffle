@@ -20,8 +20,12 @@ import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.comic.BookComicFormattingOverrides
 import com.riffle.core.domain.comic.ComicBackgroundThemeChoices
 import com.riffle.core.domain.comic.ComicFormattingPreferences
+import com.riffle.core.domain.comic.asComicLook
+import com.riffle.core.domain.comic.comicEffectSelection
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.designsystem.generated.resources.ui_background
+import com.riffle.feature.designsystem.generated.resources.ui_comic_look
+import com.riffle.feature.designsystem.generated.resources.ui_comic_look_description
 import com.riffle.feature.designsystem.generated.resources.ui_current_page_and_remaining_pages
 import com.riffle.feature.designsystem.generated.resources.ui_frame_one_panel_at_a_time_in_reading_order
 import com.riffle.feature.designsystem.generated.resources.ui_how_to_handle_panels_that_are_too_wide_or_tall_to_zoom_into_usefully
@@ -147,6 +151,24 @@ fun ComicFormattingSheet(
                     )
                 },
             )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            Text(
+                text = stringResource(DsRes.string.ui_comic_look),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            )
+            Text(
+                text = stringResource(DsRes.string.ui_comic_look_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+            ComicEffectIntensitySelector(
+                selected = comicEffectSelection(formatting.comicLook, formatting.comicEffectIntensity),
+                onSelect = { onUpdate(BookComicFormattingOverrides(comicEffectIntensity = it, comicLook = it.asComicLook())) },
+            )
+
             HorizontalDivider()
             TextButton(
                 onClick = onReset,

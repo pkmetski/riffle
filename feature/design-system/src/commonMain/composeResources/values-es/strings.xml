@@ -46,6 +46,12 @@
     <string name="ui_close">Cerrar</string>
     <string name="ui_close_readaloud">Cerrar lectura en voz alta</string>
     <string name="ui_collapse">Contraer</string>
+    <string name="ui_comic_look">Estilo de cómic</string>
+    <string name="ui_comic_look_description">Da a las páginas un aspecto impreso y envejecido</string>
+    <string name="ui_comic_effect_intensity_off">Desactivado</string>
+    <string name="ui_comic_effect_intensity_low">Baja</string>
+    <string name="ui_comic_effect_intensity_medium">Media</string>
+    <string name="ui_comic_effect_intensity_high">Alta</string>
     <string name="ui_current_page_and_remaining_pages">Página actual y páginas restantes</string>
     <string name="ui_cuts_oversized_panels_in_half">Divide los paneles demasiado grandes por la mitad y muestra cada mitad como una página propia</string>
     <string name="ui_dark">Oscuro</string>

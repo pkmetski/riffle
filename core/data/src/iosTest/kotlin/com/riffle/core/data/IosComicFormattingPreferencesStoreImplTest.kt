@@ -1,7 +1,9 @@
 package com.riffle.core.data
 
 import com.riffle.core.domain.ReaderTheme
+import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.core.domain.comic.ComicFormattingPreferences
+import com.riffle.core.domain.comic.ComicLook
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSUserDefaults
@@ -18,7 +20,7 @@ import kotlin.test.assertEquals
  */
 class IosComicFormattingPreferencesStoreImplTest {
 
-    private val testKeys = listOf("background_theme")
+    private val testKeys = listOf("background_theme", "comic_look", "comic_effect_intensity")
 
     @BeforeTest
     fun setUp() {
@@ -60,5 +62,29 @@ class IosComicFormattingPreferencesStoreImplTest {
         val store = buildStore()
         store.update(ComicFormattingPreferences(backgroundTheme = ReaderTheme.Auto))
         assertEquals(ReaderTheme.Auto, store.preferences.first().backgroundTheme)
+    }
+
+    @Test
+    fun comicLookRoundTripsOnIos() = runTest {
+        val store = buildStore()
+        store.update(ComicFormattingPreferences(comicLook = ComicLook.HALFTONE))
+        assertEquals(ComicLook.HALFTONE, store.preferences.first().comicLook)
+    }
+
+    @Test
+    fun comicLookDefaultsToOffOnIos() = runTest {
+        assertEquals(ComicLook.OFF, buildStore().preferences.first().comicLook)
+    }
+
+    @Test
+    fun comicEffectIntensityRoundTripsOnIos() = runTest {
+        val store = buildStore()
+        store.update(ComicFormattingPreferences(comicEffectIntensity = ComicEffectIntensity.HIGH))
+        assertEquals(ComicEffectIntensity.HIGH, store.preferences.first().comicEffectIntensity)
+    }
+
+    @Test
+    fun comicEffectIntensityDefaultsToOffOnIos() = runTest {
+        assertEquals(ComicEffectIntensity.OFF, buildStore().preferences.first().comicEffectIntensity)
     }
 }

@@ -2,7 +2,9 @@ package com.riffle.core.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.riffle.core.domain.ReaderTheme
+import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.core.domain.comic.ComicFormattingPreferences
+import com.riffle.core.domain.comic.ComicLook
 import com.riffle.core.domain.comic.PanelOverflowBehavior
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -107,5 +109,39 @@ class ComicFormattingPreferencesStoreImplTest {
         store.update(ComicFormattingPreferences(panelAnimationSpeedMs = 400))
         store.update(ComicFormattingPreferences(panelAnimationSpeedMs = 250))
         assertEquals(250, store.preferences.first().panelAnimationSpeedMs)
+    }
+
+    @Test fun `comicLook defaults to OFF`() = testScope.runTest {
+        assertEquals(ComicLook.OFF, newStore().preferences.first().comicLook)
+    }
+
+    @Test fun `comicLook round-trips non-default value`() = testScope.runTest {
+        val store = newStore()
+        store.update(ComicFormattingPreferences(comicLook = ComicLook.HALFTONE))
+        assertEquals(ComicLook.HALFTONE, store.preferences.first().comicLook)
+    }
+
+    @Test fun `comicLook default OFF is stored as absent and reads back as OFF`() = testScope.runTest {
+        val store = newStore()
+        store.update(ComicFormattingPreferences(comicLook = ComicLook.HALFTONE))
+        store.update(ComicFormattingPreferences(comicLook = ComicLook.OFF))
+        assertEquals(ComicLook.OFF, store.preferences.first().comicLook)
+    }
+
+    @Test fun `comicEffectIntensity defaults to OFF`() = testScope.runTest {
+        assertEquals(ComicEffectIntensity.OFF, newStore().preferences.first().comicEffectIntensity)
+    }
+
+    @Test fun `comicEffectIntensity round-trips non-default value`() = testScope.runTest {
+        val store = newStore()
+        store.update(ComicFormattingPreferences(comicEffectIntensity = ComicEffectIntensity.HIGH))
+        assertEquals(ComicEffectIntensity.HIGH, store.preferences.first().comicEffectIntensity)
+    }
+
+    @Test fun `comicEffectIntensity default OFF is stored as absent and reads back as OFF`() = testScope.runTest {
+        val store = newStore()
+        store.update(ComicFormattingPreferences(comicEffectIntensity = ComicEffectIntensity.MEDIUM))
+        store.update(ComicFormattingPreferences(comicEffectIntensity = ComicEffectIntensity.OFF))
+        assertEquals(ComicEffectIntensity.OFF, store.preferences.first().comicEffectIntensity)
     }
 }
