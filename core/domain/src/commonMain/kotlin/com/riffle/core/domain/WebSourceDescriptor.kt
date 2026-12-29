@@ -483,9 +483,7 @@ object KavitaWebSourceDescriptor : WebSourceDescriptor {
         passwordLabel = "API Key",
     )
 
-    // Kavita renders its own bundled logo (ic_source_kavita) in every surface rather than the
-    // server's PWA favicon, so the add-source picker and the source switcher show the same mark.
-    // iconRemoteUrl stays null (base default) so SourceIcon never fetches a remote favicon.
+    // iconRemoteUrl stays null (base default) so every surface renders the bundled ic_source_kavita logo, not the server PWA favicon.
 
     /**
      * Namespace prefix stamped onto every Kavita sync namespace. Symmetric with
