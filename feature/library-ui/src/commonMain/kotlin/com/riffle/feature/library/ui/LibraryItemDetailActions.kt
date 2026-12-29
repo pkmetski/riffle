@@ -9,7 +9,7 @@ data class LibraryItemDetailActions(
     val onListen: (LibraryItem) -> Unit,
     val onReadItemAtHref: (LibraryItem, String) -> Unit,
     val onListenItemAtSec: (LibraryItem, Double) -> Unit,
-    val onFacetSelected: (libraryId: String, facet: FacetType, value: String) -> Unit,
+    val onFacetSelected: (libraryId: String, sourceId: String, facet: FacetType, value: String) -> Unit,
     val onNavigateToSeries: (libraryId: String, seriesId: String, seriesName: String) -> Unit,
     val onEditMetadata: (() -> Unit)? = null,
 )

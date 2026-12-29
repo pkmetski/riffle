@@ -33,6 +33,7 @@ sealed interface LibraryNav {
 
     data class FilteredBooks(
         val facetLibraryId: String,
+        val facetSourceId: String,
         val facetType: FacetType,
         val facetValue: String,
     ) : LibraryNav

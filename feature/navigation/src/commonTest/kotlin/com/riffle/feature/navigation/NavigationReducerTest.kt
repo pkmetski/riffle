@@ -181,11 +181,12 @@ class NavigationReducerTest {
     @Test
     fun openFilteredBooks_pushesFilteredBooks() {
         val result = reduceNavStack(
-            NavigationIntent.OpenFilteredBooks("lib-1", com.riffle.feature.library.FacetType.AUTHOR, "Tolkien"),
+            NavigationIntent.OpenFilteredBooks("lib-1", "src-1", com.riffle.feature.library.FacetType.AUTHOR, "Tolkien"),
             emptyList(),
         )
         val dest = assertIs<LibraryNav.FilteredBooks>(result.last())
         assertEquals("lib-1", dest.facetLibraryId)
+        assertEquals("src-1", dest.facetSourceId)
         assertEquals("Tolkien", dest.facetValue)
     }
 

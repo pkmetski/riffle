@@ -496,8 +496,8 @@ fun AppShell(
                             onNavigateToSeries = { libraryId, seriesId, seriesName ->
                                 rifflePush(LibraryNav.SeriesDetail(seriesId, libraryId, seriesName))
                             },
-                            onFacetSelected = { facetLibraryId, facet, value ->
-                                rifflePush(LibraryNav.FilteredBooks(facetLibraryId, facet, value))
+                            onFacetSelected = { facetLibraryId, facetSourceId, facet, value ->
+                                rifflePush(LibraryNav.FilteredBooks(facetLibraryId, facetSourceId, facet, value))
                             },
                         ),
                     )
@@ -874,8 +874,8 @@ internal fun LibraryHost(
                     onNavigateToSeries = { libId, seriesId, seriesName ->
                         push(LibraryNav.SeriesDetail(seriesId, libId, seriesName))
                     },
-                    onFacetSelected = { facetLibraryId, facet, value ->
-                        push(LibraryNav.FilteredBooks(facetLibraryId, facet, value))
+                    onFacetSelected = { facetLibraryId, facetSourceId, facet, value ->
+                        push(LibraryNav.FilteredBooks(facetLibraryId, facetSourceId, facet, value))
                     },
                     onEditMetadata = if (slots.editLocalFileMetadataDialog != null) {
                         { showEditMetadataDialog = true }
@@ -1113,10 +1113,10 @@ internal fun FilteredBooksHost(
     onItemSelected: (LibraryItem) -> Unit,
 ) {
     val koin = org.koin.mp.KoinPlatform.getKoin()
-    val key = "${destination.facetLibraryId}/${destination.facetType}/${destination.facetValue}"
+    val key = "${destination.facetLibraryId}/${destination.facetSourceId}/${destination.facetType}/${destination.facetValue}"
     val host = remember(key) { ScreenScopedViewModelHost() }
     val viewModel: FilteredBooksViewModel = remember(key) {
-        host.adopt(koin.get { parametersOf(destination.facetLibraryId, destination.facetType.name, destination.facetValue) })
+        host.adopt(koin.get { parametersOf(destination.facetLibraryId, destination.facetSourceId, destination.facetType.name, destination.facetValue) })
     }
     DisposableEffect(key) { onDispose { host.clear() } }
     FilteredBooksScreen(

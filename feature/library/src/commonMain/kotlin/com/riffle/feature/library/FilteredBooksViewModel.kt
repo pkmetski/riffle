@@ -13,6 +13,7 @@ import com.riffle.core.domain.ReadaloudLinkRepository
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.LibraryItem
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -31,6 +32,7 @@ class FilteredBooksViewModel constructor(
 ) : ViewModel() {
 
     private val libraryId: String = savedStateHandle.get<String>(ROUTE_ARG_LIBRARY_ID) ?: ""
+    private val sourceId: String = savedStateHandle.get<String>(ROUTE_ARG_SOURCE_ID) ?: ""
     val facetType: FacetType = runCatching {
         FacetType.valueOf(savedStateHandle.get<String>(ROUTE_ARG_FACET_TYPE) ?: "")
     }.getOrDefault(FacetType.AUTHOR)
@@ -40,8 +42,15 @@ class FilteredBooksViewModel constructor(
         .map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    private val facetItems: Flow<List<LibraryItem>> =
+        if (sourceId.isBlank()) {
+            libraryObserver.observeLibraryItems(libraryId)
+        } else {
+            libraryObserver.observeLibraryItemsForSource(sourceId, libraryId)
+        }
+
     val items: StateFlow<List<LibraryItem>> = combine(
-        libraryObserver.observeLibraryItems(libraryId),
+        facetItems,
         readaloudLinkRepository.observeLinkedAbsItemIds(),
         connectivityObserver.isOnline,
     ) { all, linkedIds, online ->
@@ -63,10 +72,11 @@ class FilteredBooksViewModel constructor(
 
     companion object {
         // The SavedStateHandle keys, owned by the ViewModel so Android's
-        // `filtered_books/{libraryId}/{facetType}/{facetValue}` route and the handle the iOS Koin
+        // `filtered_books/{libraryId}/{sourceId}/{facetType}/{facetValue}` route and the handle the iOS Koin
         // factory fabricates cannot drift — the same arrangement as
         // UnboundedBrowseViewModel.ROUTE_ARG_LIBRARY_ID.
         const val ROUTE_ARG_LIBRARY_ID: String = "libraryId"
+        const val ROUTE_ARG_SOURCE_ID: String = "sourceId"
         const val ROUTE_ARG_FACET_TYPE: String = "facetType"
         const val ROUTE_ARG_FACET_VALUE: String = "facetValue"
     }

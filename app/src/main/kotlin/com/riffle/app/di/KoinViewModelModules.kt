@@ -228,7 +228,7 @@ private val libraryViewModelModule = module {
     }
     viewModel { params ->
         FilteredBooksViewModel(
-            savedStateHandle = filteredBooksSavedStateHandle(params.get(0), params.get(1), params.get(2)),
+            savedStateHandle = filteredBooksSavedStateHandle(params.get(0), params.get(1), params.get(2), params.get(3)),
             libraryObserver = get(),
             sourceRepository = get(),
             tokenStorage = get(),
@@ -762,10 +762,11 @@ private val updateViewModelModule = module {
     }
 }
 
-private fun filteredBooksSavedStateHandle(libraryId: String, facetType: String, facetValue: String): SavedStateHandle =
+private fun filteredBooksSavedStateHandle(libraryId: String, sourceId: String, facetType: String, facetValue: String): SavedStateHandle =
     SavedStateHandle(
         mapOf(
             FilteredBooksViewModel.ROUTE_ARG_LIBRARY_ID to libraryId,
+            FilteredBooksViewModel.ROUTE_ARG_SOURCE_ID to sourceId,
             FilteredBooksViewModel.ROUTE_ARG_FACET_TYPE to facetType,
             FilteredBooksViewModel.ROUTE_ARG_FACET_VALUE to facetValue,
         ),
