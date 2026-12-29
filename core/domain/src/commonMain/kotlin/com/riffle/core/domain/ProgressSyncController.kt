@@ -25,13 +25,25 @@ class ProgressSyncController(
     private val _serverPositionEvents = MutableSharedFlow<ServerProgress>(extraBufferCapacity = 1)
     val serverPositionEvents: SharedFlow<ServerProgress> = _serverPositionEvents.asSharedFlow()
 
+    // The sync heartbeat fires every ~30s, and a configured peer that is unreachable (offline, or a
+    // server outage) throws on every cycle. Surface the error only on the transition INTO the failed
+    // state so an offline session shows one snackbar, not an unbounded run of identical ones.
+    private var lastCycleFailed = false
+
     fun sync(payload: SessionPayload, sourceId: String? = null) {
         scope.launch {
             when (val r = repository.runSyncCycle(itemId, payload, sourceId)) {
-                is ProgressSyncCycleResult.ServerWins -> _serverPositionEvents.tryEmit(r.serverProgress)
-                is ProgressSyncCycleResult.LocalWins -> Unit
-                is ProgressSyncCycleResult.InSync -> Unit
-                is ProgressSyncCycleResult.Offline -> Unit
+                is ProgressSyncCycleResult.ServerWins -> {
+                    lastCycleFailed = false
+                    _serverPositionEvents.tryEmit(r.serverProgress)
+                }
+                is ProgressSyncCycleResult.LocalWins -> lastCycleFailed = false
+                is ProgressSyncCycleResult.InSync -> lastCycleFailed = false
+                is ProgressSyncCycleResult.Offline -> lastCycleFailed = false
+                is ProgressSyncCycleResult.SyncFailed -> {
+                    if (!lastCycleFailed) onSyncError()
+                    lastCycleFailed = true
+                }
             }
         }
     }

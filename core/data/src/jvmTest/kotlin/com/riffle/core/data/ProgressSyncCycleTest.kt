@@ -292,7 +292,10 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `GET failure returns Offline without PATCH and leaves localUpdatedAt unchanged`() = runTest {
+    fun `GET failure returns SyncFailed without PATCH and leaves localUpdatedAt unchanged`() = runTest {
+        // A configured peer whose GET threw is now SyncFailed (surfaced to the user) rather than
+        // Offline (U-13). The invariants that matter — no PATCH, local timestamp untouched — are
+        // unchanged; only the result label distinguishes a failed sync from a no-server state.
         val positionStore = FakePositionStore(localUpdatedAt = 5_000L, lastSyncedAt = 0L)
         val api = FakeSessionApi(
             getResult = NetworkResult.Offline(IOException("unreachable"))
@@ -300,7 +303,7 @@ class ProgressSyncCycleTest {
 
         val result = buildRepo(api, positionStore).runSyncCycle("item-1", payload)
 
-        assertTrue(result is ProgressSyncCycleResult.Offline)
+        assertTrue(result is ProgressSyncCycleResult.SyncFailed)
         assertEquals(0, api.patchCallCount)
         assertEquals(null, positionStore.updatedTimestamp)
     }

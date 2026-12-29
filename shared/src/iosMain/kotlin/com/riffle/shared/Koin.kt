@@ -1246,9 +1246,11 @@ private fun iosLibraryModule(
                 httpClient = get(named("streamingHttpClient")),
                 cookieProvider = { iosOReillySessionStore.cookieHeader },
                 userAgentProvider = { IOS_DEFAULT_USER_AGENT },
+                bookPreparationProgress = get(),
             ),
         )
     }
+    single { com.riffle.core.domain.BookPreparationProgress() }
     single<CatalogRegistry> {
         DefaultCatalogRegistry(get(named("catalogFactoriesBySourceType")), get())
     }

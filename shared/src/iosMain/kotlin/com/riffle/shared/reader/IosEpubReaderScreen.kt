@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -95,6 +96,7 @@ import com.riffle.core.models.TocEntry
 import com.riffle.core.models.isStorytellerService
 import com.riffle.feature.designsystem.RiffleIcons
 import com.riffle.feature.designsystem.TestTags
+import com.riffle.feature.designsystem.generated.resources.ui_could_not_sync_reading_progress
 import com.riffle.feature.designsystem.generated.resources.ui_readaloud
 import com.riffle.feature.downloads.formatBytesOrUnknown
 import com.riffle.feature.player.ui.ReadaloudDownloadDialog
@@ -181,8 +183,10 @@ import com.riffle.feature.reader.ui.FootnotePopup
 import com.riffle.feature.reader.ui.NoteEditorSheet
 import com.riffle.feature.reader.ui.NoteOnlyPopup
 import com.riffle.feature.reader.ui.PullChip
+import com.riffle.feature.reader.ui.ReaderLoadingIndicator
 import com.riffle.feature.reader.ui.ReaderTopBar
 import com.riffle.feature.reader.ui.ReturnToPositionCard
+import com.riffle.feature.reader.ui.ShareHighlightsAction
 import com.riffle.feature.reader.ui.SharedAnnotationsPanel
 import com.riffle.feature.reader.ui.SharedSearchTopBar
 import com.riffle.feature.reader.ui.annotationSheetLabels
@@ -190,10 +194,15 @@ import com.riffle.feature.reader.ui.cadenceHudLabels
 import com.riffle.feature.reader.ui.chapterMapProgressLabelTemplates
 import com.riffle.feature.reader.ui.readerPalette
 import com.riffle.feature.reader.ui.readerSwatchBackdropColor
+import com.riffle.feature.reader.ui.shouldShowAutoScrollToggle
 import com.riffle.feature.reader.ui.speedHudLabels
 import com.riffle.feature.reader.weightedRailCursorPosition
+import com.riffle.feature.settings.ui.readersettings.ReaderSettingsSheet
 import com.riffle.feature.settings.ui.readersettings.TocPanel
+import com.riffle.feature.settings.ui.readersettings.formatting.RenderCapabilities
 import com.riffle.feature.source.ui.CornerBookmarkIndicator
+import com.riffle.feature.source.ui.RiffleSnackbarHost
+import com.riffle.feature.source.ui.rememberTransientMessages
 import com.riffle.shared.generated.resources.Res
 import com.riffle.shared.generated.resources.ui_could_not_download_book
 import com.riffle.shared.generated.resources.ui_error
@@ -250,6 +259,7 @@ fun EpubReaderScreen(
     val catalogRegistry = koinInject<CatalogRegistry>()
     val positionStore = koinInject<ReadingPositionStore>()
     val sessionRepository = koinInject<ReadingSessionRepository>()
+    val bookPreparationProgress = koinInject<com.riffle.core.domain.BookPreparationProgress>()
     val updateReadingProgress = koinInject<UpdateReadingProgress>()
     val formattingPreferencesStore = koinInject<FormattingPreferencesStore>()
     val bookFormattingPreferencesStore = koinInject<BookFormattingPreferencesStore>()
@@ -271,6 +281,23 @@ fun EpubReaderScreen(
     val elidedPdfBridge = koinInject<IosElidedPdfBridge>()
     val highlightsResumeStore = koinInject<HighlightsResumeStore>()
     val tocRepository = koinInject<TocRepository>()
+    // Determinate "Preparing book… N / M" progress for sources that build the book on open
+    // (O'Reilly); null for instant opens → plain spinner. Same signal Android reads (U-14).
+    val bookPreparation by bookPreparationProgress.state.collectAsState()
+    // Transient "Could not sync reading progress" surface — same message Android shows when a
+    // configured peer's sync fails (U-13).
+    val messages = rememberTransientMessages()
+    val syncErrorText = stringResource(DsRes.string.ui_could_not_sync_reading_progress)
+    // The ~30s heartbeat keeps failing while a configured peer is unreachable; show the error only on
+    // the transition into failure so an offline session shows one snackbar, not an endless run (U-13).
+    val lastSyncFailed = remember { arrayOf(false) }
+    // Ko-fi nudge: dismissal is sticky for the open book (survives recomposition and state
+    // restoration), matching Android's VM-scoped guard rather than a transient local flag (U-21).
+    var koFiShown by rememberSaveable(item.id) { mutableStateOf(false) }
+    var koFiDismissed by rememberSaveable(item.id) { mutableStateOf(false) }
+    // Masks the load/snap transition during a cross-resource jump so the user sees a brief page-colour
+    // blank rather than a flash of the wrong chapter — the iOS twin of Android's READER_NAV_COVER (U-19).
+    var navigating by remember { mutableStateOf(false) }
     // Landscape flag — derived from the Compose container so it updates on rotation.
     val containerSize = LocalWindowInfo.current.containerSize
     val isLandscape = containerSize.width > containerSize.height
@@ -847,7 +874,18 @@ fun EpubReaderScreen(
     // chapter before the one they asked for.
     val goTo: suspend (NavigatorNavigationTarget) -> Unit = { target ->
         boundaryPolicy.suppressUntilTheReaderLeavesTheBoundary()
-        navigator.navigateTo(target)
+        // Cover only a cross-resource jump (where the load/snap flash happens); a same-chapter jump
+        // is instant and needs no mask. Href-targeted jumps (TOC, chapter-map, search, back-links)
+        // carry the destination href; locator-targeted jumps (background sync/resume) do not cover,
+        // matching Android.
+        val cover = shouldCoverNavJump(navigator.snapshotPosition()?.href, target)
+        if (cover) navigating = true
+        try {
+            navigator.navigateTo(target)
+            if (cover) delay(NAV_COVER_SETTLE_MS)
+        } finally {
+            if (cover) navigating = false
+        }
     }
     LaunchedEffect(resolvedPrefs) {
         effectivePrefsFlow.value = resolvedPrefs ?: FormattingPreferences()
@@ -1159,11 +1197,17 @@ fun EpubReaderScreen(
                 progression = pos.progression,
                 positionCounts = spineRef.value.positionCounts,
             )
-            sessionRepository.runSyncCycle(
+            val result = sessionRepository.runSyncCycle(
                 item.id,
                 SessionPayload(ebookLocation = pos.locatorJson, ebookProgress = progress),
                 item.sourceId,
             )
+            if (result is com.riffle.core.models.ProgressSyncCycleResult.SyncFailed) {
+                if (!lastSyncFailed[0]) messages.show(syncErrorText)
+                lastSyncFailed[0] = true
+            } else {
+                lastSyncFailed[0] = false
+            }
         })
     }
 
@@ -1638,7 +1682,13 @@ fun EpubReaderScreen(
                             ebookLocation = position.locatorJson,
                             ebookProgress = closeProgress,
                         )
-                        sessionRepository.runSyncCycle(item.id, payload, item.sourceId)
+                        val closeResult = sessionRepository.runSyncCycle(item.id, payload, item.sourceId)
+                        if (closeResult is com.riffle.core.models.ProgressSyncCycleResult.SyncFailed) {
+                            if (!lastSyncFailed[0]) messages.show(syncErrorText)
+                            lastSyncFailed[0] = true
+                        } else {
+                            lastSyncFailed[0] = false
+                        }
                     }
                 }
             }
@@ -1658,12 +1708,23 @@ fun EpubReaderScreen(
                 )
             }
             localPath == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.testTag(TestTags.READER_LOADING))
+                ReaderLoadingIndicator(preparation = bookPreparation?.let { it.done to it.total })
             }
             else -> UIKitViewController(
                 factory = { bridge.viewController() },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().testTag(TestTags.READER_READY),
                 update = {},
+            )
+        }
+
+        // Masks the load/snap transition during a cross-resource jump. Drawn above the reader; the
+        // page colour makes it read as a brief blank rather than a flash of the wrong page (U-19).
+        if (navigating) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background((resolvedPrefs ?: FormattingPreferences()).theme.readerPalette.background)
+                    .testTag(TestTags.READER_NAV_COVER),
             )
         }
 
@@ -1737,14 +1798,19 @@ fun EpubReaderScreen(
             title = item.title,
             isReady = localPath != null,
             onBack = onBack,
-            onSearch = { searchController.openSearch(); tocOpen = false; annotationsPanelOpen = false },
-            onToc = { tocOpen = !tocOpen; searchController.closeSearch(); annotationsPanelOpen = false },
-            onAnnotations = { annotationsPanelOpen = !annotationsPanelOpen; tocOpen = false; searchController.closeSearch() },
+            // Mutual exclusion matches Android's VM exactly (U-35): opening the TOC closes the
+            // annotations panel and vice-versa; search is independent and neither opens nor closes
+            // the other two. iOS previously also coupled search into the exclusion.
+            onSearch = { searchController.openSearch() },
+            onToc = { tocOpen = !tocOpen; annotationsPanelOpen = false },
+            onAnnotations = { annotationsPanelOpen = !annotationsPanelOpen; tocOpen = false },
             onFormat = { settingsOpen = true },
             extraActions = {
                 if (prefsForChrome != null &&
-                    prefsForChrome.showAutoScroll &&
-                    prefsForChrome.orientation != ReaderOrientation.Horizontal
+                    shouldShowAutoScrollToggle(
+                        prefsForChrome.showAutoScroll,
+                        prefsForChrome.effectiveOrientation(isLandscape),
+                    )
                 ) {
                     AutoScrollToggleIcon(
                         isRunning = autoScrollState is AutoScrollState.Running,
@@ -1807,45 +1873,32 @@ fun EpubReaderScreen(
                 // Share-as-PDF: matches Android order (AutoScroll → Cadence → Readaloud → Share).
                 if (shouldShowShareHighlights(source)) {
                     var isPdfExporting by remember { mutableStateOf(false) }
-                    androidx.compose.material3.IconButton(
-                        onClick = {
-                            if (!isPdfExporting) {
-                                isPdfExporting = true
-                                val chapters = buildChapterElisionsFromAnnotations(highlightsAnnotations)
-                                // Use the data-URIs cached at open time so figures appear in the PDF.
-                                val bookBodyFont = highlightsAnnotations
-                                    .mapNotNull { it.originFontFamily?.ifBlank { null } }
-                                    .groupingBy { it }
-                                    .eachCount()
-                                    .maxByOrNull { it.value }
-                                    ?.key
-                                val html = buildCombinedHtml(
-                                    chapters = chapters,
-                                    bookTitle = item.title,
-                                    figureBytesByHref = highlightsDataUriByHref,
-                                    publisherFontFaceCss = highlightsPublisherFontFaceCss,
-                                    bookBodyFontFamily = bookBodyFont,
-                                )
-                                val fileName = buildPdfFileName(item.title, item.id)
-                                elidedPdfBridge.exportAndShare(html, fileName) {
-                                    isPdfExporting = false
-                                }
+                    ShareHighlightsAction(
+                        isExporting = isPdfExporting,
+                        contentDescription = null,
+                        onShare = {
+                            isPdfExporting = true
+                            val chapters = buildChapterElisionsFromAnnotations(highlightsAnnotations)
+                            // Use the data-URIs cached at open time so figures appear in the PDF.
+                            val bookBodyFont = highlightsAnnotations
+                                .mapNotNull { it.originFontFamily?.ifBlank { null } }
+                                .groupingBy { it }
+                                .eachCount()
+                                .maxByOrNull { it.value }
+                                ?.key
+                            val html = buildCombinedHtml(
+                                chapters = chapters,
+                                bookTitle = item.title,
+                                figureBytesByHref = highlightsDataUriByHref,
+                                publisherFontFaceCss = highlightsPublisherFontFaceCss,
+                                bookBodyFontFamily = bookBodyFont,
+                            )
+                            val fileName = buildPdfFileName(item.title, item.id)
+                            elidedPdfBridge.exportAndShare(html, fileName) {
+                                isPdfExporting = false
                             }
                         },
-                        modifier = Modifier.testTag(TestTags.READER_SHARE_HIGHLIGHTS),
-                    ) {
-                        if (isPdfExporting) {
-                            androidx.compose.material3.CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            androidx.compose.material3.Icon(
-                                imageVector = RiffleIcons.Share,
-                                contentDescription = null,
-                            )
-                        }
-                    }
+                    )
                 }
             },
         )
@@ -2224,7 +2277,9 @@ fun EpubReaderScreen(
         }
 
         // Shared TOC panel (same ModalBottomSheet Android's reader uses).
-        if (tocOpen && tocEntries.isNotEmpty()) {
+        // Open whenever requested, even with no entries — the shared TocPanel renders an empty state
+        // rather than silently doing nothing, matching Android (U-18).
+        if (tocOpen) {
             val tocActiveHref = activeTocHref(locatorHref, lastTocNavigatedHref)
             TocPanel(
                 entries = tocEntries,
@@ -2324,7 +2379,9 @@ fun EpubReaderScreen(
                 }
         }
         val showReadaloudUi = readaloudOpen && source != ReaderSource.Highlights
-        val showRailOverlay = prefs != null && chapterMap.segments.isNotEmpty() && chapterMapVisible(prefs)
+        // Gate matches Android (source of truth): visible whenever ready + chapterMapVisible, with
+        // no extra "segments non-empty" condition (U-34).
+        val showRailOverlay = prefs != null && chapterMapVisible(prefs)
         if (showReadaloudUi || showRailOverlay) {
             Column(
                 modifier = Modifier
@@ -2364,14 +2421,9 @@ fun EpubReaderScreen(
                             onNextChapter = readaloudSession::nextChapter,
                             onSpeedChange = readaloudSession::setSpeed,
                             onClose = readaloudSession::closeReadaloud,
-                            onSwitchToAudiobook = if (readaloudAudiobookItemId != null) {
-                                {
-                                    readaloudSession.prepareAudiobookHandoff()
-                                    showAudiobookOverlay = true
-                                }
-                            } else {
-                                null
-                            },
+                            // No in-player "switch to audiobook" button — matches Android (U-15);
+                            // the swipe-up ReadaloudPeek above is the handoff affordance on both.
+                            onSwitchToAudiobook = null,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -2426,8 +2478,17 @@ fun EpubReaderScreen(
 
         KoFiNudgeOverlay(
             positionFlow = navigator.positionFlow,
+            shown = koFiShown && !koFiDismissed,
+            onTrigger = { if (!koFiDismissed) koFiShown = true },
+            onDismiss = {
+                koFiShown = false
+                koFiDismissed = true
+            },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        // "Could not sync reading progress" transient surface (U-13).
+        RiffleSnackbarHost(messages)
 
         // Word lookup sheet.
         lookupTarget?.let { target ->
@@ -2445,8 +2506,9 @@ fun EpubReaderScreen(
             val storedForSettings = storedPrefs
             if (storedForSettings != null) {
                 val effectiveForSettings = bookOverrides.applyTo(storedForSettings)
-                IosReaderSettingsSheet(
+                ReaderSettingsSheet(
                     prefs = effectiveForSettings,
+                    capabilities = RenderCapabilities.EPUB,
                     hasBookOverrides = !bookOverrides.isEmpty,
                     onPrefsChange = { updated ->
                         scope.launch {
@@ -2525,6 +2587,9 @@ fun EpubReaderScreen(
  */
 private const val BOUNDARY_POLL_INTERVAL_MS = 120L
 
+// How long the nav-jump cover stays up after navigateTo, masking the cross-resource reflow.
+private const val NAV_COVER_SETTLE_MS = 250L
+
 // Maps a Compose logical-pixel dimension to a Material3-style window size class, using the same
 // breakpoints Android's WindowSizeClass uses (600 dp = Compact/Medium, 840 dp = Medium/Expanded).
 // LocalWindowInfo.containerSize is already in logical pixels on iOS (UIKit points ≈ dp).
@@ -2537,19 +2602,20 @@ private fun Int.dpToSizeClass(): SizeClass = when {
 @Composable
 private fun KoFiNudgeOverlay(
     positionFlow: kotlinx.coroutines.flow.Flow<com.riffle.feature.reader.NavigatorPosition>,
+    shown: Boolean,
+    onTrigger: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shownFlow = remember { MutableStateFlow(false) }
-    val shown by shownFlow.collectAsState()
     LaunchedEffect(Unit) {
         com.riffle.feature.designsystem.collectKoFiProgressionNudge(
             positionFlow.map { it.totalProgression },
-        ) { shownFlow.value = true }
+        ) { onTrigger() }
     }
     com.riffle.feature.designsystem.KoFiNudgeCard(
         visible = shown,
-        onNotNow = { shownFlow.value = false },
-        onSupport = { shownFlow.value = false },
+        onNotNow = onDismiss,
+        onSupport = onDismiss,
         modifier = modifier,
     )
 }

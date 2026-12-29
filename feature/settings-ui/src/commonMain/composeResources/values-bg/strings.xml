@@ -154,6 +154,7 @@
     <string name="ui_no_crashes_recorded">Няма регистрирани сривове</string>
     <string name="ui_no_device_files_found_on_the_server_yet">Все още няма файлове на устройства на сървъра.</string>
     <string name="ui_no_entries_match_current_filter">Няма записи, които съответстват на текущия филтър</string>
+    <string name="ui_no_table_of_contents">Няма съдържание за тази книга</string>
     <string name="ui_no_fully_matched_readalouds_yet">Още няма напълно свързани readaloud записи.</string>
     <string name="ui_no_log_entries_yet">Още няма записи в лога</string>
     <string name="ui_no_match_don_t_ask_again">Няма съвпадение — не питай отново</string>

@@ -852,17 +852,30 @@ internal class ChapterWebView(context: Context) : WebView(context), ChapterWebVi
             override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
                 onSelectionActiveChanged?.invoke(true)
                 menu.clear()
-                menu.add(0, MENU_COPY, 0, android.R.string.copy)
-                if (annotationsAvailable) {
-                    menu.add(0, MENU_HIGHLIGHT, 1, context.getString(com.riffle.app.R.string.ui_annotate))
-                        .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                // Same shared ordering/gating as the paged ActionMode and the iOS strip (U-23/U-24).
+                // Continuous mode has no dictionary-lookup wiring, so lookupAvailable stays false.
+                val actions = com.riffle.feature.reader.ui.selectionMenuActions(
+                    annotationsAvailable = annotationsAvailable,
+                    readaloudAvailable = readaloudAvailable,
+                    lookupAvailable = false,
+                )
+                actions.forEachIndexed { order, action ->
+                    when (action) {
+                        com.riffle.feature.reader.ui.SelectionMenuAction.Copy ->
+                            menu.add(0, MENU_COPY, order, android.R.string.copy)
+                        com.riffle.feature.reader.ui.SelectionMenuAction.Annotate ->
+                            menu.add(0, MENU_HIGHLIGHT, order, context.getString(com.riffle.app.R.string.ui_annotate))
+                                .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                        com.riffle.feature.reader.ui.SelectionMenuAction.PlayFromHere ->
+                            menu.add(0, MENU_PLAY, order, context.getString(com.riffle.app.R.string.ui_play))
+                                .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                        com.riffle.feature.reader.ui.SelectionMenuAction.Search ->
+                            menu.add(0, MENU_SEARCH, order, context.getString(com.riffle.app.R.string.ui_search))
+                        com.riffle.feature.reader.ui.SelectionMenuAction.Share ->
+                            menu.add(0, MENU_SHARE, order, context.getString(com.riffle.app.R.string.ui_share))
+                        com.riffle.feature.reader.ui.SelectionMenuAction.LookUp -> Unit
+                    }
                 }
-                if (readaloudAvailable) {
-                    menu.add(0, MENU_PLAY, 2, context.getString(com.riffle.app.R.string.ui_play))
-                        .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
-                }
-                menu.add(0, MENU_SEARCH, 3, context.getString(com.riffle.app.R.string.ui_search))
-                menu.add(0, MENU_SHARE, 4, context.getString(com.riffle.app.R.string.ui_share))
                 return true
             }
 

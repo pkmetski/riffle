@@ -155,4 +155,8 @@
     <string name="ui_could_not_sync_reading_progress">Could not sync reading progress</string>
     <string name="ui_more_options">More options</string>
     <string name="ui_update_available">Update available</string>
+    <string name="ui_oreilly_sign_in_title">Sign in to O\'Reilly</string>
+    <string name="ui_oreilly_signing_in">Signing you in…</string>
+    <string name="ui_oreilly_signing_in_sub">Securing your O\'Reilly session on this device</string>
+    <string name="ui_oreilly_sign_in_failed">Couldn\'t save your O\'Reilly session. Please try signing in again.</string>
 </resources>

@@ -114,4 +114,8 @@
     <string name="ui_more_options">Още опции</string>
     <string name="ui_update_available">Налична е актуализация</string>
     <string name="ui_reauth_banner">Сесията изтече — докоснете, за да влезете отново</string>
+    <string name="ui_oreilly_sign_in_title">Вход в O\'Reilly</string>
+    <string name="ui_oreilly_signing_in">Влизане…</string>
+    <string name="ui_oreilly_signing_in_sub">Защитаваме вашата O\'Reilly сесия на това устройство</string>
+    <string name="ui_oreilly_sign_in_failed">Неуспешно запазване на вашата O\'Reilly сесия. Опитайте отново.</string>
 </resources>

@@ -114,4 +114,8 @@
     <string name="ui_more_options">Más opciones</string>
     <string name="ui_update_available">Actualización disponible</string>
     <string name="ui_reauth_banner">Sesión expirada — toca para iniciar sesión de nuevo</string>
+    <string name="ui_oreilly_sign_in_title">Inicia sesión en O\'Reilly</string>
+    <string name="ui_oreilly_signing_in">Iniciando sesión…</string>
+    <string name="ui_oreilly_signing_in_sub">Protegiendo tu sesión de O\'Reilly en este dispositivo</string>
+    <string name="ui_oreilly_sign_in_failed">No se pudo guardar tu sesión de O\'Reilly. Inténtalo de nuevo.</string>
 </resources>

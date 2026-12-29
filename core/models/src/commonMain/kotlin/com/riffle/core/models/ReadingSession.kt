@@ -21,4 +21,9 @@ sealed class ProgressSyncCycleResult {
     data object LocalWins : ProgressSyncCycleResult()
     data object InSync : ProgressSyncCycleResult()
     data object Offline : ProgressSyncCycleResult()
+
+    // A configured peer was reached for but the network call failed (distinct from Offline, which
+    // means no source/peer is configured at all). Callers surface this to the user as a transient
+    // "could not sync" message; Offline stays silent (local-only reading).
+    data object SyncFailed : ProgressSyncCycleResult()
 }

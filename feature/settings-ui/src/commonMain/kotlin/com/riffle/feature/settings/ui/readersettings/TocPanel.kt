@@ -1,6 +1,7 @@
 package com.riffle.feature.settings.ui.readersettings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,15 +15,20 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riffle.core.models.TocEntry
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.reader.findActiveEntry
 import com.riffle.feature.reader.findActiveFlatIndex
 import com.riffle.feature.reader.flattenToc
+import com.riffle.feature.settings.ui.generated.resources.Res
+import com.riffle.feature.settings.ui.generated.resources.ui_no_table_of_contents
 import com.riffle.feature.source.ui.fadingScrollbar
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,23 +57,40 @@ fun TocPanel(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .fadingScrollbar(listState)
-                .testTag(TestTags.READER_TOC_PANEL),
-        ) {
-            items(
-                items = flat,
-                key = { row -> "${row.depth} ${row.entry.href} ${row.orderIndex}" },
-            ) { row ->
-                TocEntryRow(
-                    entry = row.entry,
-                    depth = row.depth,
-                    isActive = row.entry === activeEntry,
-                    onEntryClick = onEntryClick,
+        if (flat.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(TestTags.READER_TOC_EMPTY),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(Res.string.ui_no_table_of_contents),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 48.dp),
                 )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fadingScrollbar(listState)
+                    .testTag(TestTags.READER_TOC_PANEL),
+            ) {
+                items(
+                    items = flat,
+                    key = { row -> "${row.depth} ${row.entry.href} ${row.orderIndex}" },
+                ) { row ->
+                    TocEntryRow(
+                        entry = row.entry,
+                        depth = row.depth,
+                        isActive = row.entry === activeEntry,
+                        onEntryClick = onEntryClick,
+                    )
+                }
             }
         }
     }

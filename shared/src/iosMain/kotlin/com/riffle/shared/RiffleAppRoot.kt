@@ -109,6 +109,13 @@ fun RiffleAppRoot(content: @Composable () -> Unit) {
     }
 
     val appearance by appearanceCoordinator.resolved.collectAsState()
+    // Keep the system status bar's content colour in step with the resolved app-chrome theme —
+    // the iOS equivalent of Android's `isAppearanceLightStatusBars = !isDark` in MainActivity (U-43).
+    LaunchedEffect(appearance.appChrome) {
+        com.riffle.shared.reader.IosStatusBarBridge.setLightContent(
+            com.riffle.core.domain.appearance.statusBarUsesLightContent(appearance.appChrome),
+        )
+    }
     // iOS logged nothing at all about cover fetches, which is what made "the cover is blank
     // offline" undiagnosable there. Same reporter and same RIFFLE_COVERS line as Android.
     val coverLogger = koinInject<Logger>()

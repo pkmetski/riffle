@@ -150,7 +150,6 @@ fun AndroidOnboardingSlot(
         }
 
         AndroidOnboardingStep.OReillyLogin -> OReillyLoginScreen(
-            windowSizeClass = windowSizeClass,
             onDone = onFinished,
             onNavigateBack = { step = AndroidOnboardingStep.Picker },
         )

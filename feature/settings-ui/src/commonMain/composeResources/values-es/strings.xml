@@ -154,6 +154,7 @@
     <string name="ui_no_crashes_recorded">No se han registrado fallos</string>
     <string name="ui_no_device_files_found_on_the_server_yet">Aún no se han encontrado ficheros de dispositivos en el servidor.</string>
     <string name="ui_no_entries_match_current_filter">No hay entradas que coincidan con el filtro actual</string>
+    <string name="ui_no_table_of_contents">No hay tabla de contenidos para este libro</string>
     <string name="ui_no_fully_matched_readalouds_yet">Aún no hay readalouds completamente emparejados.</string>
     <string name="ui_no_log_entries_yet">Aún no hay entradas de registro</string>
     <string name="ui_no_match_don_t_ask_again">Sin coincidencia — no volver a preguntar</string>
