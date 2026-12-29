@@ -24,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.ContentScale
+import com.riffle.core.domain.comic.ComicLook
+import com.riffle.core.domain.comic.ComicLookRenderer
 import com.riffle.core.domain.comic.panel.PanelBinaryMask
 import com.riffle.core.domain.comic.panel.PanelReportRepository
 import com.riffle.core.domain.comic.panel.PanelSource
@@ -49,6 +52,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.SamplingMode
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -64,6 +70,9 @@ import org.jetbrains.skia.Image as SkiaImage
 private const val MAX_PAGE_DIMENSION = 4096
 private const val MAX_THUMB_DIMENSION = 256
 private const val THUMBNAIL_CACHE_SIZE = 50
+
+// See ADR 0066 — cap the CPU-baked styling resolution to keep the bake within budget.
+private const val STYLED_MAX_PAGE_DIMENSION = 2048
 private const val PREWARM_DELAY_MS = 2_000L
 
 @Suppress("ktlint:standard:function-naming")
@@ -90,8 +99,12 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
     val isImmersive by immersiveState.isImmersive.collectAsState()
     val ready by vm.state.collectAsState()
     val readyState = ready as? CbzReaderState.Ready
+    val comicLook = effectiveComicFormatting.comicLook
+    val comicIntensity = effectiveComicFormatting.comicEffectIntensity
+    val overlayStrength = comicIntensity.overlayStrength
     val effectiveThumbnailSource = readyState?.thumbnailSource ?: readyState?.imageSource
-    val pageCache = remember(readyState?.imageSource) { mutableMapOf<Int, ImageBitmap>() }
+    // Keyed on look + intensity so switching either re-bakes the page cache (thumbnails stay unstyled).
+    val pageCache = remember(readyState?.imageSource, comicLook, comicIntensity) { mutableMapOf<Int, ImageBitmap>() }
     val thumbnailCache = remember(effectiveThumbnailSource) { IosLruCache<Int, ImageBitmap>(THUMBNAIL_CACHE_SIZE) }
 
     LaunchedEffect(effectiveThumbnailSource) {
@@ -107,14 +120,14 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(currentPage, readyState) {
+    LaunchedEffect(currentPage, readyState, comicLook, comicIntensity) {
         if (readyState == null) return@LaunchedEffect
         val next = currentPage + 1
         if (next < readyState.pageCount && !pageCache.containsKey(next)) {
             withContext(Dispatchers.IO) {
                 iosDecodeWithRetry(attempts = readyState.imageSource.decodeRetries) {
                     runCatching {
-                        iosDecodeDownsampled(readyState.imageSource.imageBytes(next), MAX_PAGE_DIMENSION)
+                        iosDecodeDownsampled(readyState.imageSource.imageBytes(next), MAX_PAGE_DIMENSION, comicLook, overlayStrength)
                     }.getOrNull()
                 }
             }?.let { pageCache[next] = it }
@@ -156,7 +169,7 @@ fun CbzReaderScreen(item: LibraryItem, onBack: () -> Unit) {
     val pageContent: @Composable (Modifier, Int) -> Unit = { modifier, page ->
         val source = readyState?.imageSource
         if (source != null) {
-            IosComicPageContent(modifier = modifier, imageSource = source, pageIndex = page, cache = pageCache)
+            IosComicPageContent(modifier = modifier, imageSource = source, pageIndex = page, cache = pageCache, look = comicLook, strength = overlayStrength)
         }
     }
 
@@ -256,21 +269,23 @@ private fun IosComicPageContent(
     imageSource: com.riffle.core.domain.comic.ComicPageSource,
     pageIndex: Int,
     cache: MutableMap<Int, ImageBitmap>,
+    look: ComicLook,
+    strength: Double,
     modifier: Modifier = Modifier,
 ) {
     var state by remember(imageSource, pageIndex) { mutableStateOf<PageState>(PageState.Loading) }
 
-    LaunchedEffect(imageSource, pageIndex) {
+    LaunchedEffect(imageSource, pageIndex, look, strength) {
         val cached = cache[pageIndex]
         if (cached != null) {
             state = PageState.Loaded(cached)
             return@LaunchedEffect
         }
-        state = PageState.Loading
+        // Keep the previously-baked page visible while a re-bake runs; a real page switch resets state via remember(pageIndex).
         val result = withContext(Dispatchers.IO) {
             iosDecodeWithRetry(attempts = imageSource.decodeRetries) {
                 runCatching {
-                    iosDecodeDownsampled(imageSource.imageBytes(pageIndex), MAX_PAGE_DIMENSION)
+                    iosDecodeDownsampled(imageSource.imageBytes(pageIndex), MAX_PAGE_DIMENSION, look, strength)
                 }.getOrNull()
             }
         }
@@ -355,21 +370,65 @@ internal suspend fun <T : Any> iosDecodeWithRetry(
     return decode()
 }
 
-internal fun iosDecodeDownsampled(bytes: ByteArray, maxDimension: Int): ImageBitmap? {
+internal fun iosDecodeDownsampled(
+    bytes: ByteArray,
+    maxDimension: Int,
+    look: ComicLook = ComicLook.OFF,
+    strength: Double = ComicLookRenderer.DEFAULT_OVERLAY_STRENGTH,
+): ImageBitmap? {
     val full = SkiaImage.makeFromEncoded(bytes) ?: return null
+    val effectiveMax = if (look == ComicLook.OFF) maxDimension else minOf(maxDimension, STYLED_MAX_PAGE_DIMENSION)
     val maxSrc = maxOf(full.width, full.height)
-    if (maxSrc <= maxDimension) return full.toComposeImageBitmap()
-    val scale = maxDimension.toFloat() / maxSrc
-    val w = (full.width * scale).toInt().coerceAtLeast(1)
-    val h = (full.height * scale).toInt().coerceAtLeast(1)
-    val dst = SkiaBitmap()
-    dst.allocN32Pixels(w, h)
-    val pixmap = dst.peekPixels() ?: return full.toComposeImageBitmap()
-    return if (full.scalePixels(pixmap, SamplingMode.LINEAR, true)) {
-        SkiaImage.makeFromBitmap(dst).toComposeImageBitmap()
-    } else {
+    val decoded = if (maxSrc <= effectiveMax) {
         full.toComposeImageBitmap()
+    } else {
+        val scale = effectiveMax.toFloat() / maxSrc
+        val w = (full.width * scale).toInt().coerceAtLeast(1)
+        val h = (full.height * scale).toInt().coerceAtLeast(1)
+        val dst = SkiaBitmap()
+        dst.allocN32Pixels(w, h)
+        val pixmap = dst.peekPixels()
+        if (pixmap != null && full.scalePixels(pixmap, SamplingMode.LINEAR, true)) {
+            SkiaImage.makeFromBitmap(dst).toComposeImageBitmap()
+        } else {
+            full.toComposeImageBitmap()
+        }
     }
+    return iosApplyComicLook(decoded, look, strength)
+}
+
+internal fun iosApplyComicLook(
+    bitmap: ImageBitmap,
+    look: ComicLook,
+    strength: Double = ComicLookRenderer.DEFAULT_OVERLAY_STRENGTH,
+): ImageBitmap {
+    if (look == ComicLook.OFF || strength <= 0.0) return bitmap
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return bitmap
+    val pixelMap = bitmap.toPixelMap()
+    val pixels = if (pixelMap.bufferOffset == 0 && pixelMap.stride == w && pixelMap.buffer.size == w * h) {
+        pixelMap.buffer
+    } else {
+        IntArray(w * h).also { out ->
+            for (y in 0 until h) {
+                for (x in 0 until w) out[y * w + x] = pixelMap.buffer[pixelMap.bufferOffset + y * pixelMap.stride + x]
+            }
+        }
+    }
+    ComicLookRenderer.render(pixels, w, h, look, strength)
+    val bytes = ByteArray(w * h * 4)
+    var j = 0
+    for (p in pixels) {
+        bytes[j++] = (p and 0xFF).toByte() // B
+        bytes[j++] = ((p shr 8) and 0xFF).toByte() // G
+        bytes[j++] = ((p shr 16) and 0xFF).toByte() // R
+        bytes[j++] = ((p ushr 24) and 0xFF).toByte() // A
+    }
+    val skiaBitmap = SkiaBitmap()
+    if (!skiaBitmap.allocPixels(ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL))) return bitmap
+    if (!skiaBitmap.installPixels(bytes)) return bitmap
+    return SkiaImage.makeFromBitmap(skiaBitmap).toComposeImageBitmap()
 }
 
 internal class IosLruCache<K, V>(private val maxSize: Int) {

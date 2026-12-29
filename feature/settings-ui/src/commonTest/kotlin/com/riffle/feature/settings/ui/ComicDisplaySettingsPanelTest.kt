@@ -9,7 +9,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.core.domain.comic.ComicFormattingPreferences
+import com.riffle.core.domain.comic.ComicLook
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.settings.ui.panels.ComicDisplaySettingsPanel
 import kotlin.test.Test
@@ -40,6 +42,42 @@ class ComicDisplaySettingsPanelTest {
         onNodeWithText("Panel Overflow").assertIsDisplayed()
         onNodeWithText("Animation Speed").assertIsDisplayed()
         onNodeWithText("On-screen info").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectingAnIntensityTurnsTheEffectOnWithThatIntensity() = runComposeUiTest {
+        val writes = mutableListOf<ComicFormattingPreferences>()
+        setContent {
+            Column {
+                ComicDisplaySettingsPanel(
+                    ComicFormattingPreferences(comicLook = ComicLook.OFF, comicEffectIntensity = ComicEffectIntensity.OFF),
+                    onPrefsChange = { writes += it },
+                    onDismiss = {},
+                )
+            }
+        }
+        onNodeWithTag(TestTags.comicEffectIntensityOption(ComicEffectIntensity.HIGH.name)).performScrollTo().performClick()
+        assertEquals(1, writes.size)
+        assertEquals(ComicEffectIntensity.HIGH, writes[0].comicEffectIntensity)
+        assertEquals(ComicLook.HALFTONE, writes[0].comicLook, "picking an intensity must enable the look")
+    }
+
+    @Test
+    fun selectingOffDisablesTheEffect() = runComposeUiTest {
+        val writes = mutableListOf<ComicFormattingPreferences>()
+        setContent {
+            Column {
+                ComicDisplaySettingsPanel(
+                    ComicFormattingPreferences(comicLook = ComicLook.HALFTONE, comicEffectIntensity = ComicEffectIntensity.MEDIUM),
+                    onPrefsChange = { writes += it },
+                    onDismiss = {},
+                )
+            }
+        }
+        onNodeWithTag(TestTags.comicEffectIntensityOption(ComicEffectIntensity.OFF.name)).performScrollTo().performClick()
+        assertEquals(1, writes.size)
+        assertEquals(ComicEffectIntensity.OFF, writes[0].comicEffectIntensity)
+        assertEquals(ComicLook.OFF, writes[0].comicLook, "picking Off must disable the look")
     }
 
     @Test

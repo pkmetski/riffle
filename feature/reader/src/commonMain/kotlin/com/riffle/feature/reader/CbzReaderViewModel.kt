@@ -822,6 +822,8 @@ internal fun mergeComicFormattingOverrides(
     panelAnimationSpeedMs = patch.panelAnimationSpeedMs ?: current.panelAnimationSpeedMs,
     showChapterMap = patch.showChapterMap ?: current.showChapterMap,
     showPageProgress = patch.showPageProgress ?: current.showPageProgress,
+    comicLook = patch.comicLook ?: current.comicLook,
+    comicEffectIntensity = patch.comicEffectIntensity ?: current.comicEffectIntensity,
 )
 
 /**

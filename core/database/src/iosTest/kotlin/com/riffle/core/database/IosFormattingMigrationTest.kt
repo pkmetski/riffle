@@ -42,4 +42,68 @@ class IosFormattingMigrationTest {
             NSFileManager.defaultManager.removeItemAtPath(path, error = null)
         }
     }
+
+    @Test
+    fun migration78To79AddsComicLookColumnWithoutChangingExistingValue() {
+        val path = NSTemporaryDirectory() + "comic_migration_${NSUUID().UUIDString}.db"
+        val connection = BundledSQLiteDriver().open(path)
+        try {
+            connection.execSQL(
+                "CREATE TABLE book_comic_formatting_preferences (" +
+                    "source_id TEXT NOT NULL, item_id TEXT NOT NULL, panel_view_on INTEGER)"
+            )
+            connection.execSQL(
+                "INSERT INTO book_comic_formatting_preferences (source_id, item_id, panel_view_on) " +
+                    "VALUES ('src1', 'item1', 1)"
+            )
+
+            RiffleDatabase.MIGRATION_78_79.migrate(connection)
+
+            val statement = connection.prepare(
+                "SELECT panel_view_on, comic_look FROM book_comic_formatting_preferences WHERE item_id = 'item1'"
+            )
+            try {
+                assertTrue(statement.step())
+                assertEquals(1L, statement.getLong(0))
+                assertTrue(statement.isNull(1))
+            } finally {
+                statement.close()
+            }
+        } finally {
+            connection.close()
+            NSFileManager.defaultManager.removeItemAtPath(path, error = null)
+        }
+    }
+
+    @Test
+    fun migration79To80AddsComicEffectIntensityColumnWithoutChangingExistingValue() {
+        val path = NSTemporaryDirectory() + "intensity_migration_${NSUUID().UUIDString}.db"
+        val connection = BundledSQLiteDriver().open(path)
+        try {
+            connection.execSQL(
+                "CREATE TABLE book_comic_formatting_preferences (" +
+                    "source_id TEXT NOT NULL, item_id TEXT NOT NULL, panel_view_on INTEGER, comic_look TEXT)"
+            )
+            connection.execSQL(
+                "INSERT INTO book_comic_formatting_preferences (source_id, item_id, panel_view_on, comic_look) " +
+                    "VALUES ('src1', 'item1', 1, 'HALFTONE')"
+            )
+
+            RiffleDatabase.MIGRATION_79_80.migrate(connection)
+
+            val statement = connection.prepare(
+                "SELECT comic_look, comic_effect_intensity FROM book_comic_formatting_preferences WHERE item_id = 'item1'"
+            )
+            try {
+                assertTrue(statement.step())
+                assertEquals("HALFTONE", statement.getText(0))
+                assertTrue(statement.isNull(1))
+            } finally {
+                statement.close()
+            }
+        } finally {
+            connection.close()
+            NSFileManager.defaultManager.removeItemAtPath(path, error = null)
+        }
+    }
 }

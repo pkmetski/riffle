@@ -127,7 +127,9 @@ object TestTags {
     const val PANEL_REPORT_CANVAS = "panel_report_canvas"
     const val PANEL_REPORT_DELETE = "panel_report_delete"
     const val PANEL_REPORT_CLOSE = "panel_report_close"
+    const val SETTINGS_COMIC_DISPLAY_EFFECT_INTENSITY = "settings_comic_display_effect_intensity"
     fun cbzThumb(pageIndex: Int) = "cbz_thumb_$pageIndex"
+    fun comicEffectIntensityOption(intensity: String) = "comic_effect_intensity_option_$intensity"
 
     // ── iOS EPUB reader (IosEpubReaderScreen) ─────────────────────────────────
     const val IOS_READER_BACK = "ios_reader_back"

@@ -1962,7 +1962,7 @@ class MigrationTest {
         }
 
         val db = helper.runMigrationsAndValidate(
-            TEST_DB, 78, true,
+            TEST_DB, 80, true,
             RiffleDatabase.MIGRATION_1_2,
             RiffleDatabase.MIGRATION_2_3,
             RiffleDatabase.MIGRATION_3_4,
@@ -2040,6 +2040,8 @@ class MigrationTest {
             RiffleDatabase.MIGRATION_75_76,
             RiffleDatabase.MIGRATION_76_77,
             RiffleDatabase.MIGRATION_77_78,
+            RiffleDatabase.MIGRATION_78_79,
+            RiffleDatabase.MIGRATION_79_80,
         )
 
         db.query("SELECT url, username, serverType, absUserId, type FROM sources WHERE id = 's1'").use { cursor ->
@@ -2053,7 +2055,7 @@ class MigrationTest {
         }
         db.query("PRAGMA user_version").use { cursor ->
             assertTrue(cursor.moveToFirst())
-            assertEquals(78, cursor.getInt(0))
+            assertEquals(80, cursor.getInt(0))
         }
         db.query("SELECT coverUrl FROM local_file_metadata_overrides LIMIT 0").use { cursor ->
             assertEquals("coverUrl", cursor.getColumnName(0))
@@ -3518,6 +3520,58 @@ class MigrationTest {
                 assertTrue(c.moveToFirst())
                 assertEquals(1.5f, c.getFloat(0), 0.0001f)
                 assertTrue("existing books follow the global column count", c.isNull(1))
+            }
+        }
+    }
+
+    @Test
+    fun migration78To79_addsComicLookColumnPreservingExistingRows() {
+        helper.createDatabase(TEST_DB, 78).use { db ->
+            db.execSQL(
+                "INSERT INTO sources (id, url, isActive, insecureConnectionAllowed, username, serverType, absUserId, type) " +
+                    "VALUES ('src1', 'http://test', 1, 0, '', 'AUDIOBOOKSHELF', NULL, 'ABS')"
+            )
+            db.execSQL(
+                "INSERT INTO book_comic_formatting_preferences (source_id, item_id, panel_view_on) " +
+                    "VALUES ('src1', 'item1', 1)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB, 79, true, RiffleDatabase.MIGRATION_78_79
+        ).use { db ->
+            db.query(
+                "SELECT panel_view_on, comic_look FROM book_comic_formatting_preferences WHERE item_id = 'item1'"
+            ).use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1, c.getInt(0))
+                assertTrue("existing books follow the global comic look", c.isNull(1))
+            }
+        }
+    }
+
+    @Test
+    fun migration79To80_addsComicEffectIntensityColumnPreservingExistingRows() {
+        helper.createDatabase(TEST_DB, 79).use { db ->
+            db.execSQL(
+                "INSERT INTO sources (id, url, isActive, insecureConnectionAllowed, username, serverType, absUserId, type) " +
+                    "VALUES ('src1', 'http://test', 1, 0, '', 'AUDIOBOOKSHELF', NULL, 'ABS')"
+            )
+            db.execSQL(
+                "INSERT INTO book_comic_formatting_preferences (source_id, item_id, panel_view_on, comic_look) " +
+                    "VALUES ('src1', 'item1', 1, 'HALFTONE')"
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            TEST_DB, 80, true, RiffleDatabase.MIGRATION_79_80
+        ).use { db ->
+            db.query(
+                "SELECT comic_look, comic_effect_intensity FROM book_comic_formatting_preferences WHERE item_id = 'item1'"
+            ).use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("HALFTONE", c.getString(0))
+                assertTrue("existing books follow the global effect intensity", c.isNull(1))
             }
         }
     }

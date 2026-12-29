@@ -46,6 +46,12 @@
     <string name="ui_close">Затвори</string>
     <string name="ui_close_readaloud">Затвори четене на глас</string>
     <string name="ui_collapse">Свиване</string>
+    <string name="ui_comic_look">Комикс стил</string>
+    <string name="ui_comic_look_description">Придава на страниците състарен, печатен вид</string>
+    <string name="ui_comic_effect_intensity_off">Изключено</string>
+    <string name="ui_comic_effect_intensity_low">Слаба</string>
+    <string name="ui_comic_effect_intensity_medium">Средна</string>
+    <string name="ui_comic_effect_intensity_high">Силна</string>
     <string name="ui_current_page_and_remaining_pages">Текуща страница и оставащи страници</string>
     <string name="ui_cuts_oversized_panels_in_half">Разделя твърде големите панели на две и показва всяка половина като отделна страница</string>
     <string name="ui_dark">Тъмен</string>

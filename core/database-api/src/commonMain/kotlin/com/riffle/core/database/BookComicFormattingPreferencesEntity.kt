@@ -33,6 +33,8 @@ data class BookComicFormattingPreferencesEntity(
     @ColumnInfo(name = "panel_animation_speed_ms") val panelAnimationSpeedMs: Int?,
     @ColumnInfo(name = "show_chapter_map") val showChapterMap: Boolean? = null,
     @ColumnInfo(name = "show_page_progress") val showPageProgress: Boolean? = null,
+    @ColumnInfo(name = "comic_look") val comicLook: String? = null,
+    @ColumnInfo(name = "comic_effect_intensity") val comicEffectIntensity: String? = null,
 )
 
 @Dao

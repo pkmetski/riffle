@@ -4,6 +4,8 @@ import com.riffle.core.database.BookComicFormattingPreferencesDao
 import com.riffle.core.database.BookComicFormattingPreferencesEntity
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.core.domain.comic.BookComicFormattingOverrides
+import com.riffle.core.domain.comic.ComicEffectIntensity
+import com.riffle.core.domain.comic.ComicLook
 import com.riffle.core.domain.comic.PanelOverflowBehavior
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -230,5 +232,89 @@ class BookComicFormattingPreferencesStoreImplTest {
 
         assertEquals(true, saved?.showChapterMap)
         assertNull(saved?.showPageProgress)
+    }
+
+    @Test fun comicLookIsRoundTrippedThroughEntity() = runTest {
+        val entity = BookComicFormattingPreferencesEntity(
+            sourceId = "src", itemId = "item",
+            backgroundTheme = null,
+            panelViewOn = null, panelOverflow = null,
+            panelAnimationSpeedMs = null,
+            comicLook = "HALFTONE",
+        )
+        val result = storeWith(entity).overrides("src::item").first()
+        assertEquals(ComicLook.HALFTONE, result.comicLook)
+    }
+
+    @Test fun unknownComicLookNameMapsToNullForwardCompatGuard() = runTest {
+        val entity = BookComicFormattingPreferencesEntity(
+            sourceId = "src", itemId = "item",
+            backgroundTheme = null,
+            panelViewOn = null, panelOverflow = null,
+            panelAnimationSpeedMs = null,
+            comicLook = "UNKNOWN_FUTURE_VALUE",
+        )
+        val result = storeWith(entity).overrides("src::item").first()
+        assertNull(result.comicLook, "Unknown enum name must not crash; maps to null")
+    }
+
+    @Test fun saveWritesComicLookOverrideIntoEntity() = runTest {
+        var saved: BookComicFormattingPreferencesEntity? = null
+        val dao = object : BookComicFormattingPreferencesDao {
+            override suspend fun upsert(entity: BookComicFormattingPreferencesEntity) {
+                saved = entity
+            }
+            override suspend fun getByItemId(sourceId: String, itemId: String) = null
+            override suspend fun deleteByItemId(sourceId: String, itemId: String) {}
+        }
+
+        BookComicFormattingPreferencesStoreImpl(dao).save(
+            "src::item",
+            BookComicFormattingOverrides(comicLook = ComicLook.HALFTONE),
+        )
+
+        assertEquals("HALFTONE", saved?.comicLook)
+    }
+
+    @Test fun comicEffectIntensityIsRoundTrippedThroughEntity() = runTest {
+        val entity = BookComicFormattingPreferencesEntity(
+            sourceId = "src", itemId = "item",
+            backgroundTheme = null,
+            panelViewOn = null, panelOverflow = null,
+            panelAnimationSpeedMs = null,
+            comicEffectIntensity = "HIGH",
+        )
+        val result = storeWith(entity).overrides("src::item").first()
+        assertEquals(ComicEffectIntensity.HIGH, result.comicEffectIntensity)
+    }
+
+    @Test fun unknownComicEffectIntensityNameMapsToNullForwardCompatGuard() = runTest {
+        val entity = BookComicFormattingPreferencesEntity(
+            sourceId = "src", itemId = "item",
+            backgroundTheme = null,
+            panelViewOn = null, panelOverflow = null,
+            panelAnimationSpeedMs = null,
+            comicEffectIntensity = "UNKNOWN_FUTURE_VALUE",
+        )
+        val result = storeWith(entity).overrides("src::item").first()
+        assertNull(result.comicEffectIntensity, "Unknown enum name must not crash; maps to null")
+    }
+
+    @Test fun saveWritesComicEffectIntensityOverrideIntoEntity() = runTest {
+        var saved: BookComicFormattingPreferencesEntity? = null
+        val dao = object : BookComicFormattingPreferencesDao {
+            override suspend fun upsert(entity: BookComicFormattingPreferencesEntity) {
+                saved = entity
+            }
+            override suspend fun getByItemId(sourceId: String, itemId: String) = null
+            override suspend fun deleteByItemId(sourceId: String, itemId: String) {}
+        }
+
+        BookComicFormattingPreferencesStoreImpl(dao).save(
+            "src::item",
+            BookComicFormattingOverrides(comicEffectIntensity = ComicEffectIntensity.MEDIUM),
+        )
+
+        assertEquals("MEDIUM", saved?.comicEffectIntensity)
     }
 }

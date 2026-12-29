@@ -48,6 +48,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.riffle.core.domain.comic.ComicLook
+import com.riffle.core.domain.comic.ComicLookRenderer
 import com.riffle.core.domain.comic.ComicPageSource
 import com.riffle.core.domain.comic.panel.PanelBinaryMask
 import com.riffle.core.domain.comic.panel.PanelSource
@@ -61,6 +63,9 @@ import org.koin.androidx.compose.koinViewModel
 
 private const val MAX_PAGE_DIMENSION = 4096
 private const val MAX_THUMB_DIMENSION = 256
+
+// Cap the halftone bake's worked resolution to keep the per-pixel CPU pass within budget (ADR 0066).
+private const val STYLED_MAX_PAGE_DIMENSION = 2048
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,9 +105,13 @@ fun CbzReaderScreen(
     }
 
     val ready = state as? CbzReaderState.Ready
+    val comicLook = effectiveComicFormatting.comicLook
+    val comicIntensity = effectiveComicFormatting.comicEffectIntensity
+    val overlayStrength = comicIntensity.overlayStrength
     val effectiveThumbnailSource = ready?.let { it.thumbnailSource ?: it.imageSource }
     val thumbnailCache = remember(effectiveThumbnailSource) { LruCache<Int, Bitmap>(50) }
-    val pageCache = remember(effectiveThumbnailSource) { LruCache<Int, Bitmap>(5) }
+    // Keyed on look + intensity so switching either re-bakes the page cache (thumbnails stay unstyled).
+    val pageCache = remember(effectiveThumbnailSource, comicLook, comicIntensity) { LruCache<Int, Bitmap>(5) }
 
     LaunchedEffect(effectiveThumbnailSource) {
         if (effectiveThumbnailSource == null) return@LaunchedEffect
@@ -117,12 +126,12 @@ fun CbzReaderScreen(
         }
     }
 
-    LaunchedEffect(currentPage, ready) {
+    LaunchedEffect(currentPage, ready, comicLook, comicIntensity) {
         if (ready == null) return@LaunchedEffect
         val next = currentPage + 1
         if (next < ready.pageCount && pageCache.get(next) == null) {
             withContext(Dispatchers.IO) {
-                runCatching { decodeSampledBitmap(ready.imageSource, next, MAX_PAGE_DIMENSION) }
+                runCatching { decodeSampledBitmap(ready.imageSource, next, MAX_PAGE_DIMENSION, comicLook, overlayStrength) }
                     .getOrNull()
                     ?.let { pageCache.put(next, it) }
             }
@@ -147,6 +156,8 @@ fun CbzReaderScreen(
                     imageSource = ready.imageSource,
                     page = page,
                     cache = pageCache,
+                    look = comicLook,
+                    strength = overlayStrength,
                 )
             }
         },
@@ -238,17 +249,19 @@ private fun CbzAndroidPageContent(
     imageSource: ComicPageSource,
     page: Int,
     cache: LruCache<Int, Bitmap>,
+    look: ComicLook,
+    strength: Double,
 ) {
-    val rawDecode by produceState(initialValue = CbzPageDecodeState(), key1 = page, key2 = imageSource) {
+    val rawDecode by produceState(initialValue = CbzPageDecodeState(), page, imageSource, look, strength) {
         val cached = cache.get(page)
         if (cached != null) {
             value = CbzPageDecodeState(bitmap = cached, settled = true, forPage = page)
             return@produceState
         }
-        value = CbzPageDecodeState()
+        // Keep the previously-baked page visible while a re-bake runs; decodeForPage blanks a real page switch.
         val result = decodeWithRetry(attempts = decodeAttemptsFor(imageSource)) {
             withContext(Dispatchers.IO) {
-                runCatching { decodeSampledBitmap(imageSource, page, MAX_PAGE_DIMENSION) }.getOrNull()
+                runCatching { decodeSampledBitmap(imageSource, page, MAX_PAGE_DIMENSION, look, strength) }.getOrNull()
             }
         }
         result?.let { cache.put(page, it) }
@@ -365,16 +378,23 @@ internal fun calculateInSampleSize(width: Int, height: Int, maxDimension: Int): 
     return sampleSize
 }
 
-internal fun decodeSampledBitmap(source: ComicPageSource, pageIndex: Int, maxDimension: Int): Bitmap? {
+internal fun decodeSampledBitmap(
+    source: ComicPageSource,
+    pageIndex: Int,
+    maxDimension: Int,
+    look: ComicLook = ComicLook.OFF,
+    strength: Double = ComicLookRenderer.DEFAULT_OVERLAY_STRENGTH,
+): Bitmap? {
     val bytes = try {
         source.imageBytes(pageIndex)
     } catch (_: Throwable) {
         return null
     }
+    val effectiveMax = if (look == ComicLook.OFF) maxDimension else minOf(maxDimension, STYLED_MAX_PAGE_DIMENSION)
     val startSampleSize = try {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-        calculateInSampleSize(opts.outWidth, opts.outHeight, maxDimension)
+        calculateInSampleSize(opts.outWidth, opts.outHeight, effectiveMax)
     } catch (_: Throwable) {
         1
     }
@@ -386,10 +406,26 @@ internal fun decodeSampledBitmap(source: ComicPageSource, pageIndex: Int, maxDim
         } catch (_: OutOfMemoryError) {
             null
         }
-        if (bitmap != null) return bitmap
+        if (bitmap != null) return applyComicLook(bitmap, look, strength)
         sampleSize *= 2
     }
     return null
+}
+
+internal fun applyComicLook(
+    bitmap: Bitmap,
+    look: ComicLook,
+    strength: Double = ComicLookRenderer.DEFAULT_OVERLAY_STRENGTH,
+): Bitmap {
+    if (look == ComicLook.OFF || strength <= 0.0) return bitmap
+    val styled = bitmap.copy(Bitmap.Config.ARGB_8888, true) ?: return bitmap
+    val width = styled.width
+    val height = styled.height
+    val pixels = IntArray(width * height)
+    styled.getPixels(pixels, 0, width, 0, 0, width, height)
+    ComicLookRenderer.render(pixels, width, height, look, strength)
+    styled.setPixels(pixels, 0, width, 0, 0, width, height)
+    return styled
 }
 
 internal fun prewarmThumbnailCache(

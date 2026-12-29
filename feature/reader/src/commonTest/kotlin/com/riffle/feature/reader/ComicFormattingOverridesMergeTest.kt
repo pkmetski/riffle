@@ -2,6 +2,8 @@ package com.riffle.feature.reader
 
 import com.riffle.core.domain.ReaderTheme
 import com.riffle.core.domain.comic.BookComicFormattingOverrides
+import com.riffle.core.domain.comic.ComicEffectIntensity
+import com.riffle.core.domain.comic.ComicLook
 import com.riffle.core.domain.comic.PanelOverflowBehavior
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,5 +44,55 @@ class ComicFormattingOverridesMergeTest {
 
         assertEquals(ReaderTheme.Dark, merged.backgroundTheme)
         assertEquals(0, merged.panelAnimationSpeedMs)
+    }
+
+    @Test
+    fun `merge applies comicLook patch without dropping existing comic options`() {
+        val current = BookComicFormattingOverrides(panelViewOn = true)
+
+        val merged = mergeComicFormattingOverrides(
+            current = current,
+            patch = BookComicFormattingOverrides(comicLook = ComicLook.HALFTONE),
+        )
+
+        assertEquals(ComicLook.HALFTONE, merged.comicLook)
+        assertEquals(true, merged.panelViewOn)
+    }
+
+    @Test
+    fun `merge preserves existing comicLook when patch leaves it unset`() {
+        val current = BookComicFormattingOverrides(comicLook = ComicLook.HALFTONE)
+
+        val merged = mergeComicFormattingOverrides(
+            current = current,
+            patch = BookComicFormattingOverrides(panelViewOn = false),
+        )
+
+        assertEquals(ComicLook.HALFTONE, merged.comicLook)
+    }
+
+    @Test
+    fun `merge applies comicEffectIntensity patch without dropping existing comicLook`() {
+        val current = BookComicFormattingOverrides(comicLook = ComicLook.HALFTONE)
+
+        val merged = mergeComicFormattingOverrides(
+            current = current,
+            patch = BookComicFormattingOverrides(comicEffectIntensity = ComicEffectIntensity.HIGH),
+        )
+
+        assertEquals(ComicEffectIntensity.HIGH, merged.comicEffectIntensity)
+        assertEquals(ComicLook.HALFTONE, merged.comicLook)
+    }
+
+    @Test
+    fun `merge preserves existing comicEffectIntensity when patch leaves it unset`() {
+        val current = BookComicFormattingOverrides(comicEffectIntensity = ComicEffectIntensity.MEDIUM)
+
+        val merged = mergeComicFormattingOverrides(
+            current = current,
+            patch = BookComicFormattingOverrides(panelViewOn = true),
+        )
+
+        assertEquals(ComicEffectIntensity.MEDIUM, merged.comicEffectIntensity)
     }
 }
