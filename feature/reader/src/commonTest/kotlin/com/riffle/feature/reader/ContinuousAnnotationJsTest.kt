@@ -95,6 +95,33 @@ class ContinuousAnnotationJsTest {
     }
 
     @Test
+    fun applyAnnotationHighlightsJsForcesRasterNudgeOnInsertedMarks() {
+        // #1537: on a freshly-materialized continuous slice WebView, a newly-injected <mark> can
+        // fail to paint until a later scroll re-rasters the slice. The apply JS must force a
+        // raster/layer invalidation on the marks it inserts (rAF-gated will-change toggle) so the
+        // highlight appears without waiting for a scroll-recycle. Reverting the nudge drops both
+        // `insertedMarks` and the `willChange` toggle — this assertion flips red.
+        val ann = AnnotationHighlight(
+            id = "ann-raster",
+            text = "deep in a tall chapter",
+            cssColor = "rgba(255,235,59,0.45)",
+        )
+        val js = ContinuousAnnotationJs.applyAnnotationHighlightsJs(listOf(ann))
+        assertContains(js, "insertedMarks")
+        assertContains(js, "willChange")
+        assertContains(js, "requestAnimationFrame")
+    }
+
+    @Test
+    fun applyAnnotationHighlightsJsGatesRasterNudgeOnInsertedMarkCount() {
+        // The raster nudge must be gated on the number of marks actually inserted, so a clear/no-op
+        // apply never schedules a layer toggle (which would churn the compositor for nothing). Pin
+        // the guard literally: removing it to make the nudge unconditional flips this red.
+        val js = ContinuousAnnotationJs.applyAnnotationHighlightsJs(emptyList())
+        assertContains(js, "insertedMarks.length > 0")
+    }
+
+    @Test
     fun highlightIdJsReferencesFragment() {
         val js = ContinuousAnnotationJs.highlightIdJs("cd-42", "rgba(255,152,0,0.5)")
         assertContains(js, "cd-42")

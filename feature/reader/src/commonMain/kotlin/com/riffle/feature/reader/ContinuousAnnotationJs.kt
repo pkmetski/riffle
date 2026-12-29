@@ -441,6 +441,8 @@ object ContinuousAnnotationJs {
                     }
                 });
                 var sel = window.getSelection();
+                // #1537: a freshly-materialized continuous slice can leave an injected <mark> un-rastered until scroll; collect this pass's marks and force-raster them below.
+                var insertedMarks = [];
                 anns.forEach(function(ann) {
                     // Multi-paragraph annotations can have several marks sharing the same id — one
                     // per block. Update colour in-place across all of them and skip relocation.
@@ -476,6 +478,7 @@ object ContinuousAnnotationJs {
                         mark.style.cssText = 'background:' + ann.c + '$HIGHLIGHT_INLINE_STYLE_SUFFIX' + emphasisStyle(ann.e);
                         if (!window.__riffleSafeWrap(range, mark)) return;
                         window.__riffleFillInlineHighlightLeading(mark);
+                        insertedMarks.push(mark);
                         // The mark just split a text node — invalidate the flat index so the NEXT
                         // annotation's locateRanges() rebuilds against the updated DOM. The other
                         // ranges in THIS annotation already hold their own text-node refs (captured
@@ -497,6 +500,23 @@ object ContinuousAnnotationJs {
                     if (firstMark && ann.n && !ann.s) makeGlyph(ann.id, firstMark);
                 });
                 if (sel) sel.removeAllRanges();
+                // #1537 raster nudge — see the insertedMarks declaration above.
+                if (insertedMarks.length > 0 && typeof requestAnimationFrame === 'function') {
+                    var clearNudge = function() {
+                        for (var j = 0; j < insertedMarks.length; j++) {
+                            insertedMarks[j].style.willChange = '';
+                        }
+                    };
+                    requestAnimationFrame(function() {
+                        for (var i = 0; i < insertedMarks.length; i++) {
+                            insertedMarks[i].style.willChange = 'transform';
+                        }
+                        void document.documentElement.offsetHeight;
+                        requestAnimationFrame(clearNudge);
+                        // Guaranteed release even if a throttled offscreen slice never fires the inner rAF, so a mark can't keep a composited layer pinned (continuous tile-exhaustion guard).
+                        setTimeout(clearNudge, 200);
+                    });
+                }
             })($json);
         """.trimIndent()
     }
