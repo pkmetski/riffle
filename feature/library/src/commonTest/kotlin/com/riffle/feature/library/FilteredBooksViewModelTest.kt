@@ -22,9 +22,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -74,6 +76,17 @@ class FilteredBooksViewModelTest {
         readaloudLinkRepository = EmptyReadaloudLinks,
     )
 
+    // Subscribes to the WhileSubscribed `items` flow and drains the scheduler so the assertion sees
+    // the computed value — including the empty list, so a reverted fix fails deterministically
+    // rather than hanging on `first { it.isNotEmpty() }`.
+    private fun TestScope.resultsOf(vm: FilteredBooksViewModel): List<LibraryItem> {
+        var latest: List<LibraryItem> = emptyList()
+        val job = launch { vm.items.collect { latest = it } }
+        advanceUntilIdle()
+        job.cancel()
+        return latest
+    }
+
     @Test
     fun facetResolvesAgainstTappedItemSource_notActiveSource() = runTest {
         // Active Source is "abs" and has no matching author; the tapped book lives in "komga".
@@ -82,7 +95,7 @@ class FilteredBooksViewModelTest {
             itemsBySource = mapOf("komga" to listOf(item("k1", "komga", "Herbert"))),
         )
 
-        val results = viewModel(observer, sourceId = "komga").items.first { it.isNotEmpty() }
+        val results = resultsOf(viewModel(observer, sourceId = "komga"))
 
         assertEquals(listOf("k1"), results.map { it.id })
     }
@@ -94,9 +107,24 @@ class FilteredBooksViewModelTest {
             itemsBySource = mapOf("komga" to listOf(item("k1", "komga", "Herbert"))),
         )
 
-        val results = viewModel(observer, sourceId = "").items.first { it.isNotEmpty() }
+        val results = resultsOf(viewModel(observer, sourceId = ""))
 
         assertEquals(listOf("a1"), results.map { it.id })
+    }
+
+    @Test
+    fun authTokenIsFetchedForFacetSource_notActiveSource() = runTest {
+        val observer = FakeLibraryObserver(
+            activeSourceItems = emptyList(),
+            itemsBySource = mapOf("komga" to listOf(item("k1", "komga", "Herbert"))),
+        )
+
+        val vm = viewModel(observer, sourceId = "komga")
+        advanceUntilIdle()
+
+        // Active Source is "abs" (see FakeSourceRepository), so an active-Source token would be
+        // "token-abs" and fail cover auth for the komga items the grid now shows.
+        assertEquals("token-komga", vm.authToken)
     }
 
     private class FakeLibraryObserver(
@@ -142,7 +170,7 @@ class FilteredBooksViewModelTest {
 
     private object FakeTokenStorage : TokenStorage {
         override suspend fun saveToken(sourceId: String, token: String) {}
-        override suspend fun getToken(sourceId: String): String = ""
+        override suspend fun getToken(sourceId: String): String = "token-$sourceId"
         override suspend fun deleteToken(sourceId: String) {}
     }
 

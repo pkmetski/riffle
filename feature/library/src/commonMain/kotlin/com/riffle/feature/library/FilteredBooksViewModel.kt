@@ -63,9 +63,13 @@ class FilteredBooksViewModel constructor(
 
     init {
         viewModelScope.launch {
-            val server = sourceRepository.getActive()
-            if (server != null) {
-                authToken = tokenStorage.getToken(server.id) ?: ""
+            // Covers in the grid belong to the facet's own Source (the tapped item's), which in the
+            // aggregated Riffle view is usually not the active Source — so the token must be that
+            // Source's, not the active one's, or cross-Source cover requests 401. Blank sourceId
+            // (legacy single-Source entry) falls back to the active Source.
+            val tokenSourceId = sourceId.ifBlank { sourceRepository.getActive()?.id ?: "" }
+            if (tokenSourceId.isNotBlank()) {
+                authToken = tokenStorage.getToken(tokenSourceId) ?: ""
             }
         }
     }
