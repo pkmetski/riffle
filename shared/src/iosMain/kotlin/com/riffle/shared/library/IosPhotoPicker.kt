@@ -1,5 +1,6 @@
 package com.riffle.shared.library
 
+import com.riffle.shared.keyWindow
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSData
 import platform.Foundation.NSItemProvider
@@ -11,9 +12,6 @@ import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
-import platform.UIKit.UIApplication
-import platform.UIKit.UIWindow
-import platform.UIKit.UIWindowScene
 import platform.UniformTypeIdentifiers.UTTypeImage
 import platform.darwin.NSObject
 
@@ -46,13 +44,6 @@ class IosPhotoPicker {
         }
         rootVc.presentViewController(picker, animated = true, completion = null)
     }
-
-    private fun keyWindow(): UIWindow? =
-        UIApplication.sharedApplication.connectedScenes
-            .mapNotNull { it as? UIWindowScene }
-            .flatMap { it.windows as List<UIWindow> }
-            .firstOrNull { it.isKeyWindow() }
-            ?: UIApplication.sharedApplication.windows.filterIsInstance<UIWindow>().firstOrNull { it.isKeyWindow() }
 }
 
 @OptIn(ExperimentalForeignApi::class)

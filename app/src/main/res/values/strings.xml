@@ -119,4 +119,5 @@
     <string name="ui_annotations_count">Annotations (%1$d)</string>
     <string name="ui_no_release_notes">No release notes.</string>
     <string name="ui_look_up">Look up</string>
+    <string name="error_browser_sign_in_expired">Sign-in expired. Try again.</string>
 </resources>

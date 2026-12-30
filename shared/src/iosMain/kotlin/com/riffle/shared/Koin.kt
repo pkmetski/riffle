@@ -400,6 +400,11 @@ private fun iosLibraryModule(
     single<com.riffle.core.network.StorytellerPositionApi> { get<StorytellerApiClient>() }
     single { com.riffle.core.data.StorytellerPositionSyncController(get(), get(), get(), get()) }
     single { AbsSourceAdapter(get(), get(), get()) }
+    single<com.riffle.core.network.AbsOpenIdApi> { com.riffle.core.network.AbsOpenIdClient(get()) }
+    single<com.riffle.core.sources.auth.BrowserAuthLauncher> { com.riffle.shared.source.IosWebAuthBrowserLauncher() }
+    single<com.riffle.core.sources.auth.OpenIdSignIn> {
+        com.riffle.core.sources.abs.AbsOpenIdSignIn(get(), get(), get())
+    }
     single { KomgaSourceAdapter(get()) }
     single { KavitaSourceAdapter(get()) }
     single<Map<SourceType, SourceAdapter>> {
@@ -522,6 +527,7 @@ private fun iosLibraryModule(
         AddSourceViewModel(
             repository = get(),
             authenticators = get(),
+            openIdSignIn = get(),
             webdavConfigStore = get(),
             webdavConnectionTester = get(),
             webdavStatusStore = get(),

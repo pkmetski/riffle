@@ -65,6 +65,7 @@ import com.riffle.feature.designsystem.generated.resources.ui_cancel
 import com.riffle.feature.designsystem.generated.resources.ui_save
 import com.riffle.feature.source.ui.generated.resources.Res
 import com.riffle.feature.source.ui.generated.resources.ui_add_webdav
+import com.riffle.feature.source.ui.generated.resources.ui_browser_sign_in_waiting
 import com.riffle.feature.source.ui.generated.resources.ui_choose_scheme
 import com.riffle.feature.source.ui.generated.resources.ui_connect
 import com.riffle.feature.source.ui.generated.resources.ui_connect_anyway
@@ -75,6 +76,7 @@ import com.riffle.feature.source.ui.generated.resources.ui_insecure_http_descrip
 import com.riffle.feature.source.ui.generated.resources.ui_last_sync_value
 import com.riffle.feature.source.ui.generated.resources.ui_password
 import com.riffle.feature.source.ui.generated.resources.ui_pending_will_retry_automatically
+import com.riffle.feature.source.ui.generated.resources.ui_sign_in_with_sso
 import com.riffle.feature.source.ui.generated.resources.ui_sync_error
 import com.riffle.feature.source.ui.generated.resources.ui_synced_via_webdav
 import com.riffle.feature.source.ui.generated.resources.ui_untrusted_certificate
@@ -209,7 +211,10 @@ fun AddSourceScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         var schemeExpanded by remember { mutableStateOf(false) }
                         Box {
-                            OutlinedButton(onClick = { schemeExpanded = true }) {
+                            OutlinedButton(
+                                onClick = { schemeExpanded = true },
+                                modifier = Modifier.testTag(TestTags.ADD_SOURCE_SCHEME_BUTTON),
+                            ) {
                                 Text(viewModel.scheme)
                                 Icon(RiffleIcons.ArrowDropDown, contentDescription = stringResource(Res.string.ui_choose_scheme))
                             }
@@ -244,46 +249,72 @@ fun AddSourceScreen(
                         )
                     }
                 }
-                if (!usesApiKey) {
+                val signInOptions = viewModel.signInOptions
+                if (signInOptions.password) {
+                    if (!usesApiKey) {
+                        OutlinedTextField(
+                            value = viewModel.username,
+                            onValueChange = { viewModel.updateUsername(it) },
+                            label = { Text(stringResource(Res.string.ui_username)) },
+                            modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_USERNAME_FIELD).tabAdvancesFocus(),
+                            // The iOS keyboard defaults to sentence capitalization + autocorrect, which
+                            // silently turns "test" into "Test" and makes valid credentials 401.
+                            keyboardOptions = credentialKeyboardOptions,
+                            singleLine = true,
+                        )
+                    }
                     OutlinedTextField(
-                        value = viewModel.username,
-                        onValueChange = { viewModel.updateUsername(it) },
-                        label = { Text(stringResource(Res.string.ui_username)) },
-                        modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_USERNAME_FIELD).tabAdvancesFocus(),
-                        // The iOS keyboard defaults to sentence capitalization + autocorrect, which
-                        // silently turns "test" into "Test" and makes valid credentials 401.
-                        keyboardOptions = credentialKeyboardOptions,
+                        value = viewModel.password,
+                        onValueChange = { viewModel.updatePassword(it) },
+                        label = { Text(descriptorCopy?.passwordLabel ?: stringResource(Res.string.ui_password)) },
+                        modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_PASSWORD_FIELD).tabAdvancesFocus(),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = passwordKeyboardOptions,
                         singleLine = true,
                     )
                 }
-                OutlinedTextField(
-                    value = viewModel.password,
-                    onValueChange = { viewModel.updatePassword(it) },
-                    label = { Text(descriptorCopy?.passwordLabel ?: stringResource(Res.string.ui_password)) },
-                    modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_PASSWORD_FIELD).tabAdvancesFocus(),
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = passwordKeyboardOptions,
-                    singleLine = true,
-                )
                 viewModel.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 if (viewModel.isLoading) {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-                } else {
-                    Button(
-                        onClick = viewModel::onConnect,
-                        modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_CONNECT_BUTTON),
-                        enabled = (!showUrlField || viewModel.host.isNotBlank()) &&
-                            (usesApiKey || viewModel.username.isNotBlank()) &&
-                            viewModel.password.isNotBlank(),
+                } else if (viewModel.isAwaitingBrowserSignIn) {
+                    Text(
+                        stringResource(Res.string.ui_browser_sign_in_waiting),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                    TextButton(
+                        onClick = viewModel::onCancelBrowserSignIn,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).testTag(TestTags.ADD_SOURCE_SSO_CANCEL),
                     ) {
-                        Text(submitLabel)
+                        Text(stringResource(DsRes.string.ui_cancel))
+                    }
+                } else {
+                    if (signInOptions.openId) {
+                        Button(
+                            onClick = viewModel::onBrowserSignIn,
+                            modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_SSO_BUTTON),
+                            enabled = viewModel.host.isNotBlank(),
+                        ) {
+                            Text(signInOptions.openIdButtonText ?: stringResource(Res.string.ui_sign_in_with_sso))
+                        }
+                    }
+                    if (signInOptions.password) {
+                        Button(
+                            onClick = viewModel::onConnect,
+                            modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_CONNECT_BUTTON),
+                            enabled = (!showUrlField || viewModel.host.isNotBlank()) &&
+                                (usesApiKey || viewModel.username.isNotBlank()) &&
+                                viewModel.password.isNotBlank(),
+                        ) {
+                            Text(submitLabel)
+                        }
                     }
                     if (isEditing) {
                         OutlinedButton(
                             onClick = viewModel::onRemove,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag(TestTags.ADD_SOURCE_REMOVE_BUTTON),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error,
                             ),

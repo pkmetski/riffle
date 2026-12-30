@@ -20,12 +20,16 @@ import com.riffle.core.models.Library
 import com.riffle.core.models.Source
 import com.riffle.core.models.SourceUrl
 import com.riffle.core.sources.SourceAdapter
+import com.riffle.core.sources.auth.OpenIdSignIn
+import com.riffle.core.sources.auth.OpenIdSignInResult
+import com.riffle.core.sources.auth.SignInOptions
 import com.riffle.core.sync.AnnotationSyncStatusStore
 import com.riffle.core.sync.CycleOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,6 +114,7 @@ class AddSourceViewModelTest {
     ) : SourceRepository,
         SourceAdapter {
         var commitCallCount = 0
+        var lastCommitted: PendingSource? = null
         var lastInsecureAllowed: Boolean? = null
         var lastServerType: com.riffle.core.models.ServerType? = null
         val removedIds = mutableListOf<String>()
@@ -118,6 +123,7 @@ class AddSourceViewModelTest {
         override suspend fun getById(sourceId: String): Source? = storedById[sourceId]
         override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult {
             commitCallCount += 1
+            lastCommitted = pending
             return commitResult
         }
         override suspend fun setActive(sourceId: String) {}
@@ -255,6 +261,7 @@ class AddSourceViewModelTest {
         // and is drained by advanceUntilIdle(). Tests that want to observe sync must pass
         // TestApplicationScope() explicitly; tests that don't care use the default.
         applicationScope: ApplicationScope = TestApplicationScope(),
+        openIdSignIn: OpenIdSignIn = FakeOpenIdSignIn(),
     ): AddSourceViewModel = AddSourceViewModel(
         repository = repository,
         // `RecordingRepository` implements both SourceRepository and SourceAdapter, so
@@ -263,6 +270,7 @@ class AddSourceViewModelTest {
         authenticators = (repository as? SourceAdapter)
             ?.let { mapOf(it.sourceType to it) }
             ?: emptyMap(),
+        openIdSignIn = openIdSignIn,
         webdavConfigStore = configStore,
         // No test drives the WebDAV *connect* path (only init/edit/remove), matching the
         // relaxed mock the Android version passed for the WebDAV target factory.
@@ -327,7 +335,44 @@ class AddSourceViewModelTest {
         override suspend fun minutesAgo(minutes: Long) = "$minutes min ago"
         override suspend fun hoursAgo(hours: Long) = "$hours h ago"
         override suspend fun daysAgo(days: Long) = "$days d ago"
+        override suspend fun browserSignInAccountMismatch() = "Signed in as a different account"
+        override suspend fun browserSignInRedirectNotAllowed() = "Redirect not allowed"
+        override suspend fun browserSignInRefused(detail: String) = "Sign-in was refused: $detail"
+        override suspend fun browserSignInFailed(detail: String?) = "Sign-in failed: $detail"
     }
+
+    private class FakeOpenIdSignIn(
+        var options: SignInOptions = SignInOptions.PasswordOnly,
+        var result: OpenIdSignInResult = OpenIdSignInResult.Cancelled,
+        var waitUntilCancelled: Boolean = false,
+    ) : OpenIdSignIn {
+        val optionsRequestedFor = mutableListOf<String>()
+        var signInCalls = 0
+        var lastExpectedUserId: String? = null
+        var lastInsecureAllowed: Boolean? = null
+        var wasCancelled = false
+
+        override suspend fun signInOptions(url: SourceUrl, insecureAllowed: Boolean): SignInOptions {
+            optionsRequestedFor += url.value
+            return options
+        }
+
+        override suspend fun signIn(url: SourceUrl, insecureAllowed: Boolean, expectedUserId: String?): OpenIdSignInResult {
+            signInCalls += 1
+            lastExpectedUserId = expectedUserId
+            lastInsecureAllowed = insecureAllowed
+            if (waitUntilCancelled) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    wasCancelled = true
+                }
+            }
+            return result
+        }
+    }
+
+    private val ssoOnly = SignInOptions(password = false, openId = true, openIdButtonText = "Login with SSO")
 
     private fun stubAnnotationDao(pendingBookCount: Int): AnnotationDao = object : AnnotationDao {
         override fun observeForItem(sourceId: String, itemId: String) = flowOf(emptyList<AnnotationEntity>())
@@ -1000,5 +1045,191 @@ class AddSourceViewModelTest {
         vm.navigateHome.first()
         assertEquals(0, syncer.syncStaleCallCount, "syncStale must NOT be called for non-Storyteller auth")
         assertEquals(0, reconciler.reconcileCallCount, "reconcileLinks must NOT be called for non-Storyteller auth")
+    }
+
+    @Test
+    fun typedAudiobookshelfUrlLoadsTheServersSignInOptions() = runTest {
+        val openId = FakeOpenIdSignIn(options = ssoOnly)
+        val vm = makeVm(fakeRepo(AuthenticateResult.Success(fakePending())), openIdSignIn = openId)
+
+        vm.updateHost("abs.example.com")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(ssoOnly, vm.signInOptions)
+        assertEquals(listOf("https://abs.example.com"), openId.optionsRequestedFor)
+    }
+
+    @Test
+    fun signInOptionsWaitForTypingToSettle() = runTest {
+        val openId = FakeOpenIdSignIn(options = ssoOnly)
+        val vm = makeVm(fakeRepo(AuthenticateResult.Success(fakePending())), openIdSignIn = openId)
+
+        vm.updateHost("abs")
+        vm.updateHost("abs.ex")
+        vm.updateHost("abs.example.com")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf("https://abs.example.com"), openId.optionsRequestedFor)
+    }
+
+    @Test
+    fun nonAudiobookshelfBackendsNeverQuerySignInOptions() = runTest {
+        val openId = FakeOpenIdSignIn(options = ssoOnly)
+        val vm = makeVm(
+            fakeRepo(AuthenticateResult.Success(fakePending())),
+            savedState = SavedStateHandle(mapOf("type" to "storyteller")),
+            openIdSignIn = openId,
+        )
+
+        vm.updateHost("st.example.com")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(emptyList(), openId.optionsRequestedFor)
+        assertEquals(SignInOptions.PasswordOnly, vm.signInOptions)
+    }
+
+    @Test
+    fun browserSignInWithOneLibraryCommitsAndNavigatesHome() = runTest {
+        val repo = RecordingRepository(AuthenticateResult.WrongCredentials())
+        val pending = singleLibraryPending()
+        val openId = FakeOpenIdSignIn(options = ssoOnly, result = OpenIdSignInResult.Success(pending))
+        val vm = makeVm(repo, openIdSignIn = openId)
+        vm.updateHost("abs.example.com")
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.navigateHome.first()
+        assertSame(pending, repo.lastCommitted)
+        assertNull(openId.lastExpectedUserId)
+        assertEquals(false, openId.lastInsecureAllowed)
+        assertFalse(vm.isAwaitingBrowserSignIn)
+        assertNull(vm.error)
+    }
+
+    @Test
+    fun browserSignInWithSeveralLibrariesGoesToLibrarySelection() = runTest {
+        val repo = RecordingRepository(AuthenticateResult.WrongCredentials())
+        val pending = fakePending()
+        val vm = makeVm(repo, openIdSignIn = FakeOpenIdSignIn(result = OpenIdSignInResult.Success(pending)))
+        vm.updateHost("abs.example.com")
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertSame(pending, vm.navigateToSelectLibraries.first())
+        assertEquals(0, repo.commitCallCount)
+    }
+
+    @Test
+    fun browserReauthMustReturnAsTheStoredAccountAndKeepsTheSourceId() = runTest {
+        val stored = fakeServer().copy(id = "abs-1", absUserId = "u-1")
+        val repo = RecordingRepository(AuthenticateResult.WrongCredentials(), storedById = mapOf("abs-1" to stored))
+        val openId = FakeOpenIdSignIn(options = ssoOnly, result = OpenIdSignInResult.Success(singleLibraryPending()))
+        val vm = makeVm(
+            repo,
+            savedState = SavedStateHandle(mapOf("type" to "audiobookshelf", "editId" to "abs-1")),
+            openIdSignIn = openId,
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("u-1", openId.lastExpectedUserId)
+        assertEquals("abs-1", repo.lastCommitted?.editingSourceId)
+        assertEquals(ssoOnly, vm.signInOptions)
+    }
+
+    @Test
+    fun browserSignInAsAnotherAccountShowsAnErrorAndSavesNothing() = runTest {
+        val repo = RecordingRepository(AuthenticateResult.WrongCredentials())
+        val vm = makeVm(repo, openIdSignIn = FakeOpenIdSignIn(result = OpenIdSignInResult.AccountMismatch))
+        vm.updateHost("abs.example.com")
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Signed in as a different account", vm.error)
+        assertEquals(0, repo.commitCallCount)
+    }
+
+    @Test
+    fun unlistedRedirectUriExplainsWhatTheServerAdminMustChange() = runTest {
+        val vm = makeVm(
+            fakeRepo(AuthenticateResult.WrongCredentials()),
+            openIdSignIn = FakeOpenIdSignIn(result = OpenIdSignInResult.RedirectNotAllowed("Invalid redirect_uri")),
+        )
+        vm.updateHost("abs.example.com")
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Redirect not allowed", vm.error)
+    }
+
+    @Test
+    fun cancelledBrowserSignInLeavesNoError() = runTest {
+        val vm = makeVm(fakeRepo(AuthenticateResult.WrongCredentials()), openIdSignIn = FakeOpenIdSignIn(result = OpenIdSignInResult.Cancelled))
+        vm.updateHost("abs.example.com")
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(vm.error)
+        assertFalse(vm.isAwaitingBrowserSignIn)
+    }
+
+    @Test
+    fun cancelStopsTheWaitingBrowserSignIn() = runTest {
+        val openId = FakeOpenIdSignIn(waitUntilCancelled = true)
+        val vm = makeVm(fakeRepo(AuthenticateResult.WrongCredentials()), openIdSignIn = openId)
+        vm.updateHost("abs.example.com")
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.isAwaitingBrowserSignIn)
+
+        vm.onCancelBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(openId.wasCancelled)
+        assertFalse(vm.isAwaitingBrowserSignIn)
+    }
+
+    @Test
+    fun browserSignInOverHttpAsksForConsentFirst() = runTest {
+        val openId = FakeOpenIdSignIn(result = OpenIdSignInResult.Cancelled)
+        val vm = makeVm(fakeRepo(AuthenticateResult.WrongCredentials()), openIdSignIn = openId)
+        vm.updateScheme("http://")
+        vm.updateHost("abs.local")
+
+        vm.onBrowserSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(InsecureConnectionType.HTTP, vm.insecureWarning)
+        assertEquals(0, openId.signInCalls)
+
+        vm.onInsecureWarningAccepted()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, openId.signInCalls)
+        assertEquals(true, openId.lastInsecureAllowed)
+    }
+
+    @Test
+    fun acceptingTheHttpWarningForPasswordLoginStillUsesPasswordLogin() = runTest {
+        val repo = RecordingRepository(AuthenticateResult.Success(singleLibraryPending()))
+        val openId = FakeOpenIdSignIn()
+        val vm = makeVm(repo, openIdSignIn = openId)
+        vm.updateScheme("http://")
+        vm.updateHost("abs.local")
+        vm.username = "admin"
+        vm.password = "pass"
+
+        vm.onConnect()
+        vm.onInsecureWarningAccepted()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(true, repo.lastInsecureAllowed)
+        assertEquals(0, openId.signInCalls)
     }
 }

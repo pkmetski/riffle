@@ -102,6 +102,9 @@ import com.riffle.core.domain.usecase.RefreshLibraries
 import com.riffle.core.domain.usecase.RefreshLibraryItems
 import com.riffle.core.domain.usecase.RefreshSeries
 import com.riffle.core.domain.usecase.UpdateReadingProgress
+import com.riffle.app.auth.CustomTabBrowserAuthLauncher
+import com.riffle.core.sources.auth.BrowserAuthLauncher
+import com.riffle.core.sources.auth.BrowserRedirectInbox
 import kotlinx.coroutines.flow.flow
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
@@ -125,6 +128,11 @@ val appKoinModule: Module = module {
     single<RandomProvider> { SystemRandomProvider }
     // TimeProvider: in coreDomainKoinModule (commonMain)
     single<DispatcherProvider> { DefaultDispatcherProvider }
+
+    // ---- Browser sign-in ----------------------------------------------------------------------
+
+    single { BrowserRedirectInbox() }
+    single { CustomTabBrowserAuthLauncher(get(), get()) } bind BrowserAuthLauncher::class
 
     // ---- Coroutine scopes --------------------------------------------------------------------
 

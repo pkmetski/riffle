@@ -72,6 +72,12 @@
     <string name="error_source_http">Източникът върна HTTP %1$d.</string>
     <string name="error_couldnt_save_source">Източникът не можа да бъде запазен: %1$s</string>
     <string name="error_connection_failed">Връзката е неуспешна: %1$s</string>
+    <string name="ui_sign_in_with_sso">Вход чрез SSO</string>
+    <string name="ui_browser_sign_in_waiting">Завършете влизането в браузъра.</string>
+    <string name="error_browser_sign_in_account_mismatch">Влязохте с друг акаунт. Влезте с акаунта, с който е добавен този източник.</string>
+    <string name="error_browser_sign_in_redirect_not_allowed">Този сървър не приема пренасочването за вход на Riffle. Администратор трябва да добави riffle://oauth към разрешените мобилни адреси за пренасочване в Audiobookshelf.</string>
+    <string name="error_browser_sign_in_refused">Входът беше отказан: %1$s</string>
+    <string name="error_browser_sign_in_failed">Входът е неуспешен: %1$s</string>
     <string name="error_connected_library_load_failed">Свързано, но библиотеките не можаха да се заредят: %1$s</string>
     <string name="ui_webdav_auth_failed_prescription">Удостоверяването не бе успешно — данните ви може да са изтекли. Въведете ги отново по-долу; синхронизацията ще опита пак след запазване.</string>
     <string name="ui_webdav_tls_failed_prescription">TLS грешка — сертификатът на сървъра не може да бъде проверен. Обновете URL адреса по-долу; синхронизацията ще опита пак след запазване.</string>

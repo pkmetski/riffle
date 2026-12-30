@@ -137,5 +137,9 @@ class SelectLibrariesViewModelTest {
         override suspend fun minutesAgo(minutes: Long) = "minutesAgo:$minutes"
         override suspend fun hoursAgo(hours: Long) = "hoursAgo:$hours"
         override suspend fun daysAgo(days: Long) = "daysAgo:$days"
+        override suspend fun browserSignInAccountMismatch() = "browserSignInAccountMismatch"
+        override suspend fun browserSignInRedirectNotAllowed() = "browserSignInRedirectNotAllowed"
+        override suspend fun browserSignInRefused(detail: String) = "browserSignInRefused:$detail"
+        override suspend fun browserSignInFailed(detail: String?) = "browserSignInFailed:$detail"
     }
 }

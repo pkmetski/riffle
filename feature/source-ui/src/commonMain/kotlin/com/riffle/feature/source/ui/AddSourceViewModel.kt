@@ -26,11 +26,16 @@ import com.riffle.core.models.ServerType
 import com.riffle.core.models.SourceType
 import com.riffle.core.models.SourceUrl
 import com.riffle.core.sources.SourceAdapter
+import com.riffle.core.sources.auth.OpenIdSignIn
+import com.riffle.core.sources.auth.OpenIdSignInResult
+import com.riffle.core.sources.auth.SignInOptions
 import com.riffle.core.sync.AnnotationSyncStatusStore
 import com.riffle.core.sync.CycleOutcome
 import com.riffle.feature.settings.AnnotationSyncKind
 import com.riffle.feature.settings.deriveAnnotationSyncKind
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -96,6 +101,7 @@ class AddSourceViewModel constructor(
     // ViewModel. Kept out of SourceRepository to avoid rippling a `sourceType` param through
     // every anonymous test fake for a Kotlin interface method with a single production caller.
     private val authenticators: Map<SourceType, SourceAdapter>,
+    private val openIdSignIn: OpenIdSignIn,
     private val webdavConfigStore: AnnotationSyncConfigStore,
     private val webdavConnectionTester: WebdavConnectionTester,
     private val webdavStatusStore: AnnotationSyncStatusStore,
@@ -157,6 +163,20 @@ class AddSourceViewModel constructor(
 
     var insecureWarning by mutableStateOf<InsecureConnectionType?>(null)
 
+    var signInOptions by mutableStateOf(SignInOptions.PasswordOnly)
+        private set
+
+    var isAwaitingBrowserSignIn by mutableStateOf(false)
+        private set
+
+    private enum class SignInMethod { Password, OpenId }
+
+    private var methodAwaitingInsecureConsent = SignInMethod.Password
+    private var signInOptionsJob: Job? = null
+    private var browserSignInJob: Job? = null
+    private var editingSourceInsecureAllowed = false
+    private var editingSourceUserId: String? = null
+
     private val _navigateToSelectLibraries = Channel<PendingSource>(Channel.CONFLATED)
     val navigateToSelectLibraries = _navigateToSelectLibraries.receiveAsFlow()
 
@@ -167,6 +187,23 @@ class AddSourceViewModel constructor(
         backend = parseBackend(savedStateHandle.get<String>("type"))
         editingServerId = savedStateHandle.get<String>("editId")?.takeIf { it.isNotEmpty() }
         viewModelScope.launch { initFromRoute() }
+    }
+
+    private val offersBrowserSignIn: Boolean
+        get() = backend == AddSourceBackend.Audiobookshelf
+
+    private fun refreshSignInOptionsSoon() {
+        if (!offersBrowserSignIn) return
+        signInOptionsJob?.cancel()
+        val serverUrl = SourceUrl.parse(url.trim())
+        if (serverUrl == null) {
+            signInOptions = SignInOptions.PasswordOnly
+            return
+        }
+        signInOptionsJob = viewModelScope.launch {
+            delay(SIGN_IN_OPTIONS_DEBOUNCE_MS)
+            signInOptions = openIdSignIn.signInOptions(serverUrl, editingSourceInsecureAllowed)
+        }
     }
 
     private suspend fun initFromRoute() {
@@ -186,6 +223,8 @@ class AddSourceViewModel constructor(
                 val resolvedPassword = withContext(dispatchers.io) {
                     tokenStorage.getPassword(id).orEmpty()
                 }
+                editingSourceInsecureAllowed = server.insecureConnectionAllowed
+                editingSourceUserId = server.absUserId
                 applyUrl(server.url.value)
                 username = server.username
                 password = resolvedPassword
@@ -218,6 +257,11 @@ class AddSourceViewModel constructor(
     }
 
     private fun applyUrl(raw: String) {
+        applyUrlParts(raw)
+        refreshSignInOptionsSoon()
+    }
+
+    private fun applyUrlParts(raw: String) {
         when {
             raw.startsWith("https://") -> {
                 scheme = "https://"
@@ -244,7 +288,10 @@ class AddSourceViewModel constructor(
     }
 
     fun updateScheme(value: String) {
-        if (value == "http://" || value == "https://") scheme = value
+        if (value == "http://" || value == "https://") {
+            scheme = value
+            refreshSignInOptionsSoon()
+        }
     }
 
     fun updateHost(value: String) {
@@ -261,6 +308,7 @@ class AddSourceViewModel constructor(
             }
             else -> host = stripped
         }
+        refreshSignInOptionsSoon()
     }
 
     private fun initialScheme(devUrl: String): String =
@@ -290,10 +338,57 @@ class AddSourceViewModel constructor(
             return
         }
         if (serverUrl.value.startsWith("http://")) {
+            methodAwaitingInsecureConsent = SignInMethod.Password
             insecureWarning = InsecureConnectionType.HTTP
             return
         }
         doAuthenticate(serverUrl, insecureAllowed = false)
+    }
+
+    fun onBrowserSignIn() {
+        error = null
+        val serverUrl = SourceUrl.parse(url.trim())
+        if (serverUrl == null) {
+            viewModelScope.launch { error = strings.enterValidUrl() }
+            return
+        }
+        if (serverUrl.value.startsWith("http://") && !editingSourceInsecureAllowed) {
+            methodAwaitingInsecureConsent = SignInMethod.OpenId
+            insecureWarning = InsecureConnectionType.HTTP
+            return
+        }
+        doBrowserSignIn(serverUrl, insecureAllowed = editingSourceInsecureAllowed)
+    }
+
+    fun onCancelBrowserSignIn() {
+        browserSignInJob?.cancel()
+        browserSignInJob = null
+        isAwaitingBrowserSignIn = false
+    }
+
+    private fun doBrowserSignIn(serverUrl: SourceUrl, insecureAllowed: Boolean) {
+        browserSignInJob?.cancel()
+        browserSignInJob = viewModelScope.launch {
+            isAwaitingBrowserSignIn = true
+            try {
+                when (val result = openIdSignIn.signIn(serverUrl, insecureAllowed, expectedUserId = editingSourceUserId)) {
+                    is OpenIdSignInResult.Success -> onAuthenticated(result.pending, ServerType.AUDIOBOOKSHELF)
+                    OpenIdSignInResult.Cancelled -> Unit
+                    OpenIdSignInResult.AccountMismatch -> error = strings.browserSignInAccountMismatch()
+                    is OpenIdSignInResult.RedirectNotAllowed -> error = strings.browserSignInRedirectNotAllowed()
+                    is OpenIdSignInResult.ProviderError -> error = strings.browserSignInRefused(result.message)
+                    is OpenIdSignInResult.InsecureConnection -> {
+                        methodAwaitingInsecureConsent = SignInMethod.OpenId
+                        insecureWarning = result.type
+                    }
+                    is OpenIdSignInResult.LibraryFetchFailed ->
+                        error = strings.connectedLibraryLoadFailed(result.cause.message)
+                    is OpenIdSignInResult.Failed -> error = strings.browserSignInFailed(result.cause.message)
+                }
+            } finally {
+                isAwaitingBrowserSignIn = false
+            }
+        }
     }
 
     private fun connectWebdav() {
@@ -321,7 +416,10 @@ class AddSourceViewModel constructor(
     fun onInsecureWarningAccepted() {
         insecureWarning = null
         val serverUrl = SourceUrl.parse(url.trim()) ?: return
-        doAuthenticate(serverUrl, insecureAllowed = true)
+        when (methodAwaitingInsecureConsent) {
+            SignInMethod.Password -> doAuthenticate(serverUrl, insecureAllowed = true)
+            SignInMethod.OpenId -> doBrowserSignIn(serverUrl, insecureAllowed = true)
+        }
     }
 
     fun onInsecureWarningDismissed() {
@@ -337,39 +435,43 @@ class AddSourceViewModel constructor(
         viewModelScope.launch {
             isLoading = true
             when (val result = authenticator.authenticate(serverUrl, username.trim(), password.trim(), insecureAllowed, serverType)) {
-                is AuthenticateResult.Success -> {
-                    val pending = result.pending
-                    if (pending.libraries.size <= 1) {
-                        // Re-auth/edit commits in place by reusing the existing source id, so the
-                        // user's downloads, annotations and reading progress — all keyed on that id —
-                        // survive. Nothing is removed first, so a failed edit (wrong password, network
-                        // blip) never destroys the source either.
-                        val toCommit = editingServerId?.let { pending.copy(editingSourceId = it) } ?: pending
-                        when (val c = repository.commit(toCommit, hiddenLibraryIds = emptySet())) {
-                            is CommitSourceResult.Success -> {
-                                _navigateHome.send(Unit)
-                                if (serverType == ServerType.STORYTELLER_SERVICE) {
-                                    applicationScope.launchSurvivable {
-                                        runCatching { storytellerSyncer.syncStale() }
-                                        runCatching { readaloudMatcher.reconcileLinks() }
-                                    }
-                                }
-                            }
-                            is CommitSourceResult.Failure ->
-                                error = strings.couldntSaveSource(c.cause.message)
-                        }
-                    } else {
-                        val toSend = editingServerId?.let { pending.copy(editingSourceId = it) } ?: pending
-                        _navigateToSelectLibraries.send(toSend)
-                    }
-                }
+                is AuthenticateResult.Success -> onAuthenticated(result.pending, serverType)
                 is AuthenticateResult.WrongCredentials -> error = result.message
                 is AuthenticateResult.NetworkError -> error = strings.connectionFailed(result.cause.message)
                 is AuthenticateResult.LibraryFetchFailed ->
                     error = strings.connectedLibraryLoadFailed(result.cause.message)
-                is AuthenticateResult.InsecureConnection -> insecureWarning = result.type
+                is AuthenticateResult.InsecureConnection -> {
+                    methodAwaitingInsecureConsent = SignInMethod.Password
+                    insecureWarning = result.type
+                }
             }
             isLoading = false
+        }
+    }
+
+    private suspend fun onAuthenticated(pending: PendingSource, serverType: ServerType) {
+        if (pending.libraries.size <= 1) {
+            // Re-auth/edit commits in place by reusing the existing source id, so the
+            // user's downloads, annotations and reading progress — all keyed on that id —
+            // survive. Nothing is removed first, so a failed edit (wrong password, network
+            // blip) never destroys the source either.
+            val toCommit = editingServerId?.let { pending.copy(editingSourceId = it) } ?: pending
+            when (val c = repository.commit(toCommit, hiddenLibraryIds = emptySet())) {
+                is CommitSourceResult.Success -> {
+                    _navigateHome.send(Unit)
+                    if (serverType == ServerType.STORYTELLER_SERVICE) {
+                        applicationScope.launchSurvivable {
+                            runCatching { storytellerSyncer.syncStale() }
+                            runCatching { readaloudMatcher.reconcileLinks() }
+                        }
+                    }
+                }
+                is CommitSourceResult.Failure ->
+                    error = strings.couldntSaveSource(c.cause.message)
+            }
+        } else {
+            val toSend = editingServerId?.let { pending.copy(editingSourceId = it) } ?: pending
+            _navigateToSelectLibraries.send(toSend)
         }
     }
 
@@ -443,6 +545,8 @@ class AddSourceViewModel constructor(
     companion object {
         /** Koin named qualifier for the [webdavBanner]'s wall-clock ticker (once a minute). */
         const val WEBDAV_BANNER_TICKER = "webdavBannerTicker"
+
+        internal const val SIGN_IN_OPTIONS_DEBOUNCE_MS = 500L
     }
 }
 

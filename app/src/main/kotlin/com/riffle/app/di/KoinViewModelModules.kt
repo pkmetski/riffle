@@ -417,6 +417,7 @@ private val serverViewModelModule = module {
         AddSourceViewModel(
             repository = get(),
             authenticators = get(named(SOURCE_ADAPTERS_BY_SOURCE_TYPE)),
+            openIdSignIn = get(),
             webdavConfigStore = get(),
             webdavConnectionTester = get(),
             webdavStatusStore = get(),
@@ -439,6 +440,7 @@ private val serverViewModelModule = module {
         AddSourceViewModel(
             repository = get(),
             authenticators = get(named(SOURCE_ADAPTERS_BY_SOURCE_TYPE)),
+            openIdSignIn = get(),
             webdavConfigStore = get(),
             webdavConnectionTester = get(),
             webdavStatusStore = get(),

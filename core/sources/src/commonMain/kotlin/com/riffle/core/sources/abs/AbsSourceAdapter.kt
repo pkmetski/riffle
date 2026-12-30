@@ -8,6 +8,7 @@ import com.riffle.core.models.SourceType
 import com.riffle.core.models.SourceUrl
 import com.riffle.core.network.AbsApi
 import com.riffle.core.network.AbsLibraryApi
+import com.riffle.core.network.NetworkLibrary
 import com.riffle.core.network.NetworkResult
 import com.riffle.core.network.StorytellerApi
 import com.riffle.core.network.errorAsThrowable
@@ -59,16 +60,7 @@ class AbsSourceAdapter(
                         refreshToken = loginResult.value.refreshToken,
                         password = password,
                         insecureConnectionAllowed = insecureAllowed,
-                        libraries = libs.value
-                            .filter { it.mediaType == "book" }
-                            .map {
-                                Library(
-                                    id = it.id,
-                                    name = it.name,
-                                    mediaType = it.mediaType,
-                                    isUnsupported = false,
-                                )
-                            },
+                        libraries = libs.value.bookLibraries(),
                         serverType = ServerType.AUDIOBOOKSHELF,
                         sourceType = SourceType.ABS,
                     )
@@ -106,3 +98,7 @@ class AbsSourceAdapter(
         private const val WRONG_CREDENTIALS_MESSAGE = "Invalid username or password"
     }
 }
+
+internal fun List<NetworkLibrary>.bookLibraries(): List<Library> =
+    filter { it.mediaType == "book" }
+        .map { Library(id = it.id, name = it.name, mediaType = it.mediaType, isUnsupported = false) }

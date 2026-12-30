@@ -256,6 +256,10 @@ object TestTags {
     const val ADD_SOURCE_PASSWORD_FIELD = "add_source_password_field"
     const val ADD_SOURCE_CONNECT_BUTTON = "add_source_connect_button"
     const val ADD_SOURCE_INSECURE_CONFIRM = "add_source_insecure_confirm"
+    const val ADD_SOURCE_SCHEME_BUTTON = "add_source_scheme_button"
+    const val ADD_SOURCE_SSO_BUTTON = "add_source_sso_button"
+    const val ADD_SOURCE_SSO_CANCEL = "add_source_sso_cancel"
+    const val ADD_SOURCE_REMOVE_BUTTON = "add_source_remove_button"
 
     // ── Snackbar / global UI ─────────────────────────────────────────────────
     const val SNACKBAR_HOST = "RiffleSnackbarHost"

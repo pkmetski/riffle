@@ -2,6 +2,10 @@ package com.riffle.feature.source.ui
 
 import com.riffle.feature.source.ui.generated.resources.Res
 import com.riffle.feature.source.ui.generated.resources.error_auth_failed_check_credentials
+import com.riffle.feature.source.ui.generated.resources.error_browser_sign_in_account_mismatch
+import com.riffle.feature.source.ui.generated.resources.error_browser_sign_in_failed
+import com.riffle.feature.source.ui.generated.resources.error_browser_sign_in_redirect_not_allowed
+import com.riffle.feature.source.ui.generated.resources.error_browser_sign_in_refused
 import com.riffle.feature.source.ui.generated.resources.error_connected_library_load_failed
 import com.riffle.feature.source.ui.generated.resources.error_connection_failed
 import com.riffle.feature.source.ui.generated.resources.error_couldnt_reach_server
@@ -63,6 +67,10 @@ interface SourceUiStrings {
     suspend fun minutesAgo(minutes: Long): String
     suspend fun hoursAgo(hours: Long): String
     suspend fun daysAgo(days: Long): String
+    suspend fun browserSignInAccountMismatch(): String
+    suspend fun browserSignInRedirectNotAllowed(): String
+    suspend fun browserSignInRefused(detail: String): String
+    suspend fun browserSignInFailed(detail: String?): String
 }
 
 /**
@@ -122,4 +130,12 @@ object ComposeResourceSourceUiStrings : SourceUiStrings {
         withContext(Dispatchers.Default) { getString(Res.string.ui_hours_ago, hours) }
     override suspend fun daysAgo(days: Long) =
         withContext(Dispatchers.Default) { getString(Res.string.ui_days_ago, days) }
+    override suspend fun browserSignInAccountMismatch() =
+        withContext(Dispatchers.Default) { getString(Res.string.error_browser_sign_in_account_mismatch) }
+    override suspend fun browserSignInRedirectNotAllowed() =
+        withContext(Dispatchers.Default) { getString(Res.string.error_browser_sign_in_redirect_not_allowed) }
+    override suspend fun browserSignInRefused(detail: String) =
+        withContext(Dispatchers.Default) { getString(Res.string.error_browser_sign_in_refused, detail) }
+    override suspend fun browserSignInFailed(detail: String?) =
+        withContext(Dispatchers.Default) { getString(Res.string.error_browser_sign_in_failed, detail.toString()) }
 }

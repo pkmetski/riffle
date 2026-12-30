@@ -80,6 +80,12 @@
     <string name="error_source_http">Source returned HTTP %1$d.</string>
     <string name="error_couldnt_save_source">Couldn\'t save source: %1$s</string>
     <string name="error_connection_failed">Connection failed: %1$s</string>
+    <string name="ui_sign_in_with_sso">Sign in with SSO</string>
+    <string name="ui_browser_sign_in_waiting">Finish signing in in your browser.</string>
+    <string name="error_browser_sign_in_account_mismatch">You signed in as a different account. Sign in as the account this source was added with.</string>
+    <string name="error_browser_sign_in_redirect_not_allowed">This server doesn\'t accept Riffle\'s sign-in redirect. An admin needs to add riffle://oauth to Audiobookshelf\'s allowed mobile redirect URIs.</string>
+    <string name="error_browser_sign_in_refused">Sign-in was refused: %1$s</string>
+    <string name="error_browser_sign_in_failed">Sign-in failed: %1$s</string>
     <string name="error_connected_library_load_failed">Connected, but couldn\'t load libraries: %1$s</string>
     <string name="ui_webdav_auth_failed_prescription">Authentication failed — your credentials may have expired. Re-enter them below; sync will retry once saved.</string>
     <string name="ui_webdav_tls_failed_prescription">TLS error — the server\'s certificate could not be verified. Update the URL below; sync will retry once saved.</string>
