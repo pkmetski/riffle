@@ -92,19 +92,6 @@ open class ReadaloudMatchingService(
 
             for ((absSourceId, serverCandidates) in candidatesByAbsServer) {
                 if (absSourceId in userConfirmedAbsServers) continue
-                // If confirmed auto-links for this (book, server) pair already cover BOTH sides
-                // (an ebook item + an audio item), skip the O(candidates) match computation
-                // entirely — the heap pressure from normaliseTokens/joinToString on large libraries
-                // OOMs when the reader has WebViews loaded. Keep EVERY existing slot fresh, not just
-                // the first: a book legitimately links to several ABS items (ebook + audiobook), and
-                // marking only one fresh let the sweep delete the rest, decaying a full match to
-                // "partially matched" each pass.
-                //
-                // A ONE-SIDED auto-link must NOT short-circuit: the ebook (Books) library commonly
-                // syncs before the audiobook (Audiobooks) library, so the first reconcile links only
-                // the ebook. Short-circuiting then froze the match as "partially matched" forever —
-                // the later-synced audiobook was never picked up. Falling through re-runs the matcher
-                // so the newly-available side gets linked.
                 val existingAutoLinks = existingLinks.filter {
                     !it.userConfirmed &&
                         it.absSourceId == absSourceId &&
@@ -112,8 +99,15 @@ open class ReadaloudMatchingService(
                         it.storytellerBookId == book.itemId &&
                         it.state == ReadaloudLinkEntity.STATE_CONFIRMED
                 }
+                // Keep every existing auto slot fresh BEFORE the short-circuit decision so the stale
+                // sweep can't delete a valid one-sided link when we fall through to re-match for the
+                // missing side (e.g. its item is transiently absent from candidates mid-sync).
+                existingAutoLinks.forEach { freshAutoSlots += it.absSourceId to it.absLibraryItemId }
+                // Short-circuit the O(candidates) matcher only for a settled both-sides match — the
+                // normaliseTokens/joinToString heap pressure OOMs with reader WebViews loaded. A
+                // one-sided set must fall through: the ebook (Books) library usually syncs before the
+                // audiobook (Audiobooks) library, so the later-synced side needs a re-match to link.
                 if (existingAutoLinks.isNotEmpty() && existingAutoLinksCoverBothSides(existingAutoLinks)) {
-                    existingAutoLinks.forEach { freshAutoSlots += it.absSourceId to it.absLibraryItemId }
                     continue
                 }
                 when (val outcome = ReadaloudMatcher.match(book.toStorytellerBook(), serverCandidates)) {
@@ -207,11 +201,8 @@ open class ReadaloudMatchingService(
         // self-healed on reader/player open via ReaderSyncFactory (ADR 0037).
     }
 
-    /**
-     * True only when the existing auto-links already supply an ebook item AND an audio item — a
-     * complete match that needs no re-evaluation. A one-sided set (ebook-only or audio-only)
-     * returns false so the caller re-matches and can link the missing side once it syncs.
-     */
+    // True only when the auto-links already supply both an ebook item and an audio item; a
+    // one-sided set returns false so the caller re-matches to link the missing side once it syncs.
     private suspend fun existingAutoLinksCoverBothSides(links: List<ReadaloudLinkEntity>): Boolean {
         var hasEbook = false
         var hasAudio = false

@@ -523,6 +523,37 @@ class ReadaloudMatchingServiceTest {
     }
 
     @Test
+    fun `one-sided auto-link survives a reconcile pass that re-matches nothing new`() = runTest {
+        // Regression: falling through to re-match a one-sided link must not let the stale sweep
+        // delete it. If the audiobook side never syncs and the ebook item does not re-confirm this
+        // pass (only an unrelated item is present on the server), the pre-existing confirmed ebook
+        // link must still survive rather than decay to unmatched — worse than the partial we fix.
+        // The fix seeds existing auto slots into freshAutoSlots BEFORE the short-circuit decision.
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(row("abs-1", "unrelated", title = "Atomic Habits", author = "James Clear", isbn = "9999999999999")),
+            entities = listOf(
+                absEntity("ebook", sourceId = "abs-1", ebookFormat = "epub", hasAudio = false),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1", absLibraryItemId = "ebook",
+                    storytellerSourceId = "st-1", storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED, userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links).reconcileLinks()
+
+        assertTrue(links.upserts.isEmpty(), "no new side to link this pass")
+        assertTrue(links.deletions.isEmpty(), "the valid one-sided ebook link must survive the sweep")
+    }
+
+    @Test
     fun `complete ebook-plus-audio auto-match still short-circuits without re-matching`() = runTest {
         // The early-exit still applies when both sides are already linked AND resolvable to their
         // ABS entities — a settled full match is left untouched (no upsert, no sweep).
