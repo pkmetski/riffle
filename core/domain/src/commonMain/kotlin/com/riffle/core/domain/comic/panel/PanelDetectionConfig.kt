@@ -240,6 +240,75 @@ data class PanelDetectionConfig(
      */
     val energyValleyMinPartialGutterFraction: Double = 0.15,
 
+    // ── Merged-panel recovery strategy (full-bleed / solid-splash X-Y cut) ──────
+    //
+    // When the primary (projection + connected-component) pipeline UNDER-segments a page — one
+    // panel swallows a large merged region because dark/full-bleed art bleeds across the thin
+    // gutters — the [MergedPanelRecoveryStrategy] re-segments that page with a recursive X-Y cut
+    // driven by separator signals that survive full-bleed art: full-span white (flood-fill) gutters
+    // and content-density steps (a near-solid splash band abutting a sparser region). It runs only
+    // on the anomaly and its result is adopted only when strictly better, so normal pages are
+    // untouched.
+
+    /** Recovery is attempted when a primary panel covers at least this fraction of the page area. */
+    val mergedRecoveryTriggerAreaFraction: Double = 0.33,
+
+    /**
+     * The dominant panel must span at least this fraction of the page width AND height — a genuine
+     * 2D merged block, not a legitimately full-width horizontal band (which recovery would wrongly
+     * carve into a grid).
+     */
+    val mergedRecoveryTriggerMinWidthFraction: Double = 0.55,
+    val mergedRecoveryTriggerMinHeightFraction: Double = 0.55,
+
+    /** A row/column is a white-gutter line when this fraction of it is flood-fill gutter. */
+    val recoveryGutterLineFraction: Double = 0.60,
+
+    /** Minimum thickness (px) of a white-gutter run to be a separator. */
+    val recoveryGutterMinThickness: Int = 6,
+
+    /** The band above a density-step boundary is "solid" at or above this content fraction. */
+    val solidSplashBandMinFraction: Double = 0.86,
+
+    /** Height of the above/below density-step sampling windows, as a fraction of page height. */
+    val solidSplashBandMinHeightFraction: Double = 0.06,
+
+    /** The band below a density-step boundary must be sparser than this content fraction. */
+    val solidSplashBelowMaxFraction: Double = 0.68,
+
+    /** The above→below content-fraction drop must be at least this to count as a boundary. */
+    val solidSplashMinDrop: Double = 0.22,
+
+    /** Recursion depth and minimum leaf size for the recovery X-Y cut. */
+    val recoveryMaxDepth: Int = 6,
+
+    /** A capped-finger horizontal boundary needs at least this many gutter columns capping together. */
+    val recoveryMinCapColumns: Int = 2,
+
+    /** Cap rows within this fraction of the band height cluster into one boundary. */
+    val recoveryCapClusterFraction: Double = 0.03,
+
+    /** Content must persist this fraction of band height below a cap for it to be a real boundary. */
+    val recoveryCapPersistFraction: Double = 0.12,
+
+    /** Window (fraction of band height) used to test gutter above vs content below a termination row. */
+    val recoveryTermWindowFraction: Double = 0.14,
+
+    /** A column counts as an internal gutter line when at least this fraction of the band is gutter. */
+    val recoveryGutterColMinFraction: Double = 0.2,
+
+    /** At a termination row the gutter side must be at least this fraction gutter over the window. */
+    val recoveryTermAboveFraction: Double = 0.45,
+
+    /** …and the capped side at most this fraction gutter over the window. */
+    val recoveryTermBelowFraction: Double = 0.12,
+
+    /** Recovery abstains if any recovered panel is thinner than this fraction of the page side. */
+    val recoveryMinPanelSideFraction: Double = 0.06,
+
+    /** Recovery abstains if it would emit more than this many panels (spurious fine grid). */
+    val recoveryMaxPanels: Int = 12,
+
     // ── Speech-balloon detection (hue-agnostic; keyed on the dark outline) ──────
     //
     // A balloon is a uniform-fill region (any colour) sealed by a dark ink outline

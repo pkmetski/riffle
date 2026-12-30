@@ -15,6 +15,10 @@ class PanelDetectorTest {
 
     private val detector = PanelDetector()
 
+    // Internal repair/merge helpers moved to PrimaryPanelStrategy in the strategy refactor; the
+    // end-to-end detection tests still go through PanelDetector above.
+    private val primaryStrategy = PrimaryPanelStrategy()
+
     @Test
     fun `2x2 grid of solid panels yields 4 regions in row-major order`() {
         val grid = fixture(width = 400, height = 560) { canvas ->
@@ -691,12 +695,12 @@ class PanelDetectorTest {
         val pageW = 1042
         val pageH = 1482
         val bboxes = listOf(
-            PanelDetector.Bbox(minX = 33, minY = 24, maxX = 591, maxY = 372),    // row1-left column (54%)
-            PanelDetector.Bbox(minX = 483, minY = 24, maxX = 1013, maxY = 372),  // row1-right
-            PanelDetector.Bbox(minX = 33, minY = 383, maxX = 1013, maxY = 726),  // row2 unsplit band (94%)
+            Bbox(minX = 33, minY = 24, maxX = 591, maxY = 372),    // row1-left column (54%)
+            Bbox(minX = 483, minY = 24, maxX = 1013, maxY = 372),  // row1-right
+            Bbox(minX = 33, minY = 383, maxX = 1013, maxY = 726),  // row2 unsplit band (94%)
         )
 
-        val merged = detector.mergeDiagonalSpanningPanels(bboxes, pageW, pageH)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(bboxes, pageW, pageH)
 
         assertEquals(3, merged.size, "expected tall-left + row1-right + row2-right; got $merged")
         assertTrue(
@@ -720,13 +724,13 @@ class PanelDetectorTest {
         val pageW = 1042
         val pageH = 1484
         val bboxes = listOf(
-            PanelDetector.Bbox(minX = 35, minY = 735, maxX = 392, maxY = 1066),  // row3-left (34%)
-            PanelDetector.Bbox(minX = 26, minY = 1071, maxX = 550, maxY = 1439), // row4-left (50%)
-            PanelDetector.Bbox(minX = 411, minY = 735, maxX = 1015, maxY = 1066), // row3-right
-            PanelDetector.Bbox(minX = 558, minY = 1071, maxX = 1012, maxY = 1439), // row4-right
+            Bbox(minX = 35, minY = 735, maxX = 392, maxY = 1066),  // row3-left (34%)
+            Bbox(minX = 26, minY = 1071, maxX = 550, maxY = 1439), // row4-left (50%)
+            Bbox(minX = 411, minY = 735, maxX = 1015, maxY = 1066), // row3-right
+            Bbox(minX = 558, minY = 1071, maxX = 1012, maxY = 1439), // row4-right
         )
 
-        val merged = detector.mergeDiagonalSpanningPanels(bboxes, pageW, pageH)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(bboxes, pageW, pageH)
 
         assertEquals(
             bboxes.toSet(),
@@ -743,11 +747,11 @@ class PanelDetectorTest {
         val pageW = 1000
         val pageH = 1400
         val bboxes = listOf(
-            PanelDetector.Bbox(minX = 20, minY = 20, maxX = 910, maxY = 220),   // banner top (89%)
-            PanelDetector.Bbox(minX = 20, minY = 240, maxX = 450, maxY = 700),  // column below
+            Bbox(minX = 20, minY = 20, maxX = 910, maxY = 220),   // banner top (89%)
+            Bbox(minX = 20, minY = 240, maxX = 450, maxY = 700),  // column below
         )
 
-        val merged = detector.mergeDiagonalSpanningPanels(bboxes, pageW, pageH)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(bboxes, pageW, pageH)
 
         assertEquals(
             bboxes.toSet(),
@@ -763,14 +767,14 @@ class PanelDetectorTest {
         // at 86% merge + remainder.
         val pageW = 1000
         val pageH = 1400
-        val top = PanelDetector.Bbox(minX = 10, minY = 20, maxX = 460, maxY = 350)
-        val botBelow = PanelDetector.Bbox(minX = 10, minY = 370, maxX = 849, maxY = 700)   // 84.0%
-        val botAbove = PanelDetector.Bbox(minX = 10, minY = 370, maxX = 869, maxY = 700)   // 86.0%
+        val top = Bbox(minX = 10, minY = 20, maxX = 460, maxY = 350)
+        val botBelow = Bbox(minX = 10, minY = 370, maxX = 849, maxY = 700)   // 84.0%
+        val botAbove = Bbox(minX = 10, minY = 370, maxX = 869, maxY = 700)   // 86.0%
 
-        val refused = detector.mergeDiagonalSpanningPanels(listOf(top, botBelow), pageW, pageH)
+        val refused = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, botBelow), pageW, pageH)
         assertEquals(setOf(top, botBelow), refused.toSet(), "84%-wide bot must not merge; got $refused")
 
-        val merged = detector.mergeDiagonalSpanningPanels(listOf(top, botAbove), pageW, pageH)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, botAbove), pageW, pageH)
         assertEquals(2, merged.size, "86%-wide bot must merge into tall + remainder; got $merged")
         assertTrue(
             merged.any { it.minX == 10 && it.minY == 20 && it.maxX == 460 && it.maxY == 700 },
@@ -800,7 +804,7 @@ class PanelDetectorTest {
         upperGutter: IntRange,
         lowerGutter: IntRange,
         boundaryContinues: Boolean = true,
-    ): Pair<PanelDetector.CroppedMask, BooleanArray> {
+    ): Pair<CroppedMask, BooleanArray> {
         val w = 1000
         val h = 1400
         val data = ByteArray(w * h)
@@ -817,7 +821,7 @@ class PanelDetectorTest {
         fillContent(30, bandSplitY + 1, lowerGutter.first - 1, 700) // character, band lower half
         fillContent(lowerGutter.last + 1, bandSplitY + 1, 980, 700) // right panel, band lower half
         val gutter = BooleanArray(w * h) { data[it] == 0.toByte() }
-        return PanelDetector.CroppedMask(w, h, data, offsetX = 0, offsetY = 0) to gutter
+        return CroppedMask(w, h, data, offsetX = 0, offsetY = 0) to gutter
     }
 
     @Test
@@ -827,10 +831,10 @@ class PanelDetectorTest {
         // remainder must start at the leftmost gutter run's right edge + 1 = 446, not at
         // top.maxX + 1 = 561 which chops off the remainder's lower-left corner.
         val (cropped, gutter) = remainderMask(upperGutter = 545..560, lowerGutter = 430..445)
-        val top = PanelDetector.Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
-        val bot = PanelDetector.Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
+        val top = Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
+        val bot = Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
 
-        val merged = detector.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
 
         assertEquals(2, merged.size, "expected tall + remainder; got $merged")
         assertTrue(
@@ -849,10 +853,10 @@ class PanelDetectorTest {
         // the whole band (shift 0 < 1.5% floor). No diagonal — the remainder must keep the
         // original top.maxX + 1 = 561 left edge.
         val (cropped, gutter) = remainderMask(upperGutter = 545..560, lowerGutter = 545..560)
-        val top = PanelDetector.Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
-        val bot = PanelDetector.Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
+        val top = Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
+        val bot = Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
 
-        val merged = detector.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
 
         assertEquals(2, merged.size, "expected tall + remainder; got $merged")
         assertTrue(
@@ -870,10 +874,10 @@ class PanelDetectorTest {
         // remainder start at 411; the cap walks it back to 431 where overlap = 23.7% of the
         // remainder (just under overlapRejectFraction × 0.95).
         val (cropped, gutter) = remainderMask(upperGutter = 545..560, lowerGutter = 395..410)
-        val top = PanelDetector.Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
-        val bot = PanelDetector.Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
+        val top = Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
+        val bot = Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
 
-        val merged = detector.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
 
         assertEquals(2, merged.size, "expected tall + remainder; got $merged")
         val remainder = merged.single { it.minX != 30 }
@@ -898,10 +902,10 @@ class PanelDetectorTest {
             lowerGutter = 430..445,
             boundaryContinues = false,
         )
-        val top = PanelDetector.Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
-        val bot = PanelDetector.Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
+        val top = Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
+        val bot = Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
 
-        val merged = detector.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
+        val merged = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
 
         assertEquals(
             setOf(top, bot),
@@ -915,11 +919,11 @@ class PanelDetectorTest {
         // mergeDiagonalSpanningPanels sorts by minY internally; passing the band before the
         // column must produce the same tall+remainder pair, not a double-emitted band.
         val (cropped, gutter) = remainderMask(upperGutter = 545..560, lowerGutter = 430..445)
-        val top = PanelDetector.Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
-        val bot = PanelDetector.Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
+        val top = Bbox(minX = 30, minY = 20, maxX = 560, maxY = 350)
+        val bot = Bbox(minX = 30, minY = 360, maxX = 980, maxY = 700)
 
-        val forward = detector.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
-        val reversed = detector.mergeDiagonalSpanningPanels(listOf(bot, top), 1000, 1400, cropped, gutter)
+        val forward = primaryStrategy.mergeDiagonalSpanningPanels(listOf(top, bot), 1000, 1400, cropped, gutter)
+        val reversed = primaryStrategy.mergeDiagonalSpanningPanels(listOf(bot, top), 1000, 1400, cropped, gutter)
 
         assertEquals(forward.toSet(), reversed.toSet(), "reversed input must merge identically; got $reversed vs $forward")
         assertEquals(2, reversed.size)
@@ -931,10 +935,10 @@ class PanelDetectorTest {
         // doubles the pair's overlap, and on a narrow right panel the full overlapX/2 pad would
         // push overlap past overlapRejectFraction — applyGlobalSanityChecks would then reject
         // the whole page into Fallback. The pad must shrink until the pair stays legal.
-        val left = PanelDetector.Bbox(minX = 0, minY = 0, maxX = 499, maxY = 299)
-        val narrowRight = PanelDetector.Bbox(minX = 442, minY = 0, maxX = 861, maxY = 299)
+        val left = Bbox(minX = 0, minY = 0, maxX = 499, maxY = 299)
+        val narrowRight = Bbox(minX = 442, minY = 0, maxX = 861, maxY = 299)
 
-        val capped = detector.expandDiagonalBboxOverlaps(listOf(left, narrowRight))
+        val capped = primaryStrategy.expandDiagonalBboxOverlaps(listOf(left, narrowRight))
         val cLeft = capped.single { it.minX == 0 }
         val cRight = capped.single { it.minX != 0 }
         val overlap = (cLeft.maxX - cRight.minX + 1).toLong() * 300
@@ -946,8 +950,8 @@ class PanelDetectorTest {
         assertTrue(cLeft.maxX > 499 && cRight.minX < 442, "pad must still expand the pair (cap ≠ no-op); got $capped")
 
         // Wide right panel: the full pad (overlapX/2 = 29) stays under the cap and applies whole.
-        val wideRight = PanelDetector.Bbox(minX = 442, minY = 0, maxX = 1441, maxY = 299)
-        val uncapped = detector.expandDiagonalBboxOverlaps(listOf(left, wideRight))
+        val wideRight = Bbox(minX = 442, minY = 0, maxX = 1441, maxY = 299)
+        val uncapped = primaryStrategy.expandDiagonalBboxOverlaps(listOf(left, wideRight))
         assertTrue(
             uncapped.any { it.minX == 0 && it.maxX == 528 } && uncapped.any { it.minX == 413 && it.maxX == 1441 },
             "wide pair must get the full ±29 pad; got $uncapped",
@@ -968,7 +972,7 @@ class PanelDetectorTest {
         yMax: Int,
         diagonalFromX: Int,
         diagonalToX: Int,
-    ): Pair<PanelDetector.CroppedMask, BooleanArray> {
+    ): Pair<CroppedMask, BooleanArray> {
         val w = 1042
         val h = 1482
         val data = ByteArray(w * h) { 1 }  // all content; gutter array drives detection
@@ -980,7 +984,7 @@ class PanelDetectorTest {
             val y = diagFirstY + (diagLastY - diagFirstY) * (x - diagonalFromX) / diagSpan
             if (y in 0 until h) gutter[y * w + x] = true
         }
-        return PanelDetector.CroppedMask(w, h, data, offsetX = 0, offsetY = 0) to gutter
+        return CroppedMask(w, h, data, offsetX = 0, offsetY = 0) to gutter
     }
 
     @Test
@@ -990,8 +994,8 @@ class PanelDetectorTest {
         // via diagonalProfileScan which detects the monotone-rising topmost-gutter profile.
         val w = 1042
         val h = 1482
-        val left = PanelDetector.Bbox(minX = 27, minY = 739, maxX = 487, maxY = 1441)
-        val right = PanelDetector.Bbox(minX = 488, minY = 739, maxX = 1013, maxY = 1441)
+        val left = Bbox(minX = 27, minY = 739, maxX = 487, maxY = 1441)
+        val right = Bbox(minX = 488, minY = 739, maxX = 1013, maxY = 1441)
         val (cropped, gutter) = adjacentPairMask(
             leftMaxX = 487,
             rightMinX = 488,
@@ -1001,7 +1005,7 @@ class PanelDetectorTest {
             diagonalToX = 594,
         )
 
-        val result = detector.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
+        val result = primaryStrategy.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
 
         val repLeft = result.single { it.minX == left.minX }
         assertTrue(
@@ -1016,8 +1020,8 @@ class PanelDetectorTest {
         // NOT be widened — the profile scan's 65%-rising check rejects the straight boundary.
         val w = 1042
         val h = 1482
-        val left = PanelDetector.Bbox(minX = 27, minY = 739, maxX = 487, maxY = 1441)
-        val right = PanelDetector.Bbox(minX = 488, minY = 739, maxX = 1013, maxY = 1441)
+        val left = Bbox(minX = 27, minY = 739, maxX = 487, maxY = 1441)
+        val right = Bbox(minX = 488, minY = 739, maxX = 1013, maxY = 1441)
         val data = ByteArray(w * h) { 1 }
         val gutter = BooleanArray(w * h)
         // Straight vertical boundary: a 3-column gutter at x=487..489 for the full union height.
@@ -1025,9 +1029,9 @@ class PanelDetectorTest {
         for (y in 739..1441) {
             for (x in 487..489) gutter[y * w + x] = true
         }
-        val cropped = PanelDetector.CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
+        val cropped = CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
 
-        val result = detector.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
+        val result = primaryStrategy.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
 
         assertEquals(
             listOf(left, right),
@@ -1042,14 +1046,14 @@ class PanelDetectorTest {
         // height 34 % (between old 0.32 and new 0.55) was blocked before and must now fire.
         val w = 1042
         val h = 1482
-        val left = PanelDetector.Bbox(minX = 27, minY = 0, maxX = 487, maxY = 503)   // h=504, 34.0%
-        val right = PanelDetector.Bbox(minX = 488, minY = 0, maxX = 1013, maxY = 503)
+        val left = Bbox(minX = 27, minY = 0, maxX = 487, maxY = 503)   // h=504, 34.0%
+        val right = Bbox(minX = 488, minY = 0, maxX = 1013, maxY = 503)
         val (cropped, gutter) = adjacentPairMask(
             leftMaxX = 487, rightMinX = 488, yMin = 0, yMax = 503,
             diagonalFromX = 488, diagonalToX = 560,
         )
 
-        val result = detector.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
+        val result = primaryStrategy.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
 
         val repLeft = result.single { it.minX == left.minX }
         assertTrue(
@@ -1063,14 +1067,14 @@ class PanelDetectorTest {
         // Boundary test: union height 56 % (above new 0.55 ceiling) must still not fire.
         val w = 1042
         val h = 1482
-        val left = PanelDetector.Bbox(minX = 27, minY = 0, maxX = 487, maxY = 830)   // h=831, 56.1%
-        val right = PanelDetector.Bbox(minX = 488, minY = 0, maxX = 1013, maxY = 830)
+        val left = Bbox(minX = 27, minY = 0, maxX = 487, maxY = 830)   // h=831, 56.1%
+        val right = Bbox(minX = 488, minY = 0, maxX = 1013, maxY = 830)
         val (cropped, gutter) = adjacentPairMask(
             leftMaxX = 487, rightMinX = 488, yMin = 0, yMax = 830,
             diagonalFromX = 488, diagonalToX = 590,
         )
 
-        val result = detector.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
+        val result = primaryStrategy.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
 
         assertEquals(
             listOf(left, right),
@@ -1105,11 +1109,11 @@ class PanelDetectorTest {
         data[740 * w + 369] = 0
         for (x in 370..393) data[(740 + (x - 369) * 8) * w + x] = 0
         val gutter = BooleanArray(w * h)
-        val left = PanelDetector.Bbox(minX = 27, minY = 739, maxX = 363, maxY = 1441)
-        val right = PanelDetector.Bbox(minX = 369, minY = 739, maxX = 1013, maxY = 1441)
-        val cropped = PanelDetector.CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
+        val left = Bbox(minX = 27, minY = 739, maxX = 363, maxY = 1441)
+        val right = Bbox(minX = 369, minY = 739, maxX = 1013, maxY = 1441)
+        val cropped = CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
 
-        val result = detector.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
+        val result = primaryStrategy.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
 
         val repLeft = result.single { it.minX == left.minX }
         assertTrue(
@@ -1128,11 +1132,11 @@ class PanelDetectorTest {
         val data = ByteArray(w * h) { 1 }
         for (x in 352..393) data[(740 + (x - 352) * 8) * w + x] = 0
         val gutter = BooleanArray(w * h)
-        val left = PanelDetector.Bbox(minX = 27, minY = 739, maxX = 363, maxY = 1441)
-        val right = PanelDetector.Bbox(minX = 364, minY = 739, maxX = 1013, maxY = 1441)
-        val cropped = PanelDetector.CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
+        val left = Bbox(minX = 27, minY = 739, maxX = 363, maxY = 1441)
+        val right = Bbox(minX = 364, minY = 739, maxX = 1013, maxY = 1441)
+        val cropped = CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
 
-        val result = detector.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
+        val result = primaryStrategy.repairDiagonalAdjacentColumnPairs(listOf(left, right), cropped, gutter, w, h)
 
         val repLeft = result.single { it.minX == left.minX }
         assertTrue(
@@ -1266,7 +1270,7 @@ class PanelDetectorTest {
         // The repair must detect the one-sided pattern and emit 3 panels: spanning left column
         // + top-right piece + bottom-right piece.
         val (cropped, top, bottom) = oneSidedJunctionInputs(gap = 15)
-        val repaired = detector.repairOneSidedRowJunctions(
+        val repaired = primaryStrategy.repairOneSidedRowJunctions(
             listOf(top, bottom), cropped,
             downscaledWidth = cropped.width, downscaledHeight = cropped.height,
         )
@@ -1283,7 +1287,7 @@ class PanelDetectorTest {
         // Identical layout to the gap=15 test; only the vertical gap between the two bboxes
         // changes. The two full-width bboxes must remain unchanged (no spanning repair).
         val (cropped, top, bottom) = oneSidedJunctionInputs(gap = 16)
-        val repaired = detector.repairOneSidedRowJunctions(
+        val repaired = primaryStrategy.repairOneSidedRowJunctions(
             listOf(top, bottom), cropped,
             downscaledWidth = cropped.width, downscaledHeight = cropped.height,
         )
@@ -1582,14 +1586,14 @@ class PanelDetectorTest {
     }
 
     /**
-     * Builds a [PanelDetector.CroppedMask] and two full-width [PanelDetector.Bbox]es whose
+     * Builds a [CroppedMask] and two full-width [Bbox]es whose
      * vertical separation is exactly [gap] pixels. The gap strip has content on the left half
      * (x=0..299) and gutter on the right half (x=300..599) — the one-sided pattern that
      * [PanelDetector.repairOneSidedRowJunctions] is designed to detect.
      *
      * Page size: 600×800. Top bbox: y=0..374. Gap: y=375..374+gap. Bottom bbox: y=375+gap..799.
      */
-    private fun oneSidedJunctionInputs(gap: Int): Triple<PanelDetector.CroppedMask, PanelDetector.Bbox, PanelDetector.Bbox> {
+    private fun oneSidedJunctionInputs(gap: Int): Triple<CroppedMask, Bbox, Bbox> {
         val w = 600
         val h = 800
         val topEnd = 374
@@ -1605,9 +1609,9 @@ class PanelDetectorTest {
         // Bottom panel: full content.
         for (y in botStart until h) for (x in 0 until w) data[y * w + x] = 1
 
-        val cropped = PanelDetector.CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
-        val top = PanelDetector.Bbox(minX = 0, minY = 0, maxX = w - 1, maxY = topEnd)
-        val bottom = PanelDetector.Bbox(minX = 0, minY = botStart, maxX = w - 1, maxY = h - 1)
+        val cropped = CroppedMask(w, h, data, offsetX = 0, offsetY = 0)
+        val top = Bbox(minX = 0, minY = 0, maxX = w - 1, maxY = topEnd)
+        val bottom = Bbox(minX = 0, minY = botStart, maxX = w - 1, maxY = h - 1)
         return Triple(cropped, top, bottom)
     }
 
@@ -1742,7 +1746,7 @@ class PanelDetectorTest {
         val p2 = PanelRegion(x = 100, y = 500, width = 1400, height = 400)  // row 2 below: x≤800, x+w=1500≥880, w=1400≥mergedW/2=700
         val p3 = PanelRegion(x = 100, y = 900, width = 1400, height = 400)  // row 3 below: same
         val panels = listOf(p0, p1, p2, p3)
-        val result = detector.mergeSharedBorderFalseGaps(panels, pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(panels, pageW)
         // Gates: (1) topmost pair ✓; (2) no validator ✓; (3) count=2 ≥ 2 ✓ → merge
         assertEquals(3, result.size, "expected 3 panels after merge (merged top-row pair + rows 2-3); got=$result")
         val topPanel = result.firstOrNull { it.y + it.height / 2 < 500 }
@@ -1761,7 +1765,7 @@ class PanelDetectorTest {
         val p1 = PanelRegion(x = 880, y = 100, width = 620, height = 400)   // top-row right (gapW=80)
         val p2 = PanelRegion(x = 100, y = 500, width = 1400, height = 400)  // only 1 panel below spanning
         val panels = listOf(p0, p1, p2)
-        val result = detector.mergeSharedBorderFalseGaps(panels, pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(panels, pageW)
         // No merge: only 1 straddling panel below (need ≥ 2 for gate 3)
         assertEquals(3, result.size, "panels must NOT be merged when < 2 panels span the gap below; got=$result")
     }
@@ -1779,7 +1783,7 @@ class PanelDetectorTest {
         val p2 = PanelRegion(x = 100, y = 500, width = 1400, height = 400)    // row below — spans full gap
         val p3 = PanelRegion(x = 100, y = 900, width = 1400, height = 400)    // row below — spans full gap
         val panels = listOf(pAbove, p0, p1, p2, p3)
-        val result = detector.mergeSharedBorderFalseGaps(panels, pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(panels, pageW)
         // No merge: gate 1 fails (pAbove starts at y=0 < candidateTop=100)
         assertEquals(5, result.size, "must NOT merge a non-topmost pair even with 2 straddling rows below; got=$result")
     }
@@ -1798,7 +1802,7 @@ class PanelDetectorTest {
         val p4 = PanelRegion(x = 100, y = 1100, width = 1400, height = 400) // below — spans full gap; y=1100 < 1300 (in zone)
         val p5 = PanelRegion(x = 100, y = 1600, width = 1400, height = 400) // below — y=1600 > 1300 (outside zone, not a validator)
         val panels = listOf(p0, p1, p2, p3, p4, p5)
-        val result = detector.mergeSharedBorderFalseGaps(panels, pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(panels, pageW)
         // No merge: gate 2 fires (p2 is an adjacent-row column validator)
         assertEquals(6, result.size, "must NOT merge when adjacent row has a column boundary near gap_left; got=$result")
     }
@@ -1815,7 +1819,7 @@ class PanelDetectorTest {
         // p0 right=700, p1 left=860, gap=160, p1 right=860+700=1560, merged would be 1560-100=1460
         val p2 = PanelRegion(x = 100, y = 600, width = 1460, height = 400) // matches merged width exactly
         val panels = listOf(p0, p1, p2)
-        val result = detector.mergeSharedBorderFalseGaps(panels, pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(panels, pageW)
         assertEquals(3, result.size, "panels must NOT be merged when gap > 7% of page width; got=$result")
     }
 
@@ -1829,7 +1833,7 @@ class PanelDetectorTest {
         // height ratio = 1300/400 = 3.25 > 2 → must NOT merge
         val p2 = PanelRegion(x = 100, y = 600, width = 1860, height = 400) // wide other panel
         val panels = listOf(shortPanel, tallPanel, p2)
-        val result = detector.mergeSharedBorderFalseGaps(panels, pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(panels, pageW)
         assertEquals(
             3,
             result.size,
@@ -1852,7 +1856,7 @@ class PanelDetectorTest {
      *  - [blockRealBoundaryInTop]: when true, solid content also fills 781..849 in the top row,
      *    making the real boundary's continuation read as blocked (ambiguous case)
      */
-    private fun stackedRowsMask(bridged: Boolean, blockRealBoundaryInTop: Boolean = false): PanelDetector.CroppedMask {
+    private fun stackedRowsMask(bridged: Boolean, blockRealBoundaryInTop: Boolean = false): CroppedMask {
         val w = 1000
         val h = 1000
         val data = ByteArray(w * h)
@@ -1869,13 +1873,13 @@ class PanelDetectorTest {
         fill(830, 520, 990, 990) // bottom-right
         // row gap y501..519: art bridges it when the spanning panel is genuine
         if (bridged) fill(360, 501, 790, 519)
-        return PanelDetector.CroppedMask(w, h, data, 0, 0)
+        return CroppedMask(w, h, data, 0, 0)
     }
 
-    private val stackedTopLeft = PanelDetector.Bbox(10, 100, 340, 500)
-    private val stackedTopRight = PanelDetector.Bbox(360, 100, 990, 500)
-    private val stackedBottomLeft = PanelDetector.Bbox(10, 520, 800, 990)
-    private val stackedBottomRight = PanelDetector.Bbox(830, 520, 990, 990)
+    private val stackedTopLeft = Bbox(10, 100, 340, 500)
+    private val stackedTopRight = Bbox(360, 100, 990, 500)
+    private val stackedBottomLeft = Bbox(10, 520, 800, 990)
+    private val stackedBottomRight = Bbox(830, 520, 990, 990)
 
     @Test
     fun `repairMisalignedStackedRowBoundaries realigns a false top-row split to the bottom row boundary`() {
@@ -1885,7 +1889,7 @@ class PanelDetectorTest {
         // cell trimmed to the real boundary, and the untouched bottom-right cell.
         val cropped = stackedRowsMask(bridged = true)
         val input = listOf(stackedTopLeft, stackedTopRight, stackedBottomLeft, stackedBottomRight)
-        val result = detector.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
+        val result = primaryStrategy.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
         assertEquals(3, result.size, "expected 3 panels after realignment; got=$result")
         val spanning = result.firstOrNull { it.minX <= 10 && it.maxY >= 990 && it.minY <= 100 }
         assertNotNull(spanning, "expected a spanning left column (minX ≤ 10, y 100..990); got=$result")
@@ -1900,7 +1904,7 @@ class PanelDetectorTest {
         // differently positioned column boundaries must stay untouched.
         val cropped = stackedRowsMask(bridged = false)
         val input = listOf(stackedTopLeft, stackedTopRight, stackedBottomLeft, stackedBottomRight)
-        val result = detector.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
+        val result = primaryStrategy.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
         assertEquals(input.toSet(), result.toSet(), "staggered rows must not be realigned; got=$result")
     }
 
@@ -1910,7 +1914,7 @@ class PanelDetectorTest {
         // (solid content at 781..849), neither boundary can be validated — leave untouched.
         val cropped = stackedRowsMask(bridged = true, blockRealBoundaryInTop = true)
         val input = listOf(stackedTopLeft, stackedTopRight, stackedBottomLeft, stackedBottomRight)
-        val result = detector.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
+        val result = primaryStrategy.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
         assertEquals(input.toSet(), result.toSet(), "ambiguous blocking must not realign; got=$result")
     }
 
@@ -1927,14 +1931,14 @@ class PanelDetectorTest {
         fill(10, 100, 480, 500); fill(520, 100, 990, 500)
         fill(10, 520, 480, 990); fill(520, 520, 990, 990)
         fill(10, 501, 480, 519) // bridge on the left — still must not fire
-        val cropped = PanelDetector.CroppedMask(w, h, data, 0, 0)
+        val cropped = CroppedMask(w, h, data, 0, 0)
         val input = listOf(
-            PanelDetector.Bbox(10, 100, 480, 500),
-            PanelDetector.Bbox(520, 100, 990, 500),
-            PanelDetector.Bbox(10, 520, 480, 990),
-            PanelDetector.Bbox(520, 520, 990, 990),
+            Bbox(10, 100, 480, 500),
+            Bbox(520, 100, 990, 500),
+            Bbox(10, 520, 480, 990),
+            Bbox(520, 520, 990, 990),
         )
-        val result = detector.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
+        val result = primaryStrategy.repairMisalignedStackedRowBoundaries(input, cropped, 1000)
         assertEquals(input.toSet(), result.toSet(), "aligned 2x2 grid must not be realigned; got=$result")
     }
 
@@ -1946,24 +1950,24 @@ class PanelDetectorTest {
         // energy-split row-2 cell are two partial views of the same panel — the pillar's y-range
         // contains the cell's, the cell's x-range contains the pillar's. They must merge to the
         // union instead of the pillar later being dropped as a sliver.
-        val pillar = PanelDetector.Bbox(1551, 0, 1779, 1362)
-        val rowCell = PanelDetector.Bbox(1493, 440, 1947, 858)
-        val other = PanelDetector.Bbox(124, 0, 1491, 422)
-        val result = detector.mergeCrossContainedBboxes(listOf(pillar, rowCell, other))
+        val pillar = Bbox(1551, 0, 1779, 1362)
+        val rowCell = Bbox(1493, 440, 1947, 858)
+        val other = Bbox(124, 0, 1491, 422)
+        val result = primaryStrategy.mergeCrossContainedBboxes(listOf(pillar, rowCell, other))
         assertEquals(2, result.size, "cross-contained pair must merge; got=$result")
         assertTrue(
-            result.contains(PanelDetector.Bbox(1493, 0, 1947, 1362)),
+            result.contains(Bbox(1493, 0, 1947, 1362)),
             "merged union (1493,0,1947,1362) expected; got=$result",
         )
     }
 
     @Test
     fun `mergeCrossContainedBboxes does NOT merge disjoint or fully nested bboxes`() {
-        val a = PanelDetector.Bbox(0, 0, 400, 400)
-        val b = PanelDetector.Bbox(500, 0, 900, 400) // disjoint
-        val nestedOuter = PanelDetector.Bbox(0, 500, 900, 990)
-        val nestedInner = PanelDetector.Bbox(100, 600, 800, 900) // fully inside nestedOuter
-        val result = detector.mergeCrossContainedBboxes(listOf(a, b, nestedOuter, nestedInner))
+        val a = Bbox(0, 0, 400, 400)
+        val b = Bbox(500, 0, 900, 400) // disjoint
+        val nestedOuter = Bbox(0, 500, 900, 990)
+        val nestedInner = Bbox(100, 600, 800, 900) // fully inside nestedOuter
+        val result = primaryStrategy.mergeCrossContainedBboxes(listOf(a, b, nestedOuter, nestedInner))
         assertEquals(4, result.size, "disjoint and fully-nested bboxes must not merge; got=$result")
     }
 
@@ -1978,7 +1982,7 @@ class PanelDetectorTest {
         val tallSibling = PanelRegion(x = 1560, y = 70, width = 380, height = 1200) // 30px above < 40px tol
         val p2 = PanelRegion(x = 100, y = 520, width = 1400, height = 400)
         val p3 = PanelRegion(x = 100, y = 940, width = 1400, height = 400)
-        val result = detector.mergeSharedBorderFalseGaps(listOf(p0, p1, tallSibling, p2, p3), pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(listOf(p0, p1, tallSibling, p2, p3), pageW)
         assertEquals(
             4,
             result.size,
@@ -1997,7 +2001,7 @@ class PanelDetectorTest {
         val c3 = PanelRegion(x = 1420, y = 100, width = 480, height = 400) // gap 60px = 3%
         val r1 = PanelRegion(x = 100, y = 520, width = 1800, height = 400)
         val r2 = PanelRegion(x = 100, y = 940, width = 1800, height = 400)
-        val result = detector.mergeSharedBorderFalseGaps(listOf(c1, c2, c3, r1, r2), pageW)
+        val result = primaryStrategy.mergeSharedBorderFalseGaps(listOf(c1, c2, c3, r1, r2), pageW)
         val topRow = result.filter { it.y == 100 }
         assertTrue(
             topRow.size >= 2,
@@ -2019,7 +2023,7 @@ class PanelDetectorTest {
         unionH: Int,
         pageW: Int = 200,
         pageH: Int = 300,
-    ): Triple<List<PanelDetector.Bbox>, PanelDetector.CroppedMask, BooleanArray> {
+    ): Triple<List<Bbox>, CroppedMask, BooleanArray> {
         val data = ByteArray(pageW * pageH)
         val gutter = BooleanArray(pageW * pageH)
         val y0 = 10
@@ -2031,9 +2035,9 @@ class PanelDetectorTest {
         val contentRows = contentPct * unionH / 100
         for (k in 0 until floodRows) gutter[(y0 + k) * pageW + bx] = true
         for (k in 0 until contentRows) data[(y1 - k) * pageW + bx] = 1
-        val a = PanelDetector.Bbox(minX = 0, minY = y0, maxX = aMaxX, maxY = y1)
-        val b = PanelDetector.Bbox(minX = bMinX, minY = y0, maxX = pageW - 1, maxY = y1)
-        return Triple(listOf(a, b), PanelDetector.CroppedMask(pageW, pageH, data, 0, 0), gutter)
+        val a = Bbox(minX = 0, minY = y0, maxX = aMaxX, maxY = y1)
+        val b = Bbox(minX = bMinX, minY = y0, maxX = pageW - 1, maxY = y1)
+        return Triple(listOf(a, b), CroppedMask(pageW, pageH, data, 0, 0), gutter)
     }
 
     private fun runIntraFigureMerge(
@@ -2045,7 +2049,7 @@ class PanelDetectorTest {
         pageH: Int = 300,
     ): Int {
         val (bboxes, cropped, gutter) = intraFigureScenario(floodPct, contentPct, gap, unionH, pageW, pageH)
-        return detector.mergeIntraFigureFalseSplits(bboxes, cropped, gutter, pageW, pageH).size
+        return primaryStrategy.mergeIntraFigureFalseSplits(bboxes, cropped, gutter, pageW, pageH).size
     }
 
     @Test
