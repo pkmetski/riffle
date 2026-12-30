@@ -154,10 +154,11 @@ class NavigationReducerTest {
 
     @Test
     fun openSeriesDetail_pushesSeriesDetail() {
-        val result = reduceNavStack(NavigationIntent.OpenSeriesDetail("lib-1", "series-1", "My Series"), emptyList())
+        val result = reduceNavStack(NavigationIntent.OpenSeriesDetail("lib-1", "src-1", "series-1", "My Series"), emptyList())
         val dest = assertIs<LibraryNav.SeriesDetail>(result.last())
         assertEquals("series-1", dest.seriesId)
         assertEquals("lib-1", dest.seriesLibraryId)
+        assertEquals("src-1", dest.seriesSourceId)
         assertEquals("My Series", dest.seriesName)
     }
 

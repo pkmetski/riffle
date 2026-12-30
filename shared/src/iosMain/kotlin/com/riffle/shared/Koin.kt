@@ -1458,6 +1458,7 @@ private fun iosLibraryModule(
         SeriesDetailViewModel(
             seriesId = params.get(),
             libraryId = params.get(),
+            sourceId = params.get(),
             libraryObserver = get(),
             refreshSeriesUseCase = get(),
             sourceRepository = get(),

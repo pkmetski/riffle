@@ -127,6 +127,9 @@ class LibraryRepositoryImpl constructor(
     override fun observeSeriesItems(seriesId: String): Flow<List<LibraryItem>> =
         scopedItemFlow { sourceId -> seriesDao.observeItemsBySeriesId(sourceId, seriesId) }
 
+    override fun observeSeriesItemsForSource(sourceId: String, seriesId: String): Flow<List<LibraryItem>> =
+        seriesDao.observeItemsBySeriesId(sourceId, seriesId).map { list -> list.map { it.toDomain() } }
+
     override fun observeContinueSeriesItems(libraryId: String): Flow<List<LibraryItem>> =
         scopedItemFlow { sourceId -> seriesDao.observeContinueSeriesItems(sourceId, libraryId) }
 

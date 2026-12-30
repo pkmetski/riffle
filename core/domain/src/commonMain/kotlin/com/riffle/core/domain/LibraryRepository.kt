@@ -58,6 +58,12 @@ interface LibraryObserver {
     fun observeSeries(libraryId: String): Flow<List<Series>>
     fun observeCollections(libraryId: String): Flow<List<Collection>>
     fun observeSeriesItems(seriesId: String): Flow<List<LibraryItem>>
+
+    /** Series items scoped to a specific Source — for cross-source callers like the aggregated
+     *  Riffle view, where the tapped series belongs to a non-active Source. The unscoped
+     *  [observeSeriesItems] always resolves the active Source and returns nothing for a non-active
+     *  Source's series. */
+    fun observeSeriesItemsForSource(sourceId: String, seriesId: String): Flow<List<LibraryItem>> = flowOf(emptyList())
     fun observeContinueSeriesItems(libraryId: String): Flow<List<LibraryItem>>
     fun observeCollectionItems(collectionId: String): Flow<List<LibraryItem>>
 
