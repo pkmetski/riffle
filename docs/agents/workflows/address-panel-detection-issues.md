@@ -2,7 +2,7 @@
 
 > **Agnostic workflow procedure.** This file is the single source of truth for the *steps* of this workflow and is followed by any agent (Claude Code via the `/`-command shim, or Codex/Cursor/Gemini reading `AGENTS.md`). Repo-wide **rules** — tests required before a PR, commit discipline, branch protection / never `--admin`, no empty commits, iOS/Android parity, no real book titles — live in [`AGENTS.md`](../../../AGENTS.md) and [`docs/agents/`](../) and are referenced here, not copied.
 
-Work through all open GitHub issues labeled `panel-view-issue` one at a time. Each issue reports a comic page where the detector returns the wrong panel count, wrong regions, a false Fallback, or a panel crop that cuts off a speech balloon. The fix cycle is: **fetch the original page privately (2a) -> prove the repro is faithful (2b-fidelity) -> check agreement with the user report (2b-agreement) -> write a failing SYNTHETIC regression test (2c) -> fix -> pass -> device-verify (2g-device) -> close**.
+Work through all open GitHub issues labeled `panel-view-issue` one at a time. Each issue reports a comic page where the detector returns the wrong panel count, wrong regions, a false Fallback, or a panel crop that cuts off a speech balloon. The fix cycle is: **claim the issue with `in-progress` (2a) -> fetch the original page privately (2a) -> prove the repro is faithful (2b-fidelity) -> check agreement with the user report (2b-agreement) -> write a failing SYNTHETIC regression test (2c) -> render every generated page next to its original and confirm it is a faithful representation BEFORE touching the algorithm (2c-visual) -> fix -> pass -> device-verify (2g-device) -> close via the PR's `Closes #N` link**.
 
 **The iron rule: no conclusion from an unverified reproduction.** Every diagnosis must rest on output you reproduced coordinate-for-coordinate against device ground truth (the issue's "Detected panels" list or the pulled `files/comic-panels/*.json` cache). If your decode, book, or page hasn't been proven to match what the device did, you are guessing.
 
@@ -163,6 +163,19 @@ Run both tests. **They must fail (RED)** on the pre-fix code. If a test passes a
 
 Legacy: if the failure is a non-balloon mask-level problem on an older report with a mask gist, the `PanelDetectorImageTest` (jvmTest, `loadMaskFixture`) pattern still applies, but prefer a synthetic commonTest fixture for anything new.
 
+### 2c-visual. MANDATORY visual gate — present every generated page beside its original and confirm faithfulness BEFORE applying any fix
+
+A synthetic fixture that reproduces the detector's coordinates (2b-fidelity) can still *look* nothing like the real page — wrong balloon fill, wrong panel-vs-background luma, a gutter where there is none — and then the fix is tuned against a lie. Before touching the algorithm (2d/2e), prove the generated raster is a faithful rendering of the real page, visually, side by side.
+
+Do this for **every generated page produced for the issue** — the procedural `commonTest` `PixelGrid` AND the versioned `jvmTest` synthetic PNG (2c). Both must be shown, because they are rendered from the same geometry but can diverge.
+
+1. **Render each generated fixture to a viewable PNG** in the scratch directory outside the repo (for the in-memory `PixelGrid`, dump its luma to a grayscale PNG; the versioned fixture PNG is already an image). Never write these renders into the repo.
+2. **Place each generated page next to the privately fetched original** (same page, same scale) — a side-by-side composite, or the two files opened together — and present them (Read tool / inline) so the match can be judged by eye.
+3. **Confirm each generated page is a faithful representation of its original**: panel boxes and gutters land in the same places; balloon ovals sit where the real balloons sit with the same fill-vs-panel luma relationship; nothing material is missing or invented. State the verdict in writing, per fixture.
+4. **Mismatch -> STOP. Do not apply the fix.** Fix the *fixture* (not the assertion, not the algorithm) until the generated page faithfully matches the original, then re-run 2b-fidelity. Only once every generated page is confirmed faithful do you proceed to diagnosis (2d) and the fix (2e).
+
+This gate is in addition to the coordinate-level fidelity gate (2b-fidelity): 2b-fidelity proves the *detector output* matches; 2c-visual proves the *image you fixed against* matches. Both must pass before any algorithm change.
+
 ### 2d. Diagnose the failure
 
 Read `PanelDetector.kt` (and `BalloonDetector.kt` for balloon bugs) end-to-end before touching them. Failures are usually in:
@@ -244,6 +257,7 @@ Any change to detection OR to the stored panel shape (e.g. `crop`) requires bump
 **The only reason to close an issue is that it was actually fixed.** If the algorithm can't handle the layout, the fix regresses other tests, it's a known limitation, or you ran out of leads — do not close.
 
 Pre-close checklist:
+- [ ] **2c-visual passed**: every generated page (procedural `PixelGrid` render + versioned PNG) was shown side-by-side with its original and confirmed a faithful representation BEFORE the fix was applied.
 - [ ] **2f passed**: the synthetic regression test is GREEN and the detector's output on the private page matches the user-drawn expectation (count, positions, source, and for balloons the owner's `cropBox`) — not merely "different from the bad output".
 - [ ] **2g passed**: all panel/balloon tests pass on JVM AND `iosSimulatorArm64Test`, including pre-existing ones.
 - [ ] **2g-device passed** (or explicitly documented as degraded) on the correct book.
@@ -252,15 +266,16 @@ Pre-close checklist:
 
 If device verification was skipped or degraded, say so in the closing comment.
 
-Comment with a fix summary first (no real book titles — opaque IDs only), then close the issue (do NOT delete it). Reports no longer carry a gist — but if the issue is an OLD report that still links a mask gist, delete that gist first:
+**Never delete an issue, and never close it by hand.** The issue is closed by the merged PR through GitHub's standard `Closes #N` link — do NOT run `gh issue close` and NEVER run `gh issue delete`. The PR body carries one `Closes #N` line per issue it resolves; when the PR merges, GitHub auto-closes the linked issue(s), keeping the issue↔PR link visible in the history.
+
+Comment with a fix summary first (no real book titles — opaque IDs only), leave the issue OPEN, and let the PR's `Closes #N` close it on merge. Reports no longer carry a gist — but if the issue is an OLD report that still links a mask gist, delete that gist first (the gist is private copyrighted art, not the issue):
 
 ```bash
-gh issue comment <N> --repo pkmetski/riffle --body "Fixed in <branch>. Added regression test \`<test name>\` (commonTest, runs on iOS) that reproduces the failure on a geometry-faithful synthetic fixture; passes after the fix."
-gh gist delete <gist-id>        # ONLY for legacy reports that link a mask gist
-gh issue close <N> --repo pkmetski/riffle
+gh issue comment <N> --repo pkmetski/riffle --body "Fixed in <branch>. Added regression test \`<test name>\` (commonTest, runs on iOS) that reproduces the failure on a geometry-faithful synthetic fixture; passes after the fix. Closing via PR #<PR> (\`Closes #<N>\`)."
+gh gist delete <gist-id>        # ONLY for legacy reports that link a mask gist — never the issue itself
 ```
 
-The issue stays in the repo once closed — never `gh issue delete`. PRs from this work should include `Closes #N` so the merge auto-closes the issue (you may also close it manually per above).
+Then ensure the PR that carries the fix lists `Closes #N` (one line per issue this PR resolves) near the top of its body, per `AGENTS.md § Reference the source issue in the PR`. The merge closes the issue; the `in-progress` label is retired automatically when the issue closes. Do not remove `in-progress` by hand on a fixed issue — leave it so parallel sessions still see the issue as claimed until the PR merges.
 
 ## Common failure patterns and fixes
 
@@ -288,3 +303,6 @@ The issue stays in the repo once closed — never `gh issue delete`. PRs from th
 - The synthetic fixture renders only one panel or a sub-region instead of the full page — it exercises the wrong pipeline path; render the WHOLE page (user-drawn set if it tiles the page, else user-drawn ∪ detected) per 2c.
 - Fixing this issue breaks an existing test — you are regressing a prior fix; scope the change more narrowly (never edit the old assertion to match).
 - You are widening a global sanity-check threshold — prefer a targeted fix; widening hides future failures.
+- You applied the fix before showing the generated page beside its original — STOP; run the 2c-visual gate and confirm faithfulness first.
+- You are about to run `gh issue close` or `gh issue delete` — don't; the issue is closed by the merged PR's `Closes #N` link and is never deleted.
+- You picked up an issue without adding the `in-progress` label — claim it (2a) before any work so parallel sessions don't double-pick it.
