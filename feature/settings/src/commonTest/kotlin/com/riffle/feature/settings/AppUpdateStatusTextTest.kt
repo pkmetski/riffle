@@ -44,9 +44,9 @@ class AppUpdateStatusTextTest {
         )
     }
 
-    @Test fun downloadingShowsThePercentage() {
+    @Test fun downloadingShowsLabelWithoutPercent() {
         assertEquals(
-            "Downloading update… 42%",
+            "Downloading update…",
             AppUpdateStatus.statusText(AppUpdateUiState.Downloading(42), "2.5.0"),
         )
     }

@@ -82,7 +82,7 @@ class SharedStringParityTest {
             status(AppUpdateUiState.UpdateAvailable("2.6.0", update)),
             "2.6.0",
         )
-        assertResource("ui_downloading_update_percent", status(AppUpdateUiState.Downloading(42)), "42%")
+        assertResource("ui_downloading_update", status(AppUpdateUiState.Downloading(42)))
         assertResource("ui_starting_installer", status(AppUpdateUiState.Installing))
         assertResource("ui_update_check_failed", status(AppUpdateUiState.Failed("no network")), "no network")
     }
@@ -109,7 +109,6 @@ class SharedStringParityTest {
             "ui_progress_read",
             "ui_progress_listened",
             "ui_downloading_percent",
-            "ui_downloading_update_percent",
             "ui_formatting_summary",
         )) {
             val template = strings[name] ?: continue

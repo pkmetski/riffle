@@ -9,6 +9,7 @@ object TestTags {
     const val NAV_DRAWER_DOWNLOADS = "nav_drawer_downloads"
     const val NAV_DRAWER_SETTINGS = "nav_drawer_settings"
     const val NAV_DRAWER_UPDATE = "nav_drawer_update"
+    const val NAV_DRAWER_UPDATE_PROGRESS = "nav_drawer_update_progress"
     const val NAV_DRAWER_RIFFLE = "nav_drawer_riffle"
     const val NAV_TAB_IN_PROGRESS = "nav_tab_in_progress"
     const val NAV_TAB_TO_READ = "nav_tab_to_read"
@@ -235,6 +236,7 @@ object TestTags {
     const val SETTINGS_COMIC_DISPLAY_PAGE_NUMBERS = "settings_comic_display_page_numbers"
     const val SETTINGS_APP_VERSION_INSTALL_UPDATE = "settings_app_version_install_update"
     const val SETTINGS_APP_VERSION_RELEASE_PAGE = "settings_app_version_release_page"
+    const val SETTINGS_APP_VERSION_DOWNLOAD_PROGRESS = "settings_app_version_download_progress"
     const val SETTINGS_BETA_UPDATES_TOGGLE = "settings_beta_updates_toggle"
 
     // ── Update sheet ──────────────────────────────────────────────────────────

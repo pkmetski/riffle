@@ -25,8 +25,8 @@ object AppUpdateStatus {
         is AppUpdateUiState.UpToDate -> "Installed: v$installedVersionName · Up to date"
         // R.string.ui_update_available_version
         is AppUpdateUiState.UpdateAvailable -> "Update: v${state.versionName}"
-        // R.string.ui_downloading_update_percent
-        is AppUpdateUiState.Downloading -> "Downloading update… ${state.percent}%"
+        // R.string.ui_downloading_update
+        is AppUpdateUiState.Downloading -> "Downloading update…"
         // R.string.ui_starting_installer
         is AppUpdateUiState.Installing -> "Starting installer…"
         // R.string.ui_update_check_failed

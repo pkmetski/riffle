@@ -220,7 +220,7 @@ class StartupUpdateViewModelTest {
     }
 
     @Test
-    fun `dismissSheet does nothing while download is in progress`() = runTest {
+    fun `dismissSheet hides sheet even while download is in progress`() = runTest {
         val neverCompletes = flow<UpdateDownloadState> {
             emit(UpdateDownloadState.Downloading(0))
             kotlinx.coroutines.awaitCancellation()
@@ -238,7 +238,8 @@ class StartupUpdateViewModelTest {
 
         vm.dismissSheet()
 
-        assertTrue(vm.showSheet.value)
+        assertFalse(vm.showSheet.value)
+        assertNotNull(vm.downloadState.value, "download must keep running after the sheet is dismissed")
     }
 
     @Test

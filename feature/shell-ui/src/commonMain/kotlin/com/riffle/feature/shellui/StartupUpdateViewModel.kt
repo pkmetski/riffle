@@ -53,7 +53,7 @@ class StartupUpdateViewModel(
     }
 
     fun checkNow() {
-        if (_showSheet.value && _downloadState.value != null) return
+        if (_downloadState.value != null) return
         viewModelScope.launch {
             val autoEnabled = appUpdatePreferencesStore.autoUpdateEnabled.first()
             if (!autoEnabled) return@launch
@@ -93,9 +93,7 @@ class StartupUpdateViewModel(
     }
 
     fun dismissSheet() {
-        if (_downloadState.value == null) {
-            _showSheet.value = false
-        }
+        _showSheet.value = false
     }
 
     fun startUpdate(update: AvailableUpdate) {
