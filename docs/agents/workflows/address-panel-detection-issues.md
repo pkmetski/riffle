@@ -125,6 +125,19 @@ After the fidelity gate, put the current working-tree output side-by-side with t
 
 The committed fixture is a procedurally generated grayscale `PixelGrid` built from the page's MEASURED geometry (panel boxes, gutters, frame lines, and — for balloons — a **dark-outlined oval of uniform fill** holding generic dark lettering blobs at the measured density). The `BalloonDetector` is hue-agnostic (keyed on the dark outline + fill uniformity + glyph count, not fill brightness), so reproduce the real balloon's **fill colour/luma and the colour of the panel behind it** when they matter — e.g. a white balloon on a coloured panel with white gutters was the #1455 failure the brightness-era detector missed. No copyrighted art, no real words. It must trip the exact trigger of the bug.
 
+#### The synthetic image ALWAYS spans the WHOLE page
+
+Every report produces a synthetic fixture that renders the **entire page**, never a lone panel or a partial crop — the raster must be the full page width × height (the `originalWidth`/`originalHeight` from the report), with every panel drawn onto it and gutters/background filling the rest. The detector is a whole-page pipeline (background estimate, border flood-fill, projection grid); a fixture that is only a sub-region of the page exercises the wrong code path and will not reproduce the failure.
+
+**Which panels get drawn — pick the set that tiles the whole page:**
+
+1. **User-drawn panels cover the entire page** → draw **exactly the "Expected panels (user-drawn)" set**. "Cover the entire page" means the user's boxes (plus gutters between them) account for the full page with no large undrawn artwork region left over.
+2. **User-drawn panels do NOT cover the whole page** (the user only outlined the panel(s) they care about, leaving the rest of the page unaccounted for) → draw the **union of the user-drawn panels AND the algorithm's "Detected panels"**, so together they tile the complete page. Where a user-drawn box and a detected box describe the same panel, use the user-drawn geometry (it is the ground truth); add the detected boxes only to fill the regions the user left out.
+
+Either way the end result is a single synthetic raster of the **whole page** populated with panels. If after unioning both lists there is still a bare region (neither list touches it), fill it with plausible synthetic artwork/gutter consistent with the measured layout so the page is complete — but never leave the page partially rendered.
+
+This full-page composition rule applies to BOTH committed artifacts below — the procedural `commonTest` `PixelGrid` and the versioned `jvmTest` PNG are rendered from the same whole-page geometry.
+
 **MANDATORY for EVERY issue — two coupled artifacts, both committed:**
 
 1. **A procedural `commonTest` fixture** (in-memory `PixelGrid` built by a `page()` helper) that runs on iOS via `iosSimulatorArm64Test`.
@@ -272,5 +285,6 @@ The issue stays in the repo once closed — never `gh issue delete`. PRs from th
 - The new test was added only to `jvmTest` and has no `commonTest` counterpart — iOS never runs it; move/add it in `commonTest`.
 - You wrote `if (!file.exists()) return` anywhere — delete it; silent skips hide regressions.
 - New test passes immediately without a code change — the synthetic fixture doesn't reproduce the geometry; fix the fixture.
+- The synthetic fixture renders only one panel or a sub-region instead of the full page — it exercises the wrong pipeline path; render the WHOLE page (user-drawn set if it tiles the page, else user-drawn ∪ detected) per 2c.
 - Fixing this issue breaks an existing test — you are regressing a prior fix; scope the change more narrowly (never edit the old assertion to match).
 - You are widening a global sanity-check threshold — prefer a targeted fix; widening hides future failures.

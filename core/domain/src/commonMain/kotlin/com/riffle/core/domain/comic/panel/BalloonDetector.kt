@@ -9,7 +9,7 @@ import kotlin.math.sqrt
  */
 internal class BalloonDetector(private val config: PanelDetectionConfig = PanelDetectionConfig()) {
 
-    fun detect(grid: PixelGrid): List<PanelDetector.Bbox> {
+    fun detect(grid: PixelGrid): List<Bbox> {
         val w = grid.width
         val h = grid.height
         if (w == 0 || h == 0) return emptyList()
@@ -29,7 +29,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         val visited = BooleanArray(n)
         val stack = IntArray(n)
         val members = IntArray(n)
-        val result = ArrayList<PanelDetector.Bbox>()
+        val result = ArrayList<Bbox>()
         for (start in 0 until n) {
             if (!sealed[start] || visited[start]) continue
             val component = collectComponent(start, sealed, visited, stack, members, w, h)
@@ -40,7 +40,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         return result
     }
 
-    private class Component(val pixels: IntArray, val size: Int, val bbox: PanelDetector.Bbox)
+    private class Component(val pixels: IntArray, val size: Int, val bbox: Bbox)
 
     private fun dilate(mask: BooleanArray, w: Int, h: Int, iterations: Int): BooleanArray {
         if (iterations <= 0) return mask
@@ -146,7 +146,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
             if (y > 0) push(i - w)
             if (y < h - 1) push(i + w)
         }
-        return Component(members, count, PanelDetector.Bbox(minX, minY, maxX, maxY))
+        return Component(members, count, Bbox(minX, minY, maxX, maxY))
     }
 
     private fun isBalloon(
@@ -171,7 +171,7 @@ internal class BalloonDetector(private val config: PanelDetectionConfig = PanelD
         return glyphCount(component.bbox, ink, w, glyphMinArea, glyphMaxArea) >= config.balloonMinGlyphs
     }
 
-    private fun glyphCount(box: PanelDetector.Bbox, ink: BooleanArray, w: Int, glyphMinArea: Int, glyphMaxArea: Int): Int {
+    private fun glyphCount(box: Bbox, ink: BooleanArray, w: Int, glyphMinArea: Int, glyphMaxArea: Int): Int {
         val bw = box.maxX - box.minX + 1
         val bh = box.maxY - box.minY + 1
         val visited = BooleanArray(bw * bh)

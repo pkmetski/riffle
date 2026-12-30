@@ -34,6 +34,10 @@ class Issue1476RegressionTest {
 
     private val detector = PanelDetector()
 
+    // resolveInterlockingOverlaps is an internal primary-strategy helper; the full-page detection
+    // path still goes through PanelDetector above.
+    private val primaryStrategy = PrimaryPanelStrategy()
+
     private val light: Byte = 240.toByte()
     private val dark: Byte = 20.toByte()
 
@@ -135,7 +139,7 @@ class Issue1476RegressionTest {
         // x-midline so the pair tiles left/right.
         val left = PanelRegion(30, 750, 560, 330) // right edge 590
         val right = PanelRegion(430, 750, 518, 660) // left edge 430 → overlap x430..590
-        val out = detector.resolveInterlockingOverlaps(listOf(left, right), pageW, pageH)
+        val out = primaryStrategy.resolveInterlockingOverlaps(listOf(left, right), pageW, pageH)
         assertEquals(2, out.size, "both panels must survive the clip; got $out")
         val a = out.minByOrNull { it.x }!!
         val b = out.maxByOrNull { it.x }!!
@@ -149,7 +153,7 @@ class Issue1476RegressionTest {
         // horizontal overlap strip must be cut at their y-midline, not left for Fallback.
         val top = PanelRegion(40, 80, 900, 560) // bottom edge 640
         val bottom = PanelRegion(40, 400, 900, 560) // top edge 400 → overlap y400..640 (≈0.43 > reject)
-        val out = detector.resolveInterlockingOverlaps(listOf(top, bottom), pageW, pageH)
+        val out = primaryStrategy.resolveInterlockingOverlaps(listOf(top, bottom), pageW, pageH)
         assertEquals(2, out.size, "both panels must survive the clip; got $out")
         val t = out.minByOrNull { it.y }!!
         val btm = out.maxByOrNull { it.y }!!
@@ -170,7 +174,7 @@ class Issue1476RegressionTest {
         val cyB = b.y + b.height / 2.0
         assertTrue(abs(cxA - cxB) >= abs(cyA - cyB), "sanity: the dominant separation axis is horizontal")
         assertTrue(a.overlapFraction(b) > 0.25, "sanity: the pair overlaps past the reject fraction before resolution")
-        val out = detector.resolveInterlockingOverlaps(listOf(a, b), pageW, pageH)
+        val out = primaryStrategy.resolveInterlockingOverlaps(listOf(a, b), pageW, pageH)
         assertEquals(2, out.size, "both panels must survive via the perpendicular-axis cut; got $out")
         val top = out.minByOrNull { it.y }!!
         val btm = out.maxByOrNull { it.y }!!
@@ -184,7 +188,7 @@ class Issue1476RegressionTest {
         // still collapses the page to Fallback rather than presenting overlapping zoom windows.
         val a = PanelRegion(40, 80, 700, 700)
         val b = PanelRegion(300, 300, 700, 700) // overlaps a by ~0.33 in both axes
-        val out = detector.resolveInterlockingOverlaps(listOf(a, b), pageW, pageH)
+        val out = primaryStrategy.resolveInterlockingOverlaps(listOf(a, b), pageW, pageH)
         assertEquals(listOf(a, b), out, "a fat both-axis overlap must be left unchanged; got $out")
         assertTrue(
             a.overlapFraction(b) > 0.25,
