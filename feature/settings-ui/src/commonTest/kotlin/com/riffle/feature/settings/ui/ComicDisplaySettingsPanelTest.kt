@@ -1,6 +1,9 @@
 package com.riffle.feature.settings.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.core.domain.comic.ComicFormattingPreferences
 import com.riffle.core.domain.comic.ComicLook
@@ -170,6 +174,29 @@ class ComicDisplaySettingsPanelTest {
         assertFalse(writes[0].showChapterMap, "first write must not change showChapterMap")
         assertTrue(writes[1].showChapterMap, "second write must be showChapterMap")
         assertFalse(writes[1].panelViewOn, "second write must not change panelViewOn")
+    }
+
+    @Test
+    fun comicLookIntensityLabelsNeverWrapInNarrowPanel() = runComposeUiTest {
+        var densityPxPerDp = 0f
+        setContent {
+            densityPxPerDp = LocalDensity.current.density
+            Column(modifier = Modifier.requiredWidth(240.dp)) {
+                ComicDisplaySettingsPanel(ComicFormattingPreferences(), onPrefsChange = {}, onDismiss = {})
+            }
+        }
+
+        val singleLineMaxDp = 48f
+        for (intensity in ComicEffectIntensity.entries) {
+            val node = onNodeWithTag(TestTags.comicEffectIntensityOption(intensity.name))
+                .performScrollTo()
+                .fetchSemanticsNode()
+            val heightDp = node.size.height / densityPxPerDp
+            assertTrue(
+                heightDp <= singleLineMaxDp,
+                "segment '$intensity' wrapped to a taller cell (${heightDp}dp > ${singleLineMaxDp}dp): a long label must shrink to one line, not wrap",
+            )
+        }
     }
 
     @Test
