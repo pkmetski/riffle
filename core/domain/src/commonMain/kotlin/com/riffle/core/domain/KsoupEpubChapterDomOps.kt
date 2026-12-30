@@ -87,13 +87,10 @@ object KsoupEpubChapterDomOps : EpubChapterDomOps {
     }
 
     override fun buildCfiRange(spineStep: Int, html: String, startChar: Long, endChar: Long): String? {
-        val doc = Ksoup.parse(html)
-        val htmlEl = doc.child(0)
-        val body = doc.body()
-        val (startNode, startOffset) = ksoupFindNodeAtChar(body, startChar) ?: return null
-        val (endNode, endOffset) = ksoupFindNodeAtChar(body, endChar) ?: return null
-        val startPath = ksoupBuildCfiDocPath(htmlEl, startNode, startOffset) ?: return null
-        val endPath = ksoupBuildCfiDocPath(htmlEl, endNode, endOffset) ?: return null
+        val chapter = CfiChapterDocument(html)
+        if (startChar !in 0 until chapter.readableChars || endChar !in 0 until chapter.readableChars) return null
+        val startPath = chapter.docPathAtChar(startChar) ?: return null
+        val endPath = chapter.docPathAtChar(endChar) ?: return null
         return assembleCfiRange(spineStep, startPath, endPath)
     }
 }

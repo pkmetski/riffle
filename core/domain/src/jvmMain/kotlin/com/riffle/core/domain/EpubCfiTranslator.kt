@@ -19,7 +19,7 @@ fun extractCfiDocPath(fullCfi: String): String? {
 }
 
 fun cfiDocPathToProgression(docPath: String, html: String): Double? =
-    cfiDocPathToProgression(docPath, Jsoup.parse(html))
+    CfiChapterDocument(html).progressionAt(docPath)
 
 fun cfiDocPathToProgression(docPath: String, doc: org.jsoup.nodes.Document): Double? =
     cfiDocPathToProgression(docPath, doc, countBodyChars(doc.body()))
@@ -43,20 +43,8 @@ fun cfiDocPathToProgression(docPath: String, doc: org.jsoup.nodes.Document, tota
     return (charsBefore.toDouble() / totalChars).coerceIn(0.0, 1.0)
 }
 
-fun progressionToCfiDocPath(progression: Double, html: String): String? {
-    val doc = Jsoup.parse(html)
-    val htmlEl = doc.child(0)
-    val body = doc.body()
-
-    val totalChars = countBodyChars(body)
-    if (totalChars == 0L) return null
-
-    val targetChar = (progression.coerceIn(0.0, 1.0) * totalChars)
-        .toLong().coerceIn(0L, totalChars - 1L)
-
-    val (textNode, offset) = findNodeAtChar(body, targetChar) ?: return null
-    return buildCfiDocPath(htmlEl, textNode, offset)
-}
+fun progressionToCfiDocPath(progression: Double, html: String): String? =
+    CfiChapterDocument(html).docPathAtProgression(progression)
 
 fun extractCfiElementIds(docPath: String): List<String> {
     val parts = docPath.trimStart('/').split('/').filter { it.isNotEmpty() }

@@ -67,12 +67,11 @@ data class HighlightAnchor(
  */
 fun buildHighlightAnchor(
     html: String,
-    spineIndex: Int,
+    spineStep: Int,
     snippet: String,
     textBefore: String,
     pageProgression: Double,
 ): HighlightAnchor? {
-    val spineStep = (spineIndex + 1) * 2
     // Same count Android's `countBodyChars(Jsoup.parse(html).body())` produces: both sum the
     // lengths of non-blank text nodes, one through jsoup and one through ksoup.
     val totalChars = countReadableBodyChars(html)
@@ -149,6 +148,7 @@ fun planHighlightCommit(
     html: String?,
     draftFields: MergedDraftFields,
     draftSpineIndex: Int,
+    draftSpineStep: Int,
     draftChapterHref: String,
     draftColor: String,
     draftEmphasisStyles: Set<EmphasisStyle>,
@@ -169,7 +169,7 @@ fun planHighlightCommit(
     val overlapFields: MergedDraftFields = if (html != null && overlapMerge != null) {
         buildMergedDraftFields(
             html = html,
-            draftSpineIndex = draftSpineIndex,
+            draftSpineStep = draftSpineStep,
             draftEmbeddedFigures = draftFields.embeddedFigures,
             overlap = overlapMerge,
             candidates = candidates,
@@ -188,6 +188,7 @@ fun planHighlightCommit(
             draftTextAfter = overlapFields.textAfter,
             draftProgression = overlapFields.progression,
             draftSpineIndex = draftSpineIndex,
+            draftSpineStep = draftSpineStep,
             draftChapterHref = draftChapterHref,
             draftColor = draftColor,
             draftEmbeddedFigures = overlapFields.embeddedFigures,

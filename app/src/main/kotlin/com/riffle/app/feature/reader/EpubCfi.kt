@@ -1,6 +1,6 @@
 package com.riffle.app.feature.reader
 
-import com.riffle.core.domain.epubCfiForSpineIndex
+import com.riffle.core.domain.CfiSpineMap
 import com.riffle.core.domain.normalizeEpubHref
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.util.Url
@@ -13,7 +13,7 @@ import org.readium.r2.shared.util.Url
  * we fall back to normalized path comparison to handle file:// vs http://localhost URL mismatches
  * that can occur depending on how the publication asset was opened.
  */
-internal fun buildEpubCfi(readingOrder: List<Link>, href: Url): String {
+internal fun buildEpubCfi(readingOrder: List<Link>, href: Url, spineMap: CfiSpineMap): String {
     val hrefStr = href.toString()
     val hrefNorm = normalizeEpubHref(hrefStr)
     val spineIndex = readingOrder.indexOfFirst { link ->
@@ -21,5 +21,5 @@ internal fun buildEpubCfi(readingOrder: List<Link>, href: Url): String {
         linkStr == hrefStr || normalizeEpubHref(linkStr) == hrefNorm
     }
     if (spineIndex == -1) return ""
-    return epubCfiForSpineIndex(spineIndex)
+    return spineMap.chapterCfi(spineIndex)
 }

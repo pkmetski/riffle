@@ -264,6 +264,18 @@ class AnnotationStoreImpl(
         return updated.toDomain()
     }
 
+    override suspend fun rewriteCfi(id: String, cfi: String): Annotation? {
+        val existing = dao.getById(id) ?: return null
+        if (existing.deleted) return null
+        val updated = existing.copy(
+            cfi = cfi,
+            updatedAt = clock(),
+            lastModifiedByDeviceId = deviceIdStore.getOrCreate(),
+        )
+        dao.upsert(updated)
+        return updated.toDomain()
+    }
+
     override suspend fun mergeFiguresIntoHighlight(
         id: String,
         newFigures: List<EmbeddedFigure>,

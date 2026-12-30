@@ -256,6 +256,43 @@ class AnnotationStoreImplTest {
     }
 
     @Test
+    fun rewriteCfiKeepsEverythingElseAndMarksTheRowForSync() = runTest {
+        val s = store()
+        val created = s.createHighlight(
+            sourceId = "abs1", itemId = "item1", cfi = "epubcfi(/6/22!/4/56,/7:48,/16/1:0)",
+            textSnippet = "A sentence", chapterHref = "ops/xhtml/ch01.html", color = AnnotationEntity.COLOR_YELLOW,
+            spineIndex = 10, originFontFamily = TEST_FONT,
+        )
+        now = 7_000L
+
+        val rewritten = s.rewriteCfi(created.id, "epubcfi(/6/24!/4/56,/7:48,/16/1:0)")
+
+        val row = dao.getById(created.id)!!
+        assertEquals(created.id, rewritten?.id)
+        assertEquals("epubcfi(/6/24!/4/56,/7:48,/16/1:0)", row.cfi)
+        assertEquals("A sentence", row.textSnippet)
+        assertEquals("ops/xhtml/ch01.html", row.chapterHref)
+        assertEquals(10, row.spineIndex)
+        assertEquals(AnnotationEntity.COLOR_YELLOW, row.color)
+        assertEquals(7_000L, row.updatedAt)
+        assertEquals("device-X", row.lastModifiedByDeviceId)
+    }
+
+    @Test
+    fun rewriteCfiRefusesDeletedAndMissingRows() = runTest {
+        val s = store()
+        val created = s.createHighlight(
+            sourceId = "abs1", itemId = "item1", cfi = "epubcfi(/6/4!/4/2,/1:0,/1:3)",
+            textSnippet = "Old", chapterHref = "ch1.html", originFontFamily = TEST_FONT,
+        )
+        s.delete(created.id)
+
+        assertEquals(null, s.rewriteCfi(created.id, "epubcfi(/6/6!/4/2,/1:0,/1:3)"))
+        assertEquals(null, s.rewriteCfi("missing", "epubcfi(/6/6!/4/2)"))
+        assertEquals("epubcfi(/6/4!/4/2,/1:0,/1:3)", dao.getById(created.id)?.cfi)
+    }
+
+    @Test
     fun reanchorCaptionHighlightRefusesBookmarkAndMissingRows() = runTest {
         val s = store()
         val bookmark = s.createBookmark(

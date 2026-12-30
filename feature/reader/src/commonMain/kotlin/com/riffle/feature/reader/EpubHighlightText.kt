@@ -73,9 +73,9 @@ fun rangeStartDocPath(rangeCfi: String): String? {
  * highlight on reopen. Returns null when [rangeCfi] is not a range or its start can't be located in
  * [html].
  */
-fun highlightStartProgression(rangeCfi: String, html: String): Double? {
+fun highlightStartProgression(rangeCfi: String, html: String, expectedProgression: Double? = null): Double? {
     val startDocPath = rangeStartDocPath(rangeCfi) ?: return null
-    return epubCfiOps().docPathToProgression(startDocPath, html)
+    return com.riffle.core.domain.CfiChapterDocument(html).progressionAt(startDocPath, expectedProgression)
 }
 
 /**

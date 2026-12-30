@@ -388,10 +388,10 @@ class EpubCfiTranslatorTest {
     }
 
     @Test
-    fun `cfiDocPathToProgression returns null for path pointing to element not text`() {
-        val html = "<html><body><p>Hello</p></body></html>"
-        // /4/2 points to <p>, not a TextNode
-        assertNull(cfiDocPathToProgression("/4/2", html))
+    fun `cfiDocPathToProgression resolves a path ending at an element to that element's start`() {
+        val html = "<html><body><p>Hello</p><p>World</p></body></html>"
+        // EPUB CFI: a path that stops at an element points at the start of that element.
+        assertEquals(0.5, cfiDocPathToProgression("/4/4", html))
     }
 
     @Test

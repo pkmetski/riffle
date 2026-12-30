@@ -1,5 +1,7 @@
 package com.riffle.shared.reader
 
+import com.riffle.core.domain.CfiSpineMap
+import com.riffle.core.domain.readOpfSpineHrefs
 import com.riffle.core.logging.LogChannel
 import com.riffle.core.logging.Logger
 import com.riffle.core.models.TocEntry
@@ -633,6 +635,17 @@ class ReadiumSwiftNavigator(
         suspendCancellableCoroutine { cont ->
             bridge.readResource(href) { html -> if (cont.isActive) cont.resume(html) }
         }
+
+    private var cfiSpineMapCache: Pair<List<String>, CfiSpineMap>? = null
+
+    /** CFI spine-step numbering for [readingOrderHrefs]; cached once the OPF has been read. */
+    internal suspend fun cfiSpineMap(readingOrderHrefs: List<String>): CfiSpineMap {
+        cfiSpineMapCache?.let { (hrefs, map) -> if (hrefs == readingOrderHrefs) return map }
+        val opfSpine = readOpfSpineHrefs { path -> readChapterHtml(path) }
+        val map = CfiSpineMap(readingOrderHrefs, opfSpine)
+        if (opfSpine != null) cfiSpineMapCache = readingOrderHrefs to map
+        return map
+    }
 
     // Push the resource's footnote target ids into the WebView so the injected click listener
     // intercepts only those anchors. The parsed document is cached per href so the resource is read

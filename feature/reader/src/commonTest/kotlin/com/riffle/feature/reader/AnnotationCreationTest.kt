@@ -69,8 +69,8 @@ class AnnotationCreationTest {
         // Readium reports the PAGE's progression in paginated mode, so every highlight made on
         // one page would share it and the annotations panel — which sorts by progression —
         // would list them in creation order instead of reading order.
-        val first = buildHighlightAnchor(html, spineIndex = 0, snippet = "There was a man", textBefore = "", pageProgression = 0.9)
-        val second = buildHighlightAnchor(html, spineIndex = 0, snippet = "page of History", textBefore = "", pageProgression = 0.9)
+        val first = buildHighlightAnchor(html, spineStep = 2, snippet = "There was a man", textBefore = "", pageProgression = 0.9)
+        val second = buildHighlightAnchor(html, spineStep = 2, snippet = "page of History", textBefore = "", pageProgression = 0.9)
         assertNotNull(first)
         assertNotNull(second)
         assertTrue(first.progression < second.progression, "reading order must survive: $first / $second")
@@ -83,7 +83,7 @@ class AnnotationCreationTest {
         // The CFI then comes from the progression path rather than the located-char path.
         val anchor = buildHighlightAnchor(
             html,
-            spineIndex = 0,
+            spineStep = 2,
             snippet = "text that is not in this chapter at all",
             textBefore = "",
             pageProgression = 0.25,
@@ -94,10 +94,10 @@ class AnnotationCreationTest {
 
     @Test
     fun theCfiRangeIsBuiltFromTheSpineStepOfTheChapter() {
-        // spineStep = (spineIndex + 1) * 2 — a CFI built off the wrong step resolves in the
-        // wrong chapter on the other device.
-        val first = buildHighlightAnchor(html, 0, "There was a man", "", 0.0)
-        val third = buildHighlightAnchor(html, 2, "There was a man", "", 0.0)
+        // A CFI built off the wrong step resolves in the wrong chapter on the other device. The
+        // step comes from CfiSpineMap, which counts linear="no" itemrefs that readingOrder omits.
+        val first = buildHighlightAnchor(html, 2, "There was a man", "", 0.0)
+        val third = buildHighlightAnchor(html, 6, "There was a man", "", 0.0)
         assertNotNull(first)
         assertNotNull(third)
         assertTrue(first.cfiRange.startsWith("epubcfi(/6/2"), first.cfiRange)
@@ -111,7 +111,7 @@ class AnnotationCreationTest {
         // two verbatim would fail to find the snippet and silently fall back to the page
         // progression, which is how a cross-paragraph highlight ends up anchored to the top of
         // the page instead of to its own text.
-        val anchor = buildHighlightAnchor(html, 0, "eight sons.\nApart from that", "", pageProgression = 0.9)
+        val anchor = buildHighlightAnchor(html, 2, "eight sons.\nApart from that", "", pageProgression = 0.9)
         assertNotNull(anchor)
         assertFalse(anchor.progression == 0.9, "fell back to the page progression: $anchor")
         assertTrue(anchor.figureRangeEndChar > anchor.figureRangeStartChar, "$anchor")
@@ -135,6 +135,7 @@ class AnnotationCreationTest {
             html = html,
             draftFields = draft("There was a man and he had", ""),
             draftSpineIndex = 0,
+            draftSpineStep = 2,
             draftChapterHref = "ch1.xhtml",
             draftColor = "yellow",
             draftEmphasisStyles = emptySet(),
@@ -163,6 +164,7 @@ class AnnotationCreationTest {
             html = html,
             draftFields = draft("There was a man and he had", ""),
             draftSpineIndex = 0,
+            draftSpineStep = 2,
             draftChapterHref = "ch1.xhtml",
             draftColor = "yellow",
             // The draft must carry the same styles for the victim to be merge-eligible at all —
@@ -182,6 +184,7 @@ class AnnotationCreationTest {
             html = html,
             draftFields = draft("comma on the page", "than a "),
             draftSpineIndex = 0,
+            draftSpineStep = 2,
             draftChapterHref = "ch1.xhtml",
             draftColor = "yellow",
             draftEmphasisStyles = emptySet(),
@@ -208,6 +211,7 @@ class AnnotationCreationTest {
             html = html,
             draftFields = draft("comma on the page", "than a ", figures = listOf(figure)),
             draftSpineIndex = 0,
+            draftSpineStep = 2,
             draftChapterHref = "ch1.xhtml",
             draftColor = "yellow",
             draftEmphasisStyles = emptySet(),
@@ -230,6 +234,7 @@ class AnnotationCreationTest {
             html = null,
             draftFields = draft("There was a man", ""),
             draftSpineIndex = 0,
+            draftSpineStep = 2,
             draftChapterHref = "ch1.xhtml",
             draftColor = "yellow",
             draftEmphasisStyles = emptySet(),

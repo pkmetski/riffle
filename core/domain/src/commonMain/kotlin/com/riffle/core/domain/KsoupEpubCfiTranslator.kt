@@ -24,19 +24,25 @@ internal fun ksoupExtractCfiDocPath(fullCfi: String): String? {
 
 internal fun ksoupCfiDocPathToProgression(docPath: String, html: String): Double? {
     val doc = Ksoup.parse(html)
+    val totalChars = ksoupCountBodyChars(doc.body())
+    if (totalChars == 0L) return null
+    val charsBefore = ksoupLegacyCfiDocPathToChar(docPath, doc) ?: return null
+    return (charsBefore.toDouble() / totalChars).coerceIn(0.0, 1.0)
+}
+
+/** Riffle's pre-standard reading: HTML parse, odd steps numbering only non-blank text nodes. */
+internal fun ksoupLegacyCfiDocPathToChar(docPath: String, doc: Document): Long? {
     val body = doc.body()
     val totalChars = ksoupCountBodyChars(body)
     if (totalChars == 0L) return null
 
-    val anchored = ksoupCfiDocPathToProgressionIdAnchored(docPath, doc, body, totalChars)
+    val anchored = ksoupCfiDocPathToCharIdAnchored(docPath, doc, body)
     if (anchored != null) return anchored
 
     val htmlEl = doc.child(0)
     val parsed = ksoupParseCfiDocPath(docPath) ?: return null
     val targetNode = ksoupWalkCfiSteps(htmlEl, parsed.steps) as? TextNode ?: return null
-    val charsBefore = ksoupCountCharsBefore(body, targetNode, parsed.charOffset)
-    if (charsBefore < 0L) return null
-    return (charsBefore.toDouble() / totalChars).coerceIn(0.0, 1.0)
+    return ksoupCountCharsBefore(body, targetNode, parsed.charOffset).takeIf { it >= 0L }
 }
 
 internal fun ksoupProgressionToCfiDocPath(progression: Double, html: String): String? {
@@ -196,12 +202,11 @@ private fun ksoupCountCharsBeforeElement(body: Element, target: Element): Long {
     return if (found) count else -1L
 }
 
-private fun ksoupCfiDocPathToProgressionIdAnchored(
+private fun ksoupCfiDocPathToCharIdAnchored(
     docPath: String,
     doc: Document,
     body: Element,
-    totalChars: Long,
-): Double? {
+): Long? {
     val parts = docPath.trimStart('/').split('/').filter { it.isNotEmpty() }
 
     var anchorElement: Element? = null
@@ -227,9 +232,7 @@ private fun ksoupCfiDocPathToProgressionIdAnchored(
     if (charsBeforeAnchor < 0L) return null
 
     val remainingParts = parts.drop(anchorPartIndex + 1)
-    if (remainingParts.isEmpty()) {
-        return (charsBeforeAnchor.toDouble() / totalChars).coerceIn(0.0, 1.0)
-    }
+    if (remainingParts.isEmpty()) return charsBeforeAnchor
 
     val remainingPath = "/" + remainingParts.joinToString("/")
     val remainingParsed = ksoupParseCfiDocPath(remainingPath) ?: return null
@@ -237,5 +240,5 @@ private fun ksoupCfiDocPathToProgressionIdAnchored(
     val charsWithinAnchor = ksoupCountCharsBefore(anchor, targetNode, remainingParsed.charOffset)
     if (charsWithinAnchor < 0L) return null
 
-    return ((charsBeforeAnchor + charsWithinAnchor).toDouble() / totalChars).coerceIn(0.0, 1.0)
+    return charsBeforeAnchor + charsWithinAnchor
 }

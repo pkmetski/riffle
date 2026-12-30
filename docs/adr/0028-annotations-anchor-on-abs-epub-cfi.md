@@ -61,3 +61,7 @@ verbatim — the tint's alpha channel is the palette's baked-in opacity (see the
 amendment above). Recolour updates the row in place (bumping `updatedAt`); delete sets the
 `deleted` tombstone (bumping `updatedAt`) and tombstoned rows are excluded from the live query, so
 they never render.
+
+## Amendment (2026-12-29): anchors use standard CFIs and are repaired on open (#1536)
+
+New anchors use OPF spine steps and epub.js in-chapter paths. A stored anchor is rewritten in place only when its legacy reading matches the stored quote (highlights) or stored progression (other types). All other anchors keep resolving through the legacy reading. The rule applies to every source, since anchors are Riffle's own CFIs. See [ADR 0066](0066-epub-cfi-paths-match-epubjs.md).
