@@ -1,7 +1,9 @@
 package com.riffle.feature.settings.ui.panels
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -10,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.designsystem.generated.resources.ui_comic_effect_intensity_high
@@ -43,7 +46,14 @@ internal fun ComicEffectIntensitySelector(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 modifier = Modifier.testTag(TestTags.comicEffectIntensityOption(intensity.name)),
             ) {
-                Text(label)
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 9.sp,
+                        maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
+                    ),
+                )
             }
         }
     }
