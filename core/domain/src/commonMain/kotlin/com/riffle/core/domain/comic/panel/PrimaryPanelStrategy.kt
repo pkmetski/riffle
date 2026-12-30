@@ -23,6 +23,9 @@ internal class PrimaryPanelStrategy(
 
     override val name: String = "primary-grid-cc"
 
+    /** The base strategy: it always runs to produce the baseline segmentation. */
+    override fun appliesTo(input: PanelStrategyInput, current: PagePanels?): Boolean = true
+
     /**
      * The original projection-grid + connected-component pipeline. Returns a segmentation in
      * original page coordinates (sanity-checked, but NOT balloon-associated — the orchestrator owns

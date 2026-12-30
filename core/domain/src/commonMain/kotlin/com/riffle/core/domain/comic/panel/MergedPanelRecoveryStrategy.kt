@@ -21,14 +21,34 @@ package com.riffle.core.domain.comic.panel
  *  3. **Full-span band gutters.** Within a band, a border-connected gutter column (or row) that
  *     spans the whole band is an ordinary panel separator.
  *
- * It runs ONLY as a gated fallback ([PanelDetector.shouldTryRecovery]) and is adopted ONLY when
- * strictly better than the primary result, so it never perturbs pages the primary segments well.
+ * It runs ONLY when its [appliesTo] gate fires (the primary left a large 2-D merged block) and is
+ * adopted ONLY when strictly better than the current best, so it never perturbs pages the primary
+ * segments well.
  */
 internal class MergedPanelRecoveryStrategy(
     private val config: PanelDetectionConfig = PanelDetectionConfig(),
 ) : PanelDetectionStrategy {
 
     override val name: String = "merged-panel-recovery"
+
+    /**
+     * Fire only when the primary produced a real [PanelSource.Auto] segmentation in which one panel
+     * still swallows a large 2-D merged region (≥ area, width AND height trigger fractions). A
+     * whole-page Fallback is left alone — it usually means a genuine splash/bleed page this strategy
+     * must not carve up — and a grid is required (the recovery signals read the original luma).
+     */
+    override fun appliesTo(input: PanelStrategyInput, current: PagePanels?): Boolean {
+        if (input.grid == null) return false
+        if (current == null || current.source != PanelSource.Auto) return false
+        val pageArea = input.originalWidth.toLong() * input.originalHeight.toLong()
+        val minWidth = input.originalWidth * config.mergedRecoveryTriggerMinWidthFraction
+        val minHeight = input.originalHeight * config.mergedRecoveryTriggerMinHeightFraction
+        return current.panels.any { p ->
+            p.area() >= (pageArea * config.mergedRecoveryTriggerAreaFraction).toLong() &&
+                p.width >= minWidth &&
+                p.height >= minHeight
+        }
+    }
 
     override fun segment(input: PanelStrategyInput): PagePanels? {
         val c = input.cropped
