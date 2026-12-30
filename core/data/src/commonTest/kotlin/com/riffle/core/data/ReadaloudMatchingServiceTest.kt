@@ -480,6 +480,120 @@ class ReadaloudMatchingServiceTest {
     }
 
     @Test
+    fun `one-sided auto-link is completed when the missing audiobook side becomes available`() = runTest {
+        // Regression: the Books (ebook) library syncs before the Audiobooks library, so the first
+        // reconcile links only the ebook. When the audiobook later syncs, the old early-exit skipped
+        // re-matching any book that already had a confirmed auto-link, freezing it as "partially
+        // matched" forever. The fix lets a one-sided auto-match fall through so the newly-available
+        // audiobook gets linked, completing the match.
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(
+                row("abs-1", "ebook", isbn = "9780261103573"),
+                row("abs-1", "audio", isbn = "9780261103573"),
+            ),
+            entities = listOf(
+                absEntity("ebook", sourceId = "abs-1", ebookFormat = "epub", hasAudio = false),
+                absEntity("audio", sourceId = "abs-1", ebookFormat = "unsupported", hasAudio = true),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            // Only the ebook was linked at first-match time (audiobook library not yet synced).
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1",
+                    absLibraryItemId = "ebook",
+                    storytellerSourceId = "st-1",
+                    storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED,
+                    userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links, clock = { 99L }).reconcileLinks()
+
+        // The audiobook side is now linked; the pre-existing ebook link survives the sweep.
+        assertEquals(
+            listOf("abs-1" to "audio"),
+            links.upserts.map { it.absSourceId to it.absLibraryItemId },
+        )
+        assertTrue(links.deletions.isEmpty(), "pre-existing ebook link must survive")
+    }
+
+    @Test
+    fun `one-sided auto-link survives a reconcile pass that re-matches nothing new`() = runTest {
+        // Regression: falling through to re-match a one-sided link must not let the stale sweep
+        // delete it. If the audiobook side never syncs and the ebook item does not re-confirm this
+        // pass (only an unrelated item is present on the server), the pre-existing confirmed ebook
+        // link must still survive rather than decay to unmatched — worse than the partial we fix.
+        // The fix seeds existing auto slots into freshAutoSlots BEFORE the short-circuit decision.
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(row("abs-1", "unrelated", title = "Atomic Habits", author = "James Clear", isbn = "9999999999999")),
+            entities = listOf(
+                absEntity("ebook", sourceId = "abs-1", ebookFormat = "epub", hasAudio = false),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1", absLibraryItemId = "ebook",
+                    storytellerSourceId = "st-1", storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED, userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links).reconcileLinks()
+
+        assertTrue(links.upserts.isEmpty(), "no new side to link this pass")
+        assertTrue(links.deletions.isEmpty(), "the valid one-sided ebook link must survive the sweep")
+    }
+
+    @Test
+    fun `complete ebook-plus-audio auto-match still short-circuits without re-matching`() = runTest {
+        // The early-exit still applies when both sides are already linked AND resolvable to their
+        // ABS entities — a settled full match is left untouched (no upsert, no sweep).
+        val items = StubLibraryItemDao(
+            storyteller = listOf(row("st-1", "42", isbn = "9780261103573")),
+            abs = listOf(
+                row("abs-1", "ebook", isbn = "9780261103573"),
+                row("abs-1", "audio", isbn = "9780261103573"),
+            ),
+            entities = listOf(
+                absEntity("ebook", sourceId = "abs-1", ebookFormat = "epub", hasAudio = false),
+                absEntity("audio", sourceId = "abs-1", ebookFormat = "unsupported", hasAudio = true),
+            ),
+        )
+        val links = RecordingReadaloudLinkDao().apply {
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1", absLibraryItemId = "ebook",
+                    storytellerSourceId = "st-1", storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED, userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+            seed(
+                ReadaloudLinkEntity(
+                    absSourceId = "abs-1", absLibraryItemId = "audio",
+                    storytellerSourceId = "st-1", storytellerBookId = "42",
+                    state = ReadaloudLinkEntity.STATE_CONFIRMED, userConfirmed = false,
+                    createdAt = 10L, updatedAt = 10L,
+                ),
+            )
+        }
+
+        service(items, links).reconcileLinks()
+
+        assertTrue(links.upserts.isEmpty(), "settled full match needs no rewrite")
+        assertTrue(links.deletions.isEmpty(), "neither side may be swept")
+    }
+
+    @Test
     fun `stale candidates are cleared every pass`() = runTest {
         val items = StubLibraryItemDao(
             storyteller = listOf(row("st-1", "42", title = "Dune", author = "Frank Herbert")),
@@ -516,14 +630,16 @@ class ReadaloudMatchingServiceTest {
 
     private fun absEntity(
         itemId: String,
+        sourceId: String = "srv",
         author: String = "Author",
         description: String? = null,
         publishedYear: String? = null,
         publisher: String? = null,
         genres: String = "",
         ebookFormat: String = "epub",
+        hasAudio: Boolean = false,
     ) = LibraryItemEntity(
-        sourceId = "srv",
+        sourceId = sourceId,
         id = itemId,
         libraryId = "$itemId-lib",
         title = "Title",
@@ -531,6 +647,7 @@ class ReadaloudMatchingServiceTest {
         coverUrl = null,
         readingProgress = 0f,
         ebookFormat = ebookFormat,
+        hasAudio = hasAudio,
         description = description,
         publishedYear = publishedYear,
         publisher = publisher,
