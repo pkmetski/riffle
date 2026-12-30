@@ -21,11 +21,11 @@ class AbsBookmarkAnnotationSyncTargetFactory constructor(
         if (source.type != SourceType.ABS) return null
         if (source.serverType != ServerType.AUDIOBOOKSHELF) return null
         val absUserId = source.absUserId?.takeIf { it.isNotBlank() } ?: return null
-        val token = tokenStorage.getToken(source.id) ?: return null
+        if (tokenStorage.getToken(source.id) == null) return null
         val namespace = "${AbsWebSourceDescriptor.ABS_NAMESPACE_PREFIX}$absUserId"
         return AbsBookmarkAnnotationSyncTarget(
             baseUrl = source.url.value,
-            token = token,
+            currentToken = { tokenStorage.getToken(source.id) },
             insecureAllowed = source.insecureConnectionAllowed,
             accountNamespace = namespace,
             api = absBookmarkApi,

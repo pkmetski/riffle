@@ -68,7 +68,7 @@ class AbsBookmarkAnnotationSyncIntegrationTest {
 
     private fun target(): AbsBookmarkAnnotationSyncTarget = AbsBookmarkAnnotationSyncTarget(
         baseUrl = server.url("/").toString().trimEnd('/'),
-        token = "fake-token",
+        currentToken = { "fake-token" },
         insecureAllowed = false,
         accountNamespace = namespace,
         api = abs,
