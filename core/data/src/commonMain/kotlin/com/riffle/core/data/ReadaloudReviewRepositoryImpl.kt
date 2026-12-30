@@ -20,7 +20,6 @@ import com.riffle.core.domain.ReadaloudReview
 import com.riffle.core.domain.ReadaloudReviewMutator
 import com.riffle.core.domain.ReadaloudReviewRepository
 import com.riffle.core.domain.UnmatchedReadaloud
-import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.ServerType
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -116,7 +115,7 @@ class ReadaloudReviewRepositoryImpl(
                         absLibraryItemId = link.absLibraryItemId,
                         absTitle = abs.title,
                         absLibraryName = libraryName(abs.sourceId, abs.libraryId),
-                        hasEbook = abs.hasEbook(),
+                        hasEbook = abs.hasReadableEbook(),
                         hasAudio = abs.hasAudio,
                         identityResult = runCatching { com.riffle.core.models.AudiobookIdentityResult.valueOf(link.identityResult) }
                             .getOrDefault(com.riffle.core.models.AudiobookIdentityResult.UNKNOWN),
@@ -277,7 +276,7 @@ class ReadaloudReviewRepositoryImpl(
             .sortedBy { it.title.lowercase() }
             .mapNotNull { row ->
                 val abs: LibraryItemEntity = libraryItemDao.getById(row.sourceId, row.itemId) ?: return@mapNotNull null
-                val hasEbook = abs.hasEbook()
+                val hasEbook = abs.hasReadableEbook()
                 // Strict filter: tapping the ebook slot only offers items with an ebook, and the
                 // audio slot only items with audio (a combined item satisfies both).
                 val keep = when (filter) {
@@ -301,8 +300,4 @@ class ReadaloudReviewRepositoryImpl(
                 )
             }
     }
-
-    /** True when this ABS item carries a readable ebook (epub/pdf), i.e. not an audio-only stub. */
-    private fun LibraryItemEntity.hasEbook(): Boolean =
-        EbookFormat.from(ebookFormat) != EbookFormat.Unsupported
 }
