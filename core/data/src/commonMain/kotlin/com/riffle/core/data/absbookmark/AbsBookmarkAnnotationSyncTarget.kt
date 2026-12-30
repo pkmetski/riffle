@@ -36,7 +36,8 @@ import kotlin.concurrent.Volatile
  */
 class AbsBookmarkAnnotationSyncTarget(
     private val baseUrl: String,
-    private val token: String,
+    // Read on every call: the access token rotates on each refresh, and this target outlives it.
+    private val currentToken: suspend () -> String?,
     private val insecureAllowed: Boolean,
     private val accountNamespace: String,
     private val api: AbsBookmarkApi,
@@ -108,7 +109,7 @@ class AbsBookmarkAnnotationSyncTarget(
             val prior = existingByTime[chunk.time]
             when {
                 prior == null -> {
-                    api.createBookmark(baseUrl, itemId, chunk.time, chunk.title, token, insecureAllowed)
+                    api.createBookmark(baseUrl, itemId, chunk.time, chunk.title, token(), insecureAllowed)
                         .requireOkOrThrow("createBookmark(item=$itemId, time=${chunk.time})")
                     mutated = true
                 }
@@ -116,7 +117,7 @@ class AbsBookmarkAnnotationSyncTarget(
                     // Byte-identical title, unchanged — skip.
                 }
                 else -> {
-                    api.updateBookmark(baseUrl, itemId, chunk.time, chunk.title, token, insecureAllowed)
+                    api.updateBookmark(baseUrl, itemId, chunk.time, chunk.title, token(), insecureAllowed)
                         .requireOkOrThrow("updateBookmark(item=$itemId, time=${chunk.time})")
                     mutated = true
                 }
@@ -243,6 +244,9 @@ class AbsBookmarkAnnotationSyncTarget(
             AbsBookmarkChunkCodec.deviceShort(rawFromFilename)
         }
 
+    private suspend fun token(): String =
+        currentToken() ?: throw AbsBookmarkTargetException("No access token for $accountNamespace")
+
     private fun requireOwnNamespace(namespace: String) {
         require(namespace == accountNamespace) {
             "AbsBookmarkAnnotationSyncTarget bound to namespace=$accountNamespace, got $namespace"
@@ -258,7 +262,7 @@ class AbsBookmarkAnnotationSyncTarget(
         val now = clock()
         val cached = cachedListing
         if (cached != null && now - cached.fetchedAtMs < listingCacheTtlMs) return cached.bookmarks
-        val fresh = when (val result = api.listBookmarks(baseUrl, token, insecureAllowed)) {
+        val fresh = when (val result = api.listBookmarks(baseUrl, token(), insecureAllowed)) {
             is NetworkResult.Success -> result.value
             else -> throw AbsBookmarkTargetException("listBookmarks failed: $result")
         }
@@ -291,7 +295,7 @@ class AbsBookmarkAnnotationSyncTarget(
         op: String,
         throwOnError: Boolean = true,
     ): Boolean =
-        when (val result = api.deleteBookmark(baseUrl, itemId, timeSec, token, insecureAllowed)) {
+        when (val result = api.deleteBookmark(baseUrl, itemId, timeSec, token(), insecureAllowed)) {
             is NetworkResult.Success -> true
             is NetworkResult.ServerError -> if (result.code == 404) {
                 true

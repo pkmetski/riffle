@@ -23,7 +23,7 @@ class AbsBookmarkAnnotationSyncTargetTest {
 
     private fun target(api: FakeAbsBookmarkApi) = AbsBookmarkAnnotationSyncTarget(
         baseUrl = BASE,
-        token = TOKEN,
+        currentToken = { TOKEN },
         insecureAllowed = false,
         accountNamespace = NS,
         api = api,
