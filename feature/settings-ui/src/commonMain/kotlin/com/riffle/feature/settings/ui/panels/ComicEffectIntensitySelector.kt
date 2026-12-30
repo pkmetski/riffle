@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.riffle.core.domain.comic.ComicEffectIntensity
 import com.riffle.feature.designsystem.TestTags
@@ -34,6 +35,10 @@ internal fun ComicEffectIntensitySelector(
         ComicEffectIntensity.MEDIUM to stringResource(DsRes.string.ui_comic_effect_intensity_medium),
         ComicEffectIntensity.HIGH to stringResource(DsRes.string.ui_comic_effect_intensity_high),
     )
+    val minLabelFontSize = 9.sp
+    val themeLabelFontSize = MaterialTheme.typography.labelLarge.fontSize
+    val maxLabelFontSize =
+        if (themeLabelFontSize.isSpecified && themeLabelFontSize > minLabelFontSize) themeLabelFontSize else 14.sp
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -50,8 +55,8 @@ internal fun ComicEffectIntensitySelector(
                     text = label,
                     maxLines = 1,
                     autoSize = TextAutoSize.StepBased(
-                        minFontSize = 9.sp,
-                        maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
+                        minFontSize = minLabelFontSize,
+                        maxFontSize = maxLabelFontSize,
                     ),
                 )
             }
