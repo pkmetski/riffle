@@ -45,7 +45,7 @@ class HostWiringBundleProbeTest {
         onReadItemAtHref = { _, _ -> },
         onListenItemAtSec = { _, _ -> },
         onFacetSelected = { _, _, _, _ -> },
-        onNavigateToSeries = { _, _, _ -> },
+        onNavigateToSeries = { _, _, _, _ -> },
     )
 
     @Test

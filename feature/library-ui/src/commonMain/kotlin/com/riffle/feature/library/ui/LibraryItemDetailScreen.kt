@@ -377,7 +377,14 @@ fun LibraryItemDetailScreen(
                         onToggleToRead = { vm.toggleToRead() },
                         onAddToPlaylist = { showAddToPlaylistSheet = true },
                         onFacet = { facet, value -> onFacetSelected(state.item.libraryId, state.item.sourceId, facet, value) },
-                        onSeries = { onNavigateToSeries(state.item.libraryId, it, state.item.seriesName?.substringBeforeLast(" #")?.trim() ?: "") },
+                        onSeries = {
+                            onNavigateToSeries(
+                                state.item.libraryId,
+                                state.item.sourceId,
+                                it,
+                                state.item.seriesName?.substringBeforeLast(" #")?.trim() ?: "",
+                            )
+                        },
                         onDismissKoFi = { vm.dismissKoFiNudge() },
                         onDownload = { vm.startDownload() },
                         onRemove = { vm.removeDownload() },
@@ -411,7 +418,14 @@ fun LibraryItemDetailScreen(
                         onToggleToRead = { vm.toggleToRead() },
                         onAddToPlaylist = { showAddToPlaylistSheet = true },
                         onFacet = { facet, value -> onFacetSelected(state.item.libraryId, state.item.sourceId, facet, value) },
-                        onSeries = { onNavigateToSeries(state.item.libraryId, it, state.item.seriesName?.substringBeforeLast(" #")?.trim() ?: "") },
+                        onSeries = {
+                            onNavigateToSeries(
+                                state.item.libraryId,
+                                state.item.sourceId,
+                                it,
+                                state.item.seriesName?.substringBeforeLast(" #")?.trim() ?: "",
+                            )
+                        },
                         onDismissKoFi = { vm.dismissKoFiNudge() },
                         onDownload = { vm.startDownload() },
                         onRemove = { vm.removeDownload() },

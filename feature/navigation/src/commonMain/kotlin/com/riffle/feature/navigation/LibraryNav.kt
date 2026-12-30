@@ -22,7 +22,7 @@ sealed interface LibraryNav {
         val rawCfi: String = "",
         val annotationId: String? = null,
     ) : LibraryNav
-    data class SeriesDetail(val seriesId: String, val seriesLibraryId: String, val seriesName: String) : LibraryNav
+    data class SeriesDetail(val seriesId: String, val seriesLibraryId: String, val seriesSourceId: String, val seriesName: String) : LibraryNav
     data class CollectionDetail(val collectionId: String, val collectionLibraryId: String, val collectionName: String) : LibraryNav
 
     data class PlaylistDetail(

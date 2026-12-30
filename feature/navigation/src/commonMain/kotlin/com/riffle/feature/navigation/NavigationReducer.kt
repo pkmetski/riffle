@@ -19,7 +19,7 @@ sealed interface NavigationIntent {
     ) : NavigationIntent
     data class OpenAudiobookBookmark(val itemId: String, val sourceId: String?, val startAtSec: Double) : NavigationIntent
     data class OpenItemDetail(val itemId: String, val sourceId: String?) : NavigationIntent
-    data class OpenSeriesDetail(val libraryId: String, val seriesId: String, val seriesName: String) : NavigationIntent
+    data class OpenSeriesDetail(val libraryId: String, val sourceId: String, val seriesId: String, val seriesName: String) : NavigationIntent
     data class OpenCollectionDetail(val libraryId: String, val collectionId: String, val collectionName: String) : NavigationIntent
     data class ShowAnnotationSearch(val libraryId: String, val query: String) : NavigationIntent
     data class OpenFilteredBooks(val libraryId: String, val sourceId: String, val facetType: FacetType, val facetValue: String) : NavigationIntent
@@ -58,7 +58,7 @@ fun reduceNavStack(
     is NavigationIntent.OpenItemDetail ->
         currentStack + LibraryNav.ItemDetail(intent.itemId, intent.sourceId)
     is NavigationIntent.OpenSeriesDetail ->
-        currentStack + LibraryNav.SeriesDetail(intent.seriesId, intent.libraryId, intent.seriesName)
+        currentStack + LibraryNav.SeriesDetail(intent.seriesId, intent.libraryId, intent.sourceId, intent.seriesName)
     is NavigationIntent.OpenCollectionDetail ->
         currentStack + LibraryNav.CollectionDetail(intent.collectionId, intent.libraryId, intent.collectionName)
     is NavigationIntent.ShowAnnotationSearch ->

@@ -83,6 +83,9 @@ class CoverAwareLibraryObserver(
     override fun observeSeriesItems(seriesId: String): Flow<List<LibraryItem>> =
         delegate.observeSeriesItems(seriesId).withGeneratedPdfCovers(store, dispatchers)
 
+    override fun observeSeriesItemsForSource(sourceId: String, seriesId: String): Flow<List<LibraryItem>> =
+        delegate.observeSeriesItemsForSource(sourceId, seriesId).withGeneratedPdfCovers(store, dispatchers)
+
     override fun observeContinueSeriesItems(libraryId: String): Flow<List<LibraryItem>> =
         delegate.observeContinueSeriesItems(libraryId).withGeneratedPdfCovers(store, dispatchers)
 

@@ -49,7 +49,7 @@ fun iosLibraryItemDetailActionsViolations(): List<String> {
         onReadItemAtHref = { _, _ -> },
         onListenItemAtSec = { _, _ -> },
         onFacetSelected = { _, _, _, _ -> },
-        onNavigateToSeries = { _, _, _ -> },
+        onNavigateToSeries = { _, _, _, _ -> },
     )
     return HostWiringProbe.check(actions.probeFields())
 }

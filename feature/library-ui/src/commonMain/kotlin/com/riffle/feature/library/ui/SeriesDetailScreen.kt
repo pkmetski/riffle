@@ -44,7 +44,8 @@ fun SeriesDetailScreen(
     seriesName: String,
     onItemSelected: (LibraryItem) -> Unit,
     onNavigateBack: () -> Unit,
-    viewModel: SeriesDetailViewModel = koinInject { parametersOf(seriesId, libraryId) },
+    sourceId: String = "",
+    viewModel: SeriesDetailViewModel = koinInject { parametersOf(seriesId, libraryId, sourceId) },
 ) {
     val items by viewModel.items.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()

@@ -493,8 +493,8 @@ fun AppShell(
                                 rifflePlayIntentRegistry.recordIntent(item.sourceId, item.id)
                                 rifflePush(LibraryNav.AudiobookPlayer(item, startAtSec = sec))
                             },
-                            onNavigateToSeries = { libraryId, seriesId, seriesName ->
-                                rifflePush(LibraryNav.SeriesDetail(seriesId, libraryId, seriesName))
+                            onNavigateToSeries = { libraryId, sourceId, seriesId, seriesName ->
+                                rifflePush(LibraryNav.SeriesDetail(seriesId, libraryId, sourceId, seriesName))
                             },
                             onFacetSelected = { facetLibraryId, facetSourceId, facet, value ->
                                 rifflePush(LibraryNav.FilteredBooks(facetLibraryId, facetSourceId, facet, value))
@@ -542,6 +542,7 @@ fun AppShell(
                         seriesId = current.seriesId,
                         libraryId = current.seriesLibraryId,
                         seriesName = current.seriesName,
+                        sourceId = current.seriesSourceId,
                         onItemSelected = { item ->
                             rifflePush(LibraryNav.ItemDetail(item.id, item.sourceId.ifEmpty { null }))
                         },
@@ -798,7 +799,15 @@ internal fun LibraryHost(
                             )
                         },
                         onSeriesSelected = { series ->
-                            push(LibraryNav.SeriesDetail(seriesId = series.id, seriesLibraryId = series.libraryId, seriesName = series.name))
+                            // Blank seriesSourceId: single-active-Source bookmark flow falls back to the active Source.
+                            push(
+                                LibraryNav.SeriesDetail(
+                                    seriesId = series.id,
+                                    seriesLibraryId = series.libraryId,
+                                    seriesSourceId = "",
+                                    seriesName = series.name,
+                                ),
+                            )
                         },
                         onCollectionSelected = { collection ->
                             push(
@@ -871,8 +880,8 @@ internal fun LibraryHost(
                             onNavStackChange(newStack)
                         }
                     },
-                    onNavigateToSeries = { libId, seriesId, seriesName ->
-                        push(LibraryNav.SeriesDetail(seriesId, libId, seriesName))
+                    onNavigateToSeries = { libId, sourceId, seriesId, seriesName ->
+                        push(LibraryNav.SeriesDetail(seriesId, libId, sourceId, seriesName))
                     },
                     onFacetSelected = { facetLibraryId, facetSourceId, facet, value ->
                         push(LibraryNav.FilteredBooks(facetLibraryId, facetSourceId, facet, value))
@@ -973,6 +982,7 @@ internal fun LibraryHost(
             seriesId = current.seriesId,
             libraryId = current.seriesLibraryId,
             seriesName = current.seriesName,
+            sourceId = current.seriesSourceId,
             onItemSelected = { item -> push(LibraryNav.ItemDetail(item.id, item.sourceId.ifEmpty { null })) },
             onNavigateBack = ::pop,
         )

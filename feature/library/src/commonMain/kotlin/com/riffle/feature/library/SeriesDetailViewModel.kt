@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 class SeriesDetailViewModel constructor(
     val seriesId: String,
     private val libraryId: String,
+    private val sourceId: String = "",
     private val libraryObserver: LibraryObserver,
     private val refreshSeriesUseCase: RefreshSeries,
     private val sourceRepository: SourceRepository,
@@ -35,8 +36,15 @@ class SeriesDetailViewModel constructor(
     private val connectivityObserver: ConnectivityObserver,
 ) : ViewModel() {
 
-    private val allItems: StateFlow<List<LibraryItem>> = libraryObserver.observeSeriesItems(seriesId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val allItems: StateFlow<List<LibraryItem>> =
+        if (sourceId.isBlank()) {
+            libraryObserver.observeSeriesItems(seriesId)
+        } else {
+            libraryObserver.observeSeriesItemsForSource(sourceId, seriesId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Confined to the active Source: the refresher can only fetch the active Source's series, so a cross-Source refresh would flip isOffline and re-hide the cached items (blank sourceId = legacy active-Source entry).
+    private var refreshAllowed: Boolean = sourceId.isBlank()
 
     private val _refreshFailed = MutableStateFlow(false)
 
@@ -56,17 +64,20 @@ class SeriesDetailViewModel constructor(
 
     init {
         viewModelScope.launch {
-            val source = sourceRepository.getActive()
-            if (source != null) {
-                authToken = tokenStorage.getToken(source.id) ?: ""
+            val activeSourceId = sourceRepository.getActive()?.id
+            refreshAllowed = sourceId.isBlank() || sourceId == activeSourceId
+            // Token must match the series' own Source (covers 401 otherwise); blank falls back to the active Source.
+            val tokenSourceId = sourceId.ifBlank { activeSourceId ?: "" }
+            if (tokenSourceId.isNotBlank()) {
+                authToken = tokenStorage.getToken(tokenSourceId) ?: ""
             }
-            refresh()
+            if (refreshAllowed) refresh()
         }
         viewModelScope.launch {
             connectivityObserver.isOnline
                 .drop(1)
                 .filter { it }
-                .collect { refresh() }
+                .collect { if (refreshAllowed) refresh() }
         }
         viewModelScope.launch {
             combine(_refreshFailed, connectivityObserver.isOnline) { failed, online -> failed && online }
