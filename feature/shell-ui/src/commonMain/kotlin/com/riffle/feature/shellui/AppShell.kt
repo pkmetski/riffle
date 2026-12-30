@@ -799,8 +799,7 @@ internal fun LibraryHost(
                             )
                         },
                         onSeriesSelected = { series ->
-                            // Blank seriesSourceId: this bookmark flow is single-active-Source, so the
-                            // ViewModel falls back to the active Source (today's behaviour).
+                            // Blank seriesSourceId: single-active-Source bookmark flow falls back to the active Source.
                             push(
                                 LibraryNav.SeriesDetail(
                                     seriesId = series.id,

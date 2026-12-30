@@ -43,11 +43,7 @@ class SeriesDetailViewModel constructor(
             libraryObserver.observeSeriesItemsForSource(sourceId, seriesId)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // The refresher pulls only the ACTIVE Source's series. In the aggregated Riffle view the tapped
-    // series usually belongs to a non-active Source it cannot fetch, so refreshing there would hit
-    // the wrong backend and flip the grid offline — re-hiding the cached cross-Source items. Confine
-    // refresh (and its offline-marking) to the active-Source path; cross-Source series render from
-    // the local cache the aggregated view already populated. Blank sourceId = legacy active-Source entry.
+    // Confined to the active Source: the refresher can only fetch the active Source's series, so a cross-Source refresh would flip isOffline and re-hide the cached items (blank sourceId = legacy active-Source entry).
     private var refreshAllowed: Boolean = sourceId.isBlank()
 
     private val _refreshFailed = MutableStateFlow(false)
@@ -70,9 +66,7 @@ class SeriesDetailViewModel constructor(
         viewModelScope.launch {
             val activeSourceId = sourceRepository.getActive()?.id
             refreshAllowed = sourceId.isBlank() || sourceId == activeSourceId
-            // Covers in the grid belong to the series' own Source (the tapped item's), which in the
-            // aggregated Riffle view is usually not the active Source — so the token must be that
-            // Source's, or cross-Source cover requests 401. Blank sourceId falls back to the active Source.
+            // Token must match the series' own Source (covers 401 otherwise); blank falls back to the active Source.
             val tokenSourceId = sourceId.ifBlank { activeSourceId ?: "" }
             if (tokenSourceId.isNotBlank()) {
                 authToken = tokenStorage.getToken(tokenSourceId) ?: ""
