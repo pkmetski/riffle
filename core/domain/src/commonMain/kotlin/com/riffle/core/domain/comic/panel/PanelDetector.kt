@@ -2,20 +2,30 @@ package com.riffle.core.domain.comic.panel
 
 /**
  * Orchestrates panel detection. It preprocesses the page once (binarize → trim margin → flood-fill
- * gutter), runs its [PanelDetectionStrategy]s — [PrimaryPanelStrategy] (projection grid + connected
- * components) first, then [MergedPanelRecoveryStrategy] as a fallback when the primary result
- * under-segments — and normalises the winner (balloon association, whole-page fallback).
+ * gutter), runs its ordered [PanelDetectionStrategy] list — the first is the base ([PrimaryPanelStrategy],
+ * projection grid + connected components) and provides the baseline, each later strategy is consulted
+ * only when its own [PanelDetectionStrategy.appliesTo] gate fires and adopted only when strictly better
+ * than the current best — then normalises the winner (balloon association, whole-page fallback).
  *
- * The detection logic itself lives in the per-strategy files; this class owns only the
- * cross-strategy concerns so the strategies stay small and independently testable.
+ * The detection logic and each strategy's trigger predicate live in the per-strategy files; this class
+ * owns only the cross-strategy concerns (preprocessing, selection, balloons, fallback) so a new
+ * mechanism (epic #1545) is a new peer strategy that abstains by default, unable to regress the corpus.
  */
-class PanelDetector(
-    private val config: PanelDetectionConfig = PanelDetectionConfig(),
+class PanelDetector internal constructor(
+    private val config: PanelDetectionConfig,
+    private val strategies: List<PanelDetectionStrategy>,
 ) {
 
+    constructor(config: PanelDetectionConfig = PanelDetectionConfig()) : this(
+        config = config,
+        strategies = listOf(PrimaryPanelStrategy(config), MergedPanelRecoveryStrategy(config)),
+    )
+
+    init {
+        require(strategies.isNotEmpty()) { "PanelDetector needs at least a base strategy" }
+    }
+
     private val preprocessing = PanelPreprocessing(config)
-    private val primary: PanelDetectionStrategy = PrimaryPanelStrategy(config)
-    private val recovery: PanelDetectionStrategy = MergedPanelRecoveryStrategy(config)
 
     fun detect(
         grid: PixelGrid,
@@ -71,40 +81,23 @@ class PanelDetector(
             config = config,
         )
 
-        val primaryResult = primary.segment(input)
-        var chosen = primaryResult
-
-        // Recovery is consulted only on the under-segmentation anomaly and adopted only when it is
-        // strictly better, so healthy primary results pass through untouched.
-        if (grid != null && shouldTryRecovery(primaryResult, originalWidth, originalHeight)) {
-            val recovered = recovery.segment(input)
-            if (recovered != null && isStrictlyBetter(recovered, primaryResult)) chosen = recovered
+        // The first strategy is the base and always runs; each later strategy is consulted only when
+        // its own appliesTo gate fires and adopted only when strictly better than the current best, so
+        // healthy baseline results pass through untouched.
+        var chosen = strategies.first().segment(input)
+        for (strategy in strategies.drop(1)) {
+            if (!strategy.appliesTo(input, chosen)) continue
+            val candidate = strategy.segment(input) ?: continue
+            if (isStrictlyBetter(candidate, chosen)) chosen = candidate
         }
 
         return associateBalloons(chosen ?: fallback, grid, originalWidth, originalHeight)
     }
 
-    /**
-     * Try recovery only when the primary produced a real segmentation in which one panel still
-     * swallows a large merged region. A whole-page fallback is left alone — it usually means a
-     * genuine splash/bleed page the recovery must not carve up.
-     */
-    private fun shouldTryRecovery(primary: PagePanels?, originalWidth: Int, originalHeight: Int): Boolean {
-        if (primary == null || primary.source != PanelSource.Auto) return false
-        val pageArea = originalWidth.toLong() * originalHeight.toLong()
-        val minWidth = originalWidth * config.mergedRecoveryTriggerMinWidthFraction
-        val minHeight = originalHeight * config.mergedRecoveryTriggerMinHeightFraction
-        return primary.panels.any { p ->
-            p.area() >= (pageArea * config.mergedRecoveryTriggerAreaFraction).toLong() &&
-                p.width >= minWidth &&
-                p.height >= minHeight
-        }
-    }
-
-    private fun isStrictlyBetter(recovered: PagePanels, primary: PagePanels?): Boolean {
-        if (recovered.source != PanelSource.Auto) return false
-        val baseCount = if (primary?.source == PanelSource.Auto) primary.panels.size else 1
-        return recovered.panels.size > baseCount
+    private fun isStrictlyBetter(candidate: PagePanels, current: PagePanels?): Boolean {
+        if (candidate.source != PanelSource.Auto) return false
+        val baseCount = if (current?.source == PanelSource.Auto) current.panels.size else 1
+        return candidate.panels.size > baseCount
     }
 
     private fun associateBalloons(

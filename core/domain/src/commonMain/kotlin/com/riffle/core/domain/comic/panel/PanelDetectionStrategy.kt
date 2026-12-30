@@ -19,6 +19,16 @@ internal interface PanelDetectionStrategy {
     val name: String
 
     /**
+     * Whether this strategy should be consulted for [input], given the [current] best segmentation
+     * (the base strategy's result, or a better candidate a strategy earlier in the list already
+     * produced; null only when the base strategy itself returned null). The base strategy — first in
+     * [PanelDetector]'s list — always applies and provides the baseline; every later strategy gates
+     * itself here, so the trigger predicate lives in the strategy rather than the orchestrator and a
+     * new mechanism (epic #1545) is added as a peer that abstains by default.
+     */
+    fun appliesTo(input: PanelStrategyInput, current: PagePanels?): Boolean
+
+    /**
      * @return a page segmentation in original coordinates (never balloon-associated — the
      * orchestrator does that), or null if this strategy does not apply / cannot segment the page.
      */
