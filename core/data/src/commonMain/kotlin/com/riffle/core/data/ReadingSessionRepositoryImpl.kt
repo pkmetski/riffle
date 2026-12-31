@@ -69,9 +69,7 @@ class ReadingSessionRepositoryImpl constructor(
         val peer = catalog as? ProgressPeerCapability ?: return ProgressSyncCycleResult.Offline
 
         val serverProgress = runCatching { peer.pullProgress(itemId) }.getOrElse {
-            // Offline device → expected "can't sync now", stay silent; a pull that fails while
-            // online (server outage, 5xx, expired auth) is a genuine failure to surface (U-13).
-            // Local timestamps are left untouched either way so nothing is lost.
+            // Offline device → expected, stay silent; a pull that fails while online is a genuine failure to surface (U-13). Timestamps untouched either way.
             return if (connectivityObserver.isOnline.value) {
                 ProgressSyncCycleResult.SyncFailed
             } else {
