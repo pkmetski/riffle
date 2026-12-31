@@ -99,10 +99,12 @@ internal class FakePdfRepository : PdfRepository {
     override suspend fun saveReadingPosition(sourceId: String, itemId: String, locatorJson: String) {}
 }
 
-internal class FakeCbzRepository : CbzRepository {
+internal class FakeCbzRepository(
+    private val downloadResult: CbzDownloadResult = CbzDownloadResult.AlreadyDownloaded,
+) : CbzRepository {
     override suspend fun openCbz(item: LibraryItem): CbzOpenResult = CbzOpenResult.Offline
     override suspend fun downloadCbz(item: LibraryItem, onProgress: (Long, Long) -> Unit): CbzDownloadResult =
-        CbzDownloadResult.AlreadyDownloaded
+        downloadResult
     override suspend fun removeDownload(sourceId: String, itemId: String) {}
     override fun isDownloaded(sourceId: String, itemId: String): Boolean = false
     override fun isCached(sourceId: String, itemId: String): Boolean = false

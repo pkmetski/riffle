@@ -1102,6 +1102,34 @@ class LibraryItemDetailViewModelTest {
         assertEquals(DownloadState.NotDownloaded, vm.downloadState.value)
     }
 
+    // Regression: a failed ebook (comic) download must surface exactly one message. The detail
+    // screen already shows a localized "download failed" on the download-state transition, so the
+    // ViewModel must not also emit its own non-localized English snackbar — doing both showed the
+    // failure in two languages at once on a non-English (e.g. Bulgarian) UI.
+    @Test
+    fun `failed ebook download emits no ViewModel snackbar so only the localized screen message shows`() = runTest(testDispatcher) {
+        val comicItem = knownItem.copy(ebookFormat = EbookFormat.Cbz)
+        val vm = makeVm(
+            fakeRepo(comicItem),
+            cbzRepository = NoopCbzRepository(
+                downloadResult = com.riffle.core.domain.CbzDownloadResult.NetworkError(RuntimeException("network")),
+            ),
+        )
+        val snackbarMessages = mutableListOf<String>()
+        val collectorJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            vm.snackbarEvents.collect { snackbarMessages += it }
+        }
+        backgroundScope.launch { vm.downloadState.collect {} }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.startDownload()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(DownloadState.NotDownloaded, vm.downloadState.value)
+        assertEquals(emptyList<String>(), snackbarMessages)
+        collectorJob.cancel()
+    }
+
     @Test
     fun `init shows local To Read state immediately then refreshes from the server`() = runTest {
         // Local cache says the book is in To Read; the server refresh will confirm it.

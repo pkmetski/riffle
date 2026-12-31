@@ -21,6 +21,7 @@ import com.riffle.feature.library.BookImportState
 import com.riffle.feature.library.FetchAudiobookChaptersUseCase
 import com.riffle.feature.library.LibraryItemDetailUiState
 import com.riffle.feature.library.LibraryItemDetailViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -161,6 +162,8 @@ class LibraryItemDetailViewModelTest {
         bookImportManager: com.riffle.feature.library.BookImportManager = FakeBookImportManager(),
         sourceRepository: SourceRepository = makeSourceRepository(),
         readaloudLinkRepository: ReadaloudLinkRepository = FakeReadaloudLinkRepository,
+        cbzRepository: com.riffle.core.domain.CbzRepository = FakeCbzRepository(),
+        downloadManager: com.riffle.feature.library.DownloadManager = FakeDownloadManager(),
     ) = LibraryItemDetailViewModel(
         itemId = itemId,
         sourceId = sourceId,
@@ -174,7 +177,7 @@ class LibraryItemDetailViewModelTest {
         ebookCfiTranslatorFactory = FakeEbookCfiTranslatorFactory,
         audiobookPositionStore = FakeAudiobookPositionStore(),
         pdfRepository = FakePdfRepository(),
-        cbzRepository = FakeCbzRepository(),
+        cbzRepository = cbzRepository,
         toReadRepository = makeToReadRepository(inToRead),
         playlistsRepository = FakePlaylistsRepository(),
         readaloudLinkRepository = readaloudLinkRepository,
@@ -184,7 +187,7 @@ class LibraryItemDetailViewModelTest {
         localAvailabilityEvents = FakeLocalAvailabilityEvents(),
         readaloudOfflineDownloader = FakeReadaloudOfflineDownloader,
         connectivityObserver = makeConnectivityObserver(),
-        downloadManager = FakeDownloadManager(),
+        downloadManager = downloadManager,
         bookImportManager = bookImportManager,
         crossEpubIndexBuildTrigger = FakeCrossEpubIndexBuildTrigger,
         sidecarPrefetcher = FakeReadaloudSidecarPrefetcher,
@@ -255,6 +258,36 @@ class LibraryItemDetailViewModelTest {
         testScheduler.advanceUntilIdle()
 
         assertEquals(listOf("Upload failed"), snackbars)
+        job.cancel()
+    }
+
+    // Regression: a failed ebook (comic) download must surface exactly one message. The detail
+    // screen already shows a localized "download failed" on the download-state transition, so the
+    // ViewModel must NOT also emit its own (non-localized, English) snackbar — doing both showed the
+    // failure in two languages at once on a non-English UI.
+    @Test
+    fun ebookDownloadFailureDoesNotEmitViewModelSnackbar() = runTest(mainDispatcher) {
+        val cbzItem = fakeItem.copy(ebookFormat = EbookFormat.Cbz)
+        val vm = makeViewModel(
+            item = cbzItem,
+            cbzRepository = FakeCbzRepository(
+                downloadResult = com.riffle.core.domain.CbzDownloadResult.NetworkError(
+                    IllegalStateException("offline"),
+                ),
+            ),
+            downloadManager = com.riffle.feature.library.DefaultDownloadManager(
+                CoroutineScope(mainDispatcher),
+            ),
+        )
+        testScheduler.advanceUntilIdle()
+
+        val snackbars = mutableListOf<String>()
+        val job = launch { vm.snackbarEvents.collect { snackbars.add(it) } }
+
+        vm.startDownload()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), snackbars)
         job.cancel()
     }
 

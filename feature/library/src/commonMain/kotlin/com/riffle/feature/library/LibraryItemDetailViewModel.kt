@@ -997,18 +997,12 @@ class LibraryItemDetailViewModel constructor(
     private fun readaloudKey(link: ReadaloudLink) =
         "readaloud:${link.storytellerSourceId}:${link.storytellerBookId}"
 
+    // The failed-download message is owned by the screen's localized download-outcome effect; a snackbar here too would double it with a non-localized English copy.
     private suspend fun downloadEbook(
         item: LibraryItem,
         onProgress: (downloaded: Long, total: Long) -> Unit,
-    ): DownloadState {
-        val state = downloadEbookItem(item, epubRepository, pdfRepository, cbzRepository, onProgress)
-        // A message surfaces only for a real format attempt; an unsupported format never did.
-        val attemptedFormat = item.ebookFormat in setOf(EbookFormat.Epub, EbookFormat.Pdf, EbookFormat.Cbz)
-        if (state is DownloadState.NotDownloaded && attemptedFormat) {
-            _snackbarEvents.tryEmit("Couldn't download book")
-        }
-        return state
-    }
+    ): DownloadState =
+        downloadEbookItem(item, epubRepository, pdfRepository, cbzRepository, onProgress)
 
     private suspend fun downloadAudiobook(
         item: LibraryItem,
