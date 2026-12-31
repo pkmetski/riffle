@@ -16,15 +16,16 @@ import com.riffle.core.domain.DispatcherProvider
 import com.riffle.core.models.Source
 import com.riffle.core.models.SourceType
 import com.riffle.core.models.SourceUrl
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,6 +60,23 @@ class SourceReachabilityObserverImplTest {
         override suspend fun connectivityCheck(): CatalogHealth = CatalogHealth(isReachable = reachable)
     }
 
+    private class HangingCatalog(
+        override val sourceType: SourceType = SourceType.ABS,
+    ) : Catalog {
+        override suspend fun listRoots(): List<CatalogRoot> = emptyList()
+        override suspend fun browse(rootId: String, sort: SortKey, page: Int, pageSize: Int, facet: FacetSelection?): List<CatalogItem> = emptyList()
+        override suspend fun search(rootId: String, query: String, page: Int, pageSize: Int): List<CatalogItem> = emptyList()
+        override suspend fun getItem(itemId: String): CatalogItem? = null
+        override suspend fun fetchFile(itemId: String, format: BookFormat): CatalogFileHandle = throw UnsupportedOperationException()
+        override suspend fun <T> withFileStream(
+            itemId: String,
+            format: BookFormat,
+            handleHint: String?,
+            block: suspend (CatalogFileStream) -> T,
+        ): T = throw UnsupportedOperationException()
+        override suspend fun connectivityCheck(): CatalogHealth = kotlinx.coroutines.awaitCancellation()
+    }
+
     private class FakeRegistry(private val catalogs: Map<String, Catalog?>) : CatalogRegistry {
         override suspend fun forActive(): Catalog? = catalogs.values.firstOrNull()
         override suspend fun forSource(source: Source): Catalog? = catalogs[source.id]
@@ -88,9 +106,9 @@ class SourceReachabilityObserverImplTest {
         sources: List<Source>,
         catalogs: Map<String, Catalog?>,
         connectivity: FakeConnectivity,
-        testScope: CoroutineScope,
+        testScope: TestScope,
     ): SourceReachabilityObserverImpl {
-        val dispatcher = UnconfinedTestDispatcher(testScope.coroutineContext[kotlinx.coroutines.test.TestCoroutineScheduler]!!)
+        val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
         val dispatchers = object : DispatcherProvider {
             override val main = dispatcher
             override val mainImmediate = dispatcher
@@ -101,7 +119,9 @@ class SourceReachabilityObserverImplTest {
             sourceRepository = FakeSourceRepository(sources),
             catalogRegistry = FakeRegistry(catalogs),
             connectivityObserver = connectivity,
-            applicationScope = TestApplicationScope(CoroutineScope(dispatcher)),
+            // backgroundScope, not a standalone CoroutineScope: reachability is now Eagerly, so its
+            // perpetual probe loop must be torn down with the test or runTest never goes idle.
+            applicationScope = TestApplicationScope(testScope.backgroundScope),
             dispatchers = dispatchers,
             probeIntervalMs = probeInterval,
         )
@@ -208,9 +228,30 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun isReachableNowOptimisticWhenOnlineAndUnprobed() = runTest {
-        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
-        // No subscriber → reachability seed is empty → optimistic reachable (no cold-start flash).
+        // Probe hangs → the first result never lands, so isReachableNow is optimistically reachable
+        // while online (no cold-start false-offline), until a probe actually resolves.
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to HangingCatalog()), FakeConnectivity(true), this)
+        testScheduler.advanceTimeBy(probeInterval * 2)
+        testScheduler.runCurrent()
         assertTrue(observer.isReachableNow("s1"))
+    }
+
+    @Test
+    fun isReachableNowReflectsUnreachableWithoutAnyExternalSubscriber() = runTest {
+        // The captive-portal guard (ReadaloudSession / LibraryItemDetail) reads isReachableNow with
+        // nothing else collecting the observer. The eager probe must still make .value authoritative.
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
+        testScheduler.advanceTimeBy(probeInterval / 2)
+        testScheduler.runCurrent()
+        assertFalse(observer.isReachableNow("s1"))
+    }
+
+    @Test
+    fun isReachableReturnsTheSameInstancePerSource() = runTest {
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(true), this)
+        // Repeated calls (e.g. a Room-backed flatMapLatest re-firing) must reuse one StateFlow, not
+        // leak a fresh WhileSubscribed sharing coroutine into the application scope each time.
+        assertSame(observer.isReachable("s1"), observer.isReachable("s1"))
     }
 
     @Test

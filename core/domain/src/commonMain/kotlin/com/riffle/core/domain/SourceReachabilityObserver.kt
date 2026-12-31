@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
  * a radio claim internet". A captive-portal / login-portal WiFi sets `NET_CAPABILITY_INTERNET` the
  * instant the device associates, long before any traffic routes, so [ConnectivityObserver.isOnline]
  * alone reports online while nothing is reachable. This observer probes each configured source's
- * `Catalog.connectivityCheck()` on a subscription-gated timer and folds in device transport, so
- * every source knows independently whether it is offline.
+ * `Catalog.connectivityCheck()` on an always-on timer (gated only by device transport being up) and
+ * folds in device transport, so every source knows independently whether it is offline — and so the
+ * synchronous [isReachableNow] snapshot is authoritative without needing a live collector.
  *
  * New source types inherit probing automatically: the observer enumerates
  * [SourceRepository.observeAll] and probes whatever catalog resolves for each, with no per-type

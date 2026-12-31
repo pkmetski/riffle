@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlin.concurrent.Volatile
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SourceReachabilityObserverImpl(
@@ -33,6 +34,11 @@ class SourceReachabilityObserverImpl(
 
     private val scope = applicationScope.coroutineScope
 
+    // Eagerly, not WhileSubscribed: isReachableNow reads reachability.value synchronously from an
+    // imperative guard (ReadaloudSession download, LibraryItemDetail), so the probe result must be
+    // authoritative even when no UI is collecting — otherwise the captive-portal guard silently
+    // no-ops in the cold-start-into-reader path. Reactive no-flash is preserved by isReachable's
+    // own `true` seed below, independent of this.
     override val reachability: StateFlow<Map<String, Boolean>> =
         combine(sourceRepository.observeAll(), connectivityObserver.isOnline) { sources, online ->
             sources to online
@@ -50,12 +56,19 @@ class SourceReachabilityObserverImpl(
                 }
             }
             .flowOn(dispatchers.default)
-            .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS), emptyMap())
+            .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    override fun isReachable(sourceId: String): StateFlow<Boolean> =
-        combine(reachability, connectivityObserver.isOnline) { map, online ->
+    @Volatile
+    private var isReachableCache: Map<String, StateFlow<Boolean>> = emptyMap()
+
+    override fun isReachable(sourceId: String): StateFlow<Boolean> {
+        isReachableCache[sourceId]?.let { return it }
+        val created = combine(reachability, connectivityObserver.isOnline) { map, online ->
             online && (map[sourceId] ?: true)
-        }.stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS), true)
+        }.stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS), isReachableNow(sourceId))
+        isReachableCache = isReachableCache + (sourceId to created)
+        return isReachableCache[sourceId] ?: created
+    }
 
     override val anyUnreachable: StateFlow<Boolean> =
         combine(

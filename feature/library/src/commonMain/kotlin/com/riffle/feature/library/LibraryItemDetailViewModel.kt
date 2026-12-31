@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -778,8 +779,10 @@ class LibraryItemDetailViewModel constructor(
             .launchIn(viewModelScope)
 
         itemFlow
-            .flatMapLatest { latest ->
-                if (latest == null) flowOf(true) else reachabilityObserver.isReachable(latest.sourceId)
+            .map { it?.sourceId }
+            .distinctUntilChanged()
+            .flatMapLatest { sourceId ->
+                if (sourceId == null) flowOf(true) else reachabilityObserver.isReachable(sourceId)
             }
             .onEach { reachable ->
                 val current = _uiState.value
