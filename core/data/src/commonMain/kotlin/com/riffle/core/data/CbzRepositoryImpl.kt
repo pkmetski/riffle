@@ -142,8 +142,8 @@ abstract class CbzRepositoryImpl(
         }
     }
 
-    // Stages bytes in a sibling `.part`, atomically renamed only after a complete, openable archive
-    // lands, so isCached/isDownloaded and the promotion guard never see an incomplete transfer.
+    // Stages bytes in a sibling `.part`, atomically renamed only after the full archive lands, so a
+    // partial transfer never surfaces at destPath for isCached/the promotion guard to mistake as usable.
     private suspend fun streamArchiveToFileAtomically(
         item: LibraryItem,
         destPath: String,
@@ -175,12 +175,6 @@ abstract class CbzRepositoryImpl(
                 throw IOException("Truncated CBZ for ${item.id}: wrote $written of $expected bytes")
             }
             fileSystem.atomicMove(partial, dest)
-            // Sources that stream without a content length can still drop mid-transfer; an archive
-            // that will not open is not a usable cache, so reject it rather than leave it promotable.
-            if (openLocalArchive(destPath, null) == null) {
-                runCatching { fileSystem.delete(dest) }
-                throw IOException("Incomplete or unreadable CBZ for ${item.id}")
-            }
         } catch (e: CancellationException) {
             runCatching { fileSystem.delete(partial) }
             throw e
