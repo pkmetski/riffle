@@ -88,6 +88,7 @@ class ProgressSyncIntegrationTest {
             },
             libraryItemDao = FakeLibraryItemDao(),
             clock = com.riffle.core.domain.TestClock(initialMs = 5_000L),
+            connectivityObserver = TestConnectivityObserver(online = true),
         )
     }
 
@@ -306,6 +307,7 @@ class ProgressSyncIntegrationTest {
             },
             libraryItemDao = FakeLibraryItemDao(),
             clock = com.riffle.core.domain.TestClock(initialMs = 5_000L),
+            connectivityObserver = TestConnectivityObserver(online = true),
         )
 
         val result = repo.runSyncCycle("item-1", payload, sourceId = "source-1")
@@ -345,6 +347,7 @@ class ProgressSyncIntegrationTest {
             },
             libraryItemDao = FakeLibraryItemDao(),
             clock = com.riffle.core.domain.TestClock(initialMs = 5_000L),
+            connectivityObserver = TestConnectivityObserver(online = true),
         )
 
         val result = repo.runSyncCycle("item-1", payload, sourceId = null)

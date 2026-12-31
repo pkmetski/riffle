@@ -7,6 +7,7 @@ import com.riffle.core.catalog.ProgressPeerCapability
 import com.riffle.core.common.Clock
 import com.riffle.core.database.LibraryItemDao
 import com.riffle.core.domain.AudiobookPositionStore
+import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.ReadaloudResumeStore
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.ReadingSessionRepository
@@ -26,6 +27,7 @@ class ReadingSessionRepositoryImpl constructor(
     private val readaloudResumeStore: ReadaloudResumeStore,
     private val libraryItemDao: LibraryItemDao,
     private val clock: Clock,
+    private val connectivityObserver: ConnectivityObserver,
 ) : ReadingSessionRepository {
 
     override suspend fun syncProgress(itemId: String, payload: SessionPayload): SyncSessionResult {
@@ -67,10 +69,14 @@ class ReadingSessionRepositoryImpl constructor(
         val peer = catalog as? ProgressPeerCapability ?: return ProgressSyncCycleResult.Offline
 
         val serverProgress = runCatching { peer.pullProgress(itemId) }.getOrElse {
-            // A peer is configured but the pull threw (network error) — a genuine sync failure the
-            // user should see, as opposed to Offline (no source/peer configured). Local timestamps
-            // are left untouched so nothing is lost.
-            return ProgressSyncCycleResult.SyncFailed
+            // Offline device → expected "can't sync now", stay silent; a pull that fails while
+            // online (server outage, 5xx, expired auth) is a genuine failure to surface (U-13).
+            // Local timestamps are left untouched either way so nothing is lost.
+            return if (connectivityObserver.isOnline.value) {
+                ProgressSyncCycleResult.SyncFailed
+            } else {
+                ProgressSyncCycleResult.Offline
+            }
         }
         val serverLastUpdate = serverProgress?.lastUpdate ?: 0L
         val localUpdatedAt = positionStore.loadLocalUpdatedAt(sid, itemId)

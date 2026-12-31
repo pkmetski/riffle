@@ -238,6 +238,7 @@ class MarkUnreadServerResetTest {
             },
             libraryItemDao = FakeLibraryItemDao(),
             clock = com.riffle.core.domain.TestClock(),
+            connectivityObserver = TestConnectivityObserver(online = true),
         )
     }
 

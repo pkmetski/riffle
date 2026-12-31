@@ -610,6 +610,7 @@ private fun iosLibraryModule(
             readaloudResumeStore = get(),
             libraryItemDao = get(),
             clock = get(),
+            connectivityObserver = get(),
         )
     }
     single { UpdateReadingProgress(get()) }

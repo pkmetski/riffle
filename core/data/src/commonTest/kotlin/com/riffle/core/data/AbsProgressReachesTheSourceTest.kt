@@ -161,6 +161,7 @@ class AbsProgressReachesTheSourceTest {
         readaloudResumeStore = NoopReadaloudResumeStore,
         libraryItemDao = FakeLibraryItemDao(),
         clock = FixedClock,
+        connectivityObserver = TestConnectivityObserver(online = true),
     )
 
     private fun audiobookRepository(session: AbsSessionApi, absFactoryRegistered: Boolean) =

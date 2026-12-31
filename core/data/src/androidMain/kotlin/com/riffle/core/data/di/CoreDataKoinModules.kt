@@ -781,6 +781,7 @@ private val coreDataRepositoriesModule = module {
             readaloudResumeStore = get(),
             libraryItemDao = get(),
             clock = get(),
+            connectivityObserver = get(),
         )
     }
     single<ConnectivityObserver> { ConnectivityObserverImpl(androidContext(), get()) }
