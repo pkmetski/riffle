@@ -19,6 +19,7 @@ import com.riffle.core.models.LibraryItem
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import okio.FileSystem
+import okio.IOException
 import okio.Path.Companion.toPath
 
 /**
@@ -107,28 +108,15 @@ abstract class CbzRepositoryImpl(
             )
         }
 
-        val destPath = cache.toPath()
         return try {
-            catalog.withFileStream(item.id, BookFormat.Cbz, item.ebookFileIno) { stream ->
-                fileSystem.createDirectories(destPath.parent!!)
-                fileSystem.write(destPath) {
-                    val buf = ByteArray(CHUNK_BYTES)
-                    while (true) {
-                        val read = stream.channel.readAvailable(buf, 0, buf.size)
-                        if (read <= 0) break
-                        write(buf, 0, read)
-                    }
-                }
-            }
+            streamArchiveToFileAtomically(item, cache)
             contentCacheAccessStore.markAccessed(contentCacheKey(item))
             localAvailabilityEvents.notifyChanged(item.sourceId, item.id)
             openLocalArchive(cache, lastPosition)
                 ?: CbzOpenResult.NetworkError(IllegalStateException("Downloaded file is invalid"))
         } catch (e: CancellationException) {
-            runCatching { fileSystem.delete(destPath) }
             throw e
         } catch (t: Throwable) {
-            runCatching { fileSystem.delete(destPath) }
             CbzOpenResult.NetworkError(t)
         }
     }
@@ -143,31 +131,56 @@ abstract class CbzRepositoryImpl(
         if (fileSystem.exists(cPath.toPath())) {
             return promoteCacheToDownload(item.sourceId, item.id, cPath, dlPath, onProgress)
         }
-        val catalog = catalogRegistry.forSourceId(item.sourceId)
-            ?: return CbzDownloadResult.NetworkError(IllegalStateException("No catalog for item"))
-        val destPath = dlPath.toPath()
         return try {
+            streamArchiveToFileAtomically(item, dlPath, onProgress)
+            localAvailabilityEvents.notifyChanged(item.sourceId, item.id)
+            CbzDownloadResult.Success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            CbzDownloadResult.NetworkError(t)
+        }
+    }
+
+    // Stages bytes in a sibling `.part`, atomically renamed only after the full archive lands, so a
+    // partial transfer never surfaces at destPath for isCached/the promotion guard to mistake as usable.
+    private suspend fun streamArchiveToFileAtomically(
+        item: LibraryItem,
+        destPath: String,
+        onProgress: ((downloaded: Long, total: Long) -> Unit)? = null,
+    ) {
+        val catalog = catalogRegistry.forSourceId(item.sourceId)
+            ?: throw IllegalStateException("No catalog for item")
+        val dest = destPath.toPath()
+        val partial = "$destPath.part".toPath()
+        try {
+            var written = 0L
+            var expected = -1L
             catalog.withFileStream(item.id, BookFormat.Cbz, item.ebookFileIno) { stream ->
-                val progress = CumulativeDownloadProgress(stream.contentLength, onProgress)
-                fileSystem.createDirectories(destPath.parent!!)
-                fileSystem.write(destPath) {
+                expected = stream.contentLength
+                val progress = onProgress?.let { CumulativeDownloadProgress(expected, it) }
+                dest.parent?.let { fileSystem.createDirectories(it) }
+                fileSystem.write(partial) {
                     val buf = ByteArray(CHUNK_BYTES)
                     while (true) {
                         val read = stream.channel.readAvailable(buf, 0, buf.size)
                         if (read <= 0) break
                         write(buf, 0, read)
-                        progress.record(read.toLong())
+                        written += read
+                        progress?.record(read.toLong())
                     }
                 }
             }
-            localAvailabilityEvents.notifyChanged(item.sourceId, item.id)
-            CbzDownloadResult.Success
+            if (expected > 0L && written < expected) {
+                throw IOException("Truncated CBZ for ${item.id}: wrote $written of $expected bytes")
+            }
+            fileSystem.atomicMove(partial, dest)
         } catch (e: CancellationException) {
-            runCatching { fileSystem.delete(destPath) }
+            runCatching { fileSystem.delete(partial) }
             throw e
         } catch (t: Throwable) {
-            runCatching { fileSystem.delete(destPath) }
-            CbzDownloadResult.NetworkError(t)
+            runCatching { fileSystem.delete(partial) }
+            throw t
         }
     }
 
@@ -264,29 +277,15 @@ abstract class CbzRepositoryImpl(
     }
 
     protected suspend fun fetchToCache(item: LibraryItem): String? {
-        val catalog = catalogRegistry.forSourceId(item.sourceId) ?: return null
         val cache = cachePath(item.sourceId, item.id)
-        val destPath = cache.toPath()
         return try {
-            catalog.withFileStream(item.id, BookFormat.Cbz, item.ebookFileIno) { stream ->
-                fileSystem.createDirectories(destPath.parent!!)
-                fileSystem.write(destPath) {
-                    val buf = ByteArray(CHUNK_BYTES)
-                    while (true) {
-                        val read = stream.channel.readAvailable(buf, 0, buf.size)
-                        if (read <= 0) break
-                        write(buf, 0, read)
-                    }
-                }
-            }
+            streamArchiveToFileAtomically(item, cache)
             contentCacheAccessStore.markAccessed(contentCacheKey(item))
             localAvailabilityEvents.notifyChanged(item.sourceId, item.id)
             cache
         } catch (e: CancellationException) {
-            runCatching { fileSystem.delete(destPath) }
             throw e
         } catch (_: Throwable) {
-            runCatching { fileSystem.delete(destPath) }
             null
         }
     }
