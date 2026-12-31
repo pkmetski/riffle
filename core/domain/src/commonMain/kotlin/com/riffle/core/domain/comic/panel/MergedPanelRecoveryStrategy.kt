@@ -55,10 +55,71 @@ internal class MergedPanelRecoveryStrategy(
         val gutter = input.gutter
         val content = tighten(c, gutter, 0, 0, c.width - 1, c.height - 1)
 
-        val leaves = ArrayList<IntArray>()
-        split(c, gutter, content[0], content[1], content[2], content[3], 0, leaves)
-        if (leaves.size !in 2..config.recoveryMaxPanels) return null
+        // Two independent decompositions of the merged block:
+        //  - the flood-fill X-Y split (white gutters, density steps, gutter-line terminations), and
+        //  - the luma-energy guillotine, which recovers a SEALED or PAINTED gutter — one that carries
+        //    no border-connected white gutter and no density change, so flood-fill never sees it.
+        // The energy cut is adopted only when it yields strictly more valid panels, so a page the
+        // flood-fill split already handles (e.g. #1534) keeps its result.
+        val floodLeaves = ArrayList<IntArray>()
+        split(c, gutter, content[0], content[1], content[2], content[3], 0, floodLeaves)
+        val floodPanels = buildPanels(floodLeaves, c, input)
 
+        // The energy guillotine recovers a SEALED/PAINTED gutter the flood-fill split cannot see. It is
+        // tried at the tight depth first (clean-ish painted seams, #1560); only when that finds nothing
+        // adoptable is the looser depth tried (a fully watercolour page whose seams are shallower,
+        // #1530). A page already recovered at the tight depth never escalates, so a tight-depth success
+        // (#1560's full-bleed middle kept whole) is not perturbed by the looser pass.
+        val energyPanels = input.grid?.takeIf { it.hasContinuousTone() }?.let { grid ->
+            energyPanels(grid, c, gutter, content, input, config.recoveryEnergyDepthRatioTight)
+                ?: energyPanels(grid, c, gutter, content, input, config.recoveryEnergyDepthRatio)
+        }
+        // On a tie the energy decomposition wins: it cuts at the true sealed/painted gutter, whereas
+        // the flood-fill split lands on whatever border-connected white it can reach (often an
+        // unrelated row). `listOfNotNull` lists energy first, and `maxByOrNull` keeps the first of
+        // equal maxima.
+        val panels = listOfNotNull(energyPanels, floodPanels).maxByOrNull { it.size } ?: return null
+
+        return PagePanels(
+            pageIndex = input.pageIndex,
+            imageWidth = input.originalWidth,
+            imageHeight = input.originalHeight,
+            panels = panels,
+            source = PanelSource.Auto,
+        )
+    }
+
+    /**
+     * Energy-guillotine decomposition of the merged block at [depthRatio], or null when it is not an
+     * adoptable recovery: no cut, a sliver, or every boundary already flood-fillable (so the energy
+     * cut earned nothing the flood-fill split could not have found — see [hasSealedBoundary]).
+     */
+    private fun energyPanels(
+        grid: PixelGrid,
+        c: CroppedMask,
+        gutter: BooleanArray,
+        content: IntArray,
+        input: PanelStrategyInput,
+        depthRatio: Double,
+    ): List<PanelRegion>? {
+        val leaves = energyGuillotine(
+            grid, c, content[0], content[1], content[2], content[3],
+            input.downscaledWidth, input.downscaledHeight, config,
+            depthRatio = depthRatio,
+            fullSpanSeamCoverage = config.recoveryEnergySeamCoverage,
+        ).map { tighten(c, gutter, it.minX, it.minY, it.maxX, it.maxY) }
+        if (!leaves.hasSealedBoundary(c, gutter)) return null
+        return buildPanels(leaves, c, input)
+    }
+
+    /**
+     * Map leaf rectangles (CroppedMask coords) to original-page [PanelRegion]s in reading order, or
+     * null when the decomposition is not a usable split: too few / too many leaves, or any leaf is a
+     * sliver (spurious cut through regular texture or a thin banner — carving the page up is worse
+     * than leaving it merged).
+     */
+    private fun buildPanels(leaves: List<IntArray>, c: CroppedMask, input: PanelStrategyInput): List<PanelRegion>? {
+        if (leaves.size !in 2..config.recoveryMaxPanels) return null
         val scaleX = input.originalWidth.toDouble() / input.downscaledWidth
         val scaleY = input.originalHeight.toDouble() / input.downscaledHeight
         val panels = leaves
@@ -70,18 +131,83 @@ internal class MergedPanelRecoveryStrategy(
                 val oy1 = ((c.offsetY + b[3] + 1) * scaleY).toInt().coerceIn(oy + 1, input.originalHeight)
                 PanelRegion(ox, oy, ox1 - ox, oy1 - oy)
             }
-        // A genuine merged-panel split yields reasonably sized panels. If any leaf is a sliver, the
-        // cuts were spurious (regular texture, thin banners) — abstain rather than carve the page up.
         val minW = input.originalWidth * config.recoveryMinPanelSideFraction
         val minH = input.originalHeight * config.recoveryMinPanelSideFraction
         if (panels.any { it.width < minW || it.height < minH }) return null
-        return PagePanels(
-            pageIndex = input.pageIndex,
-            imageWidth = input.originalWidth,
-            imageHeight = input.originalHeight,
-            panels = panels,
-            source = PanelSource.Auto,
-        )
+        return panels
+    }
+
+    /**
+     * True when at least one boundary between two adjacent energy leaves carries no border-connected
+     * white gutter — a sealed/painted seam the flood-fill split could never have found, which is the
+     * only case where the energy guillotine earns its adoption. Each leaf is `[minX, minY, maxX, maxY]`
+     * in cropped coords; a gap between a leaf and the one directly below (or to its right), sampled
+     * over their shared extent, is sealed when its flood-fill gutter coverage is below the white-gutter
+     * line fraction.
+     */
+    private fun List<IntArray>.hasSealedBoundary(c: CroppedMask, gutter: BooleanArray): Boolean {
+        for (a in this) {
+            for (b in this) {
+                if (a === b) continue
+                // b directly below a, overlapping in x.
+                if (b[1] > a[3]) {
+                    val ox0 = maxOf(a[0], b[0])
+                    val ox1 = minOf(a[2], b[2])
+                    val overlap = ox1 - ox0 + 1
+                    if (overlap >= (minOf(a[2] - a[0], b[2] - b[0]) + 1) / 2 && b[1] - a[3] <= (c.height / 8).coerceAtLeast(4)) {
+                        if (gutterCoverageRow(c, gutter, ox0, ox1, a[3], b[1]) < config.recoveryGutterLineFraction) return true
+                    }
+                }
+                // b directly right of a, overlapping in y.
+                if (b[0] > a[2]) {
+                    val oy0 = maxOf(a[1], b[1])
+                    val oy1 = minOf(a[3], b[3])
+                    val overlap = oy1 - oy0 + 1
+                    if (overlap >= (minOf(a[3] - a[1], b[3] - b[1]) + 1) / 2 && b[0] - a[2] <= (c.width / 8).coerceAtLeast(4)) {
+                        if (gutterCoverageCol(c, gutter, oy0, oy1, a[2], b[0]) < config.recoveryGutterLineFraction) return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Fraction of the columns in [ox0, ox1] that carry a flood-fill gutter pixel within a small band
+     * straddling the boundary between [yTop] and [yBot]. A border-connected white gutter lights up
+     * nearly every column; a sealed/painted seam (the leaves abut with no white between them) lights
+     * up almost none.
+     */
+    private fun gutterCoverageRow(c: CroppedMask, gutter: BooleanArray, ox0: Int, ox1: Int, yTop: Int, yBot: Int): Double {
+        if (ox1 < ox0) return 1.0
+        val margin = 4
+        val y0 = (yTop - margin).coerceAtLeast(0)
+        val y1 = (yBot + margin).coerceAtMost(c.height - 1)
+        var covered = 0
+        for (x in ox0..ox1) {
+            var any = false
+            for (y in y0..y1) if (gutter[y * c.width + x]) { any = true; break }
+            if (any) covered++
+        }
+        return covered.toDouble() / (ox1 - ox0 + 1)
+    }
+
+    /**
+     * Fraction of the rows in [oy0, oy1] that carry a flood-fill gutter pixel within a small band
+     * straddling the boundary between [xLeft] and [xRight]. See [gutterCoverageRow].
+     */
+    private fun gutterCoverageCol(c: CroppedMask, gutter: BooleanArray, oy0: Int, oy1: Int, xLeft: Int, xRight: Int): Double {
+        if (oy1 < oy0) return 1.0
+        val margin = 4
+        val x0 = (xLeft - margin).coerceAtLeast(0)
+        val x1 = (xRight + margin).coerceAtMost(c.width - 1)
+        var covered = 0
+        for (y in oy0..oy1) {
+            var any = false
+            for (x in x0..x1) if (gutter[y * c.width + x]) { any = true; break }
+            if (any) covered++
+        }
+        return covered.toDouble() / (oy1 - oy0 + 1)
     }
 
     private fun split(c: CroppedMask, gutter: BooleanArray, x0: Int, y0: Int, x1: Int, y1: Int, depth: Int, out: ArrayList<IntArray>) {
