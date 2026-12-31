@@ -15,6 +15,7 @@ import com.riffle.core.domain.CbzDownloadResult
 import com.riffle.core.domain.CbzOpenResult
 import com.riffle.core.domain.DispatcherProvider
 import com.riffle.core.domain.ReadingPositionStore
+import com.riffle.core.domain.comic.ComicPageSource
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.Source
@@ -105,6 +106,14 @@ class CbzAtomicCacheWriteTest {
         override suspend fun forSourceId(sourceId: String): Catalog? = catalog
     }
 
+    private class StubPageSource : ComicPageSource {
+        override val pageCount: Int = 1
+        override fun imageBytes(pageIndex: Int): ByteArray = byteArrayOf()
+        override fun mediaType(pageIndex: Int): String = "image/jpeg"
+    }
+
+    // Stands in for a real archive parser: a file is "openable" only when it carries the ZIP magic
+    // ("PK"), so a truncated/garbage transfer is rejected exactly as openLocalArchive rejects it.
     private inner class TestCbzRepository(catalog: Catalog?) : CbzRepositoryImpl(
         fileStore = FakeFsFileStore(),
         catalogRegistry = registryFor(catalog),
@@ -112,8 +121,16 @@ class CbzAtomicCacheWriteTest {
         fileSystem = fakeFs,
         dispatchers = dispatchers,
     ) {
-        override suspend fun openLocalArchive(path: String, lastPosition: String?): CbzOpenResult.Success? = null
+        override suspend fun openLocalArchive(path: String, lastPosition: String?): CbzOpenResult.Success? {
+            val p = path.toPath()
+            if (!fakeFs.exists(p)) return null
+            val head = fakeFs.read(p) { readByteArray() }
+            if (head.size < 2 || head[0] != 0x50.toByte() || head[1] != 0x4B.toByte()) return null
+            return CbzOpenResult.Success(StubPageSource(), pageCount = 1, lastPosition = lastPosition)
+        }
     }
+
+    private fun zip(extra: Int): ByteArray = byteArrayOf(0x50, 0x4B, 0x03, 0x04) + ByteArray(extra) { it.toByte() }
 
     private fun item(sourceId: String = "src1") = LibraryItem(
         id = "item1", libraryId = "lib1", title = "Comic", author = "Author",
@@ -138,7 +155,7 @@ class CbzAtomicCacheWriteTest {
 
     @Test
     fun downloadCbz_storesArchive_whenFullStreamArrives() = runTest(dispatcher) {
-        val bytes = ByteArray(80) { it.toByte() }
+        val bytes = zip(extra = 76)
         val repo = TestCbzRepository(FakeCatalog(payload = bytes, declaredLength = bytes.size.toLong()))
 
         val result = repo.downloadCbz(item()) { _, _ -> }
@@ -148,6 +165,19 @@ class CbzAtomicCacheWriteTest {
         val stored = fakeFs.read(downloadBase().toPath()) { readByteArray() }
         assertTrue(stored.contentEquals(bytes), "stored bytes must match the full stream")
         assertFalse(fakeFs.exists("${downloadBase()}.part".toPath()), "no .part file must linger after success")
+    }
+
+    @Test
+    fun downloadCbz_rejectsUnreadableArchive_whenContentLengthUnknown() = runTest(dispatcher) {
+        val garbage = ByteArray(40) { it.toByte() }
+        val repo = TestCbzRepository(FakeCatalog(payload = garbage, declaredLength = -1L))
+
+        val result = repo.downloadCbz(item()) { _, _ -> }
+
+        assertTrue(result is CbzDownloadResult.NetworkError, "an unreadable archive must not count as a download")
+        assertFalse(repo.isDownloaded("src1", "item1"), "nothing must remain downloaded")
+        assertFalse(fakeFs.exists(downloadBase().toPath()), "the invalid archive must be deleted")
+        assertFalse(fakeFs.exists("${downloadBase()}.part".toPath()), "the .part file must be cleaned up")
     }
 
     @Test
