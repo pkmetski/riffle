@@ -157,6 +157,76 @@ class PanelOverflowTransformTest {
     }
 
     @Test
+    fun smartSplitRoutesAroundBubbleToHigherEnergyColumn() {
+        // Global min energy (0f at col 400) sits inside a balloon; the next-lowest bubble-free
+        // column (1f at col 650) must win so the seam never slices the bubble.
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ ->
+            FloatArray(panel.width) { col ->
+                when (col) {
+                    400 -> 0f
+                    650 -> 1f
+                    else -> 1_000f
+                }
+            }
+        }
+        val balloon = PanelRegion(x = 360, y = 0, width = 120, height = 300) // covers col 400, not 650
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(widePanelBanner), imgW, imgH, vpW, vpH,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = listOf(balloon),
+        )
+        assertEquals(2, result.size)
+        assertEquals(650, result[0].width)
+    }
+
+    @Test
+    fun smartSplitFallsToCenterWhenEveryColumnBlocked() {
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ -> FloatArray(panel.width) { 1f } }
+        val fullWidthBalloon = PanelRegion(x = 0, y = 0, width = 1080, height = 300)
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(widePanelBanner), imgW, imgH, vpW, vpH,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = listOf(fullWidthBalloon),
+        )
+        assertEquals(2, result.size)
+        assertEquals(540, result[0].width) // dead-centre fallback
+        assertEquals(540, result[1].width)
+    }
+
+    @Test
+    fun smartSplitHonoursBalloonsOnVerticalSplit() {
+        // Tall panel (height 1425), landscape viewport → top/bottom split; middle third ≈ [475,950).
+        // In-balloon row 500 has the lowest energy; the bubble-free row 900 must win instead.
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ ->
+            FloatArray(panel.height) { row ->
+                when (row) {
+                    500 -> 0f
+                    900 -> 1f
+                    else -> 1_000f
+                }
+            }
+        }
+        val balloon = PanelRegion(x = 0, y = 460, width = 300, height = 120) // covers row 500
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(tallPanel), imgW, imgH, 1920, 1080,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = listOf(balloon),
+        )
+        assertEquals(2, result.size)
+        assertEquals(900, result[0].height)
+    }
+
+    @Test
+    fun smartSplitWithEmptyBalloonsMatchesPreviousSeam() {
+        val targetCol = 400
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ ->
+            FloatArray(panel.width) { col -> if (col == targetCol) 0f else 1_000f }
+        }
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(widePanelBanner), imgW, imgH, vpW, vpH,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = emptyList(),
+        )
+        assertEquals(targetCol, result[0].width)
+    }
+
+    @Test
     fun applyOverflowSplitSplitsMixedPageCorrectly() {
         val panels = listOf(widePanelBanner, normalPanel)
         val result = PanelOverflowTransform.applyOverflow(panels, imgW, imgH, vpW, vpH, PanelOverflowBehavior.SPLIT)
