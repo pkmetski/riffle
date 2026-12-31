@@ -222,7 +222,7 @@ private val libraryViewModelModule = module {
             sourceRepository = get(),
             tokenStorage = get(),
             offlineAvailability = get(),
-            connectivityObserver = get(),
+            reachabilityObserver = get(),
             dispatchers = get(),
         )
     }
