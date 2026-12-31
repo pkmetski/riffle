@@ -181,14 +181,39 @@ class PanelOverflowTransformTest {
     @Test
     fun smartSplitFallsToCenterWhenEveryColumnBlocked() {
         val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ -> FloatArray(panel.width) { 1f } }
-        val fullWidthBalloon = PanelRegion(x = 0, y = 0, width = 1080, height = 300)
+        // Several small bubbles (each under the span cap) that together tile the whole width.
+        val bubbles = listOf(
+            PanelRegion(x = 0, y = 0, width = 400, height = 300),
+            PanelRegion(x = 400, y = 0, width = 400, height = 300),
+            PanelRegion(x = 800, y = 0, width = 280, height = 300),
+        )
         val result = PanelOverflowTransform.applyOverflow(
             listOf(widePanelBanner), imgW, imgH, vpW, vpH,
-            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = listOf(fullWidthBalloon),
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = bubbles,
         )
         assertEquals(2, result.size)
         assertEquals(540, result[0].width) // dead-centre fallback
         assertEquals(540, result[1].width)
+    }
+
+    @Test
+    fun smartSplitIgnoresPanelWideFalsePositiveBalloon() {
+        // A detected region spanning most of the panel is a false positive, not a bubble: the seam
+        // must behave exactly as if no balloon were present rather than collapsing to centre.
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ ->
+            FloatArray(panel.width) { col -> if (col == 500) 0f else 1_000f }
+        }
+        val panelWide = PanelRegion(x = 0, y = 0, width = 1000, height = 300) // 93% of the 1080 panel
+        val withFalsePositive = PanelOverflowTransform.applyOverflow(
+            listOf(widePanelBanner), imgW, imgH, vpW, vpH,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = listOf(panelWide),
+        )
+        val withNoBalloons = PanelOverflowTransform.applyOverflow(
+            listOf(widePanelBanner), imgW, imgH, vpW, vpH,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = emptyList(),
+        )
+        assertEquals(withNoBalloons[0].width, withFalsePositive[0].width)
+        assertEquals(500, withFalsePositive[0].width)
     }
 
     @Test

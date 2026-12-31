@@ -22,6 +22,14 @@ object PanelOverflowTransform {
     private const val SPAN_THRESHOLD = 0.85f
 
     /**
+     * A detected region wider/taller than this fraction of the panel's split axis is not treated as
+     * a speech balloon to route around: a real bubble is a modest fraction of a panel, so a region
+     * this large is a false positive (often the panel itself) and forbidding it would needlessly
+     * collapse the seam to dead-centre.
+     */
+    private const val BALLOON_MAX_SPAN_FRACTION = 0.6f
+
+    /**
      * Decides whether [panel] should be split and along which axis. Returns `true` for a
      * horizontal (left/right) split, `false` for a vertical (top/bottom) split, or `null` when
      * the panel should stay whole.
@@ -124,17 +132,25 @@ object PanelOverflowTransform {
 
         fun indexToPx(i: Int) = (i.toFloat() / energies.size * axisLength).roundToInt()
 
-        // A seam at sampler index i crosses a balloon when its mapped coordinate falls inside a
-        // balloon that also overlaps the panel on the cross axis (the seam spans the whole panel,
-        // so any such balloon would be sliced).
+        // Only balloons that overlap this panel on the cross axis and are a modest fraction of the
+        // split axis constrain the seam — a region spanning most of the panel is a false positive,
+        // not a bubble to bend around.
+        val maxSpan = axisLength * BALLOON_MAX_SPAN_FRACTION
+        val relevant = balloons.filter { b ->
+            if (isWide) b.width < maxSpan && b.y < bottom && b.bottom > y && b.x < right && b.right > x
+            else b.height < maxSpan && b.x < right && b.right > x && b.y < bottom && b.bottom > y
+        }
+
+        // A seam at sampler index i crosses a balloon when its mapped coordinate falls inside one
+        // (the seam spans the whole panel, so any overlapping balloon would be sliced).
         fun crossesBalloon(i: Int): Boolean {
-            if (balloons.isEmpty()) return false
+            if (relevant.isEmpty()) return false
             return if (isWide) {
                 val absX = x + indexToPx(i)
-                balloons.any { b -> absX >= b.x && absX < b.right && b.y < bottom && b.bottom > y }
+                relevant.any { b -> absX >= b.x && absX < b.right }
             } else {
                 val absY = y + indexToPx(i)
-                balloons.any { b -> absY >= b.y && absY < b.bottom && b.x < right && b.right > x }
+                relevant.any { b -> absY >= b.y && absY < b.bottom }
             }
         }
 
