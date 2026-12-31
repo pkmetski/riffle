@@ -21,6 +21,7 @@ import com.riffle.core.database.MatchableItemRow
 import com.riffle.core.database.ReadingProgressRow
 import com.riffle.core.domain.AudiobookPositionStore
 import com.riffle.core.domain.CommitSourceResult
+import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.PendingSource
 import com.riffle.core.domain.ReadaloudResumePosition
 import com.riffle.core.domain.ReadaloudResumeStore
@@ -270,6 +271,7 @@ class ReadingSessionRepositoryImplTest {
         itemDao: FakeLibraryItemDao = FakeLibraryItemDao(),
         clock: FakeClock = FakeClock(),
         source: Source? = activeSource,
+        connectivityObserver: ConnectivityObserver = TestConnectivityObserver(online = true),
     ) = ReadingSessionRepositoryImpl(
         catalogRegistry = FakeCatalogRegistry(peer),
         sourceRepository = FakeSourceRepository(source),
@@ -278,6 +280,7 @@ class ReadingSessionRepositoryImplTest {
         readaloudResumeStore = readaloudResumeStore,
         libraryItemDao = itemDao,
         clock = clock,
+        connectivityObserver = connectivityObserver,
     )
 
     // MARK: - syncProgress
@@ -325,15 +328,39 @@ class ReadingSessionRepositoryImplTest {
     }
 
     @Test
-    fun `runSyncCycle returns SyncFailed when a configured peer pull throws`() = runTest {
-        // Distinct from Offline (no source/peer): a peer IS configured but the network pull failed,
-        // which is a genuine sync failure the reader surfaces to the user (U-13).
+    fun `runSyncCycle returns SyncFailed when a configured peer pull throws while online`() = runTest {
+        // Distinct from Offline (no source/peer): a peer IS configured and the device HAS
+        // connectivity but the pull failed anyway (server outage, 5xx, expired auth) — a genuine
+        // sync failure the reader surfaces to the user (U-13).
         val peer = RecordingProgressPeer(pullThrows = true)
         val positionStore = FakeReadingPositionStore()
-        val repo = makeRepo(peer = peer, positionStore = positionStore)
+        val repo = makeRepo(
+            peer = peer,
+            positionStore = positionStore,
+            connectivityObserver = TestConnectivityObserver(online = true),
+        )
         val result = repo.runSyncCycle("item-1", SessionPayload("loc", 0.5f))
         assertEquals(ProgressSyncCycleResult.SyncFailed, result)
         // Nothing pushed and no local position written when the pull fails — nothing is lost.
+        assertEquals(0, peer.pushed.size)
+        assertEquals(null, positionStore.load(activeSource.id, "item-1"))
+    }
+
+    @Test
+    fun `runSyncCycle returns silent Offline when a configured peer pull throws while the device is offline`() = runTest {
+        // A book opened in offline mode cannot sync, which is expected — the reader must NOT nag a
+        // "Could not sync reading progress" snackbar. A pull that throws while the device reports
+        // offline resolves to the silent Offline state, not SyncFailed.
+        val peer = RecordingProgressPeer(pullThrows = true)
+        val positionStore = FakeReadingPositionStore()
+        val repo = makeRepo(
+            peer = peer,
+            positionStore = positionStore,
+            connectivityObserver = TestConnectivityObserver(online = false),
+        )
+        val result = repo.runSyncCycle("item-1", SessionPayload("loc", 0.5f))
+        assertEquals(ProgressSyncCycleResult.Offline, result)
+        // Same loss-free invariants as the online-failure case: nothing pushed, no local write.
         assertEquals(0, peer.pushed.size)
         assertEquals(null, positionStore.load(activeSource.id, "item-1"))
     }

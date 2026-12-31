@@ -147,6 +147,7 @@ class ProgressSyncCycleTest {
             readaloudResumeStore = readaloudResumeStore,
             libraryItemDao = FakeLibraryItemDao(),
             clock = com.riffle.core.domain.TestClock(initialMs = 5_000L),
+            connectivityObserver = TestConnectivityObserver(online = true),
         )
 
     private val payload = SessionPayload("epubcfi(/6/4!/4/1:0)", 0.25f)

@@ -25,9 +25,9 @@ class ProgressSyncController(
     private val _serverPositionEvents = MutableSharedFlow<ServerProgress>(extraBufferCapacity = 1)
     val serverPositionEvents: SharedFlow<ServerProgress> = _serverPositionEvents.asSharedFlow()
 
-    // The sync heartbeat fires every ~30s, and a configured peer that is unreachable (offline, or a
-    // server outage) throws on every cycle. Surface the error only on the transition INTO the failed
-    // state so an offline session shows one snackbar, not an unbounded run of identical ones.
+    // An online server outage yields SyncFailed on every ~30s heartbeat (an offline device yields
+    // the silent Offline instead). Surface the error only on the transition INTO the failed state
+    // so a lasting outage shows one snackbar, not an unbounded run of identical ones.
     private var lastCycleFailed = false
 
     fun sync(payload: SessionPayload, sourceId: String? = null) {
