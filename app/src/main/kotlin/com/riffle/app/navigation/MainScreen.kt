@@ -162,7 +162,7 @@ fun MainScreen(
                 showUpdateDot = showUpdateDot,
                 onDrawerOpened = startupUpdateVm::markUpdateSeen,
                 updateDrawerRow = updateState?.let { state ->
-                    { UpdateDrawerRow(versionName = state.update.versionName, onClick = startupUpdateVm::showUpdateSheet) }
+                    { UpdateDrawerRow(versionName = state.update.versionName, downloadState = updateDownloadState, onClick = startupUpdateVm::showUpdateSheet) }
                 },
                 updateSheet = if (showUpdateSheet) {
                     {

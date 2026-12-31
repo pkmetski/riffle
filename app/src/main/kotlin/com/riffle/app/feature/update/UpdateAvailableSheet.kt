@@ -2,17 +2,14 @@ package com.riffle.app.feature.update
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +19,6 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
@@ -36,18 +32,32 @@ import com.riffle.feature.designsystem.TestTags
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 import com.riffle.feature.designsystem.generated.resources.ui_retry
 import com.riffle.feature.shellui.UpdateState
+import com.riffle.feature.shellui.updateDownloadBadgePercent
 import com.riffle.feature.shellui.updateDrawerRowContainerColor
 import com.riffle.feature.shellui.updateDrawerRowContentColor
+import com.riffle.feature.source.ui.library.DownloadProgressIndicator
 import org.jetbrains.compose.resources.stringResource as composeStringResource
 
 @Composable
 internal fun UpdateDrawerRow(
     versionName: String,
+    downloadState: UpdateDownloadState?,
     onClick: () -> Unit,
 ) {
+    val badgePercent = updateDownloadBadgePercent(downloadState)
     NavigationDrawerItem(
         label = { Text(stringResource(R.string.ui_update_available_version, versionName)) },
         icon = { Icon(RiffleIcons.Upgrade, contentDescription = null) },
+        badge = badgePercent?.let { percent ->
+            {
+                DownloadProgressIndicator(
+                    percent = percent,
+                    size = 40.dp,
+                    label = "updateDownloadProgress",
+                    modifier = Modifier.testTag(TestTags.NAV_DRAWER_UPDATE_PROGRESS),
+                )
+            }
+        },
         selected = false,
         onClick = onClick,
         shape = RectangleShape,
@@ -68,13 +78,9 @@ internal fun UpdateAvailableSheet(
     onUpdate: (update: AvailableUpdate) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isDownloading = downloadState != null
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { !isDownloading },
-    )
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
         UpdateAvailableSheetContent(
@@ -117,17 +123,11 @@ internal fun UpdateAvailableSheetContent(
         }
         when (downloadState) {
             is UpdateDownloadState.Downloading ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(
-                        progress = { downloadState.percent / 100f },
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Text(stringResource(R.string.ui_download_percent, downloadState.percent), style = MaterialTheme.typography.bodySmall)
-                }
+                DownloadProgressIndicator(
+                    percent = downloadState.percent,
+                    size = 40.dp,
+                    label = "updateDownloadProgress",
+                )
             is UpdateDownloadState.Installing ->
                 Text(
                     stringResource(R.string.ui_starting_installer),

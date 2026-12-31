@@ -2,6 +2,7 @@ package com.riffle.feature.settings.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -66,6 +67,28 @@ class AppVersionSectionTest {
             0, installedCount[0],
             "onInstallUpdate must NOT be called when canInstallUpdate=false"
         )
+    }
+
+    @Test
+    fun downloadingShowsProgressRing() = runComposeUiTest {
+        setContent {
+            Column {
+                AppVersionSection(
+                    installedVersionName = "1.0",
+                    state = AppUpdateUiState.Downloading(0),
+                    autoUpdateEnabled = false,
+                    betaUpdatesEnabled = false,
+                    onCheckForUpdate = {},
+                    onInstallUpdate = {},
+                    onViewReleaseUrl = {},
+                    onSetAutoUpdateEnabled = {},
+                    onSetBetaUpdatesEnabled = {},
+                    onNavigateToChangelog = {},
+                    onVersionTap = {},
+                )
+            }
+        }
+        onNodeWithTag(TestTags.SETTINGS_APP_VERSION_DOWNLOAD_PROGRESS, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

@@ -81,7 +81,7 @@
     <string name="ui_download_only_audio_doesn_t_match">Само изтегляне · аудиото не съвпада</string>
     <string name="ui_download_only_no_audiobook_linked">Само изтегляне · няма свързана аудиокнига</string>
     <string name="ui_downloading_dictionary_name">Изтегляне на речник %1$s</string>
-    <string name="ui_downloading_update_percent">Изтегляне на обновление… %1$s</string>
+    <string name="ui_downloading_update">Изтегляне на обновление…</string>
     <string name="ui_dyslexic">Дислексик</string>
     <string name="ui_ebook_ebook">📖 Електронна книга</string>
     <string name="ui_edge">До ръба</string>

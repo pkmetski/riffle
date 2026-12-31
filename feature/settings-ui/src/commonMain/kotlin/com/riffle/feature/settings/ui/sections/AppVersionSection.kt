@@ -24,7 +24,7 @@ import com.riffle.feature.settings.ui.generated.resources.ui_app_version_section
 import com.riffle.feature.settings.ui.generated.resources.ui_check_for_updates
 import com.riffle.feature.settings.ui.generated.resources.ui_check_for_updates_automatically
 import com.riffle.feature.settings.ui.generated.resources.ui_checking_for_updates
-import com.riffle.feature.settings.ui.generated.resources.ui_downloading_update_percent
+import com.riffle.feature.settings.ui.generated.resources.ui_downloading_update
 import com.riffle.feature.settings.ui.generated.resources.ui_include_beta_versions
 import com.riffle.feature.settings.ui.generated.resources.ui_include_beta_versions_sublabel
 import com.riffle.feature.settings.ui.generated.resources.ui_installed_version
@@ -35,6 +35,7 @@ import com.riffle.feature.settings.ui.generated.resources.ui_starting_installer
 import com.riffle.feature.settings.ui.generated.resources.ui_update
 import com.riffle.feature.settings.ui.generated.resources.ui_update_available_version
 import com.riffle.feature.settings.ui.generated.resources.ui_update_check_failed
+import com.riffle.feature.source.ui.library.DownloadProgressIndicator
 import org.jetbrains.compose.resources.stringResource
 import com.riffle.feature.designsystem.generated.resources.Res as DsRes
 
@@ -59,7 +60,7 @@ internal fun AppVersionSection(
         is AppUpdateUiState.Checking -> stringResource(Res.string.ui_checking_for_updates)
         is AppUpdateUiState.UpToDate -> stringResource(Res.string.ui_installed_version_up_to_date, installedVersionName)
         is AppUpdateUiState.UpdateAvailable -> stringResource(Res.string.ui_update_available_version, state.versionName)
-        is AppUpdateUiState.Downloading -> stringResource(Res.string.ui_downloading_update_percent, "${state.percent}%")
+        is AppUpdateUiState.Downloading -> stringResource(Res.string.ui_downloading_update)
         is AppUpdateUiState.Installing -> stringResource(Res.string.ui_starting_installer)
         is AppUpdateUiState.Failed -> stringResource(Res.string.ui_update_check_failed, state.message)
     }
@@ -76,10 +77,11 @@ internal fun AppVersionSection(
                 is AppUpdateUiState.Checking ->
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                 is AppUpdateUiState.Downloading ->
-                    CircularProgressIndicator(
-                        progress = { state.percent / 100f },
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
+                    DownloadProgressIndicator(
+                        percent = state.percent,
+                        size = 40.dp,
+                        label = "updateDownloadProgress",
+                        modifier = Modifier.testTag(TestTags.SETTINGS_APP_VERSION_DOWNLOAD_PROGRESS),
                     )
                 is AppUpdateUiState.Installing -> {}
                 is AppUpdateUiState.UpdateAvailable ->
