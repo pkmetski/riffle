@@ -77,6 +77,9 @@
     <string name="ui_uploaded_finishing">Subido — finalizando…</string>
     <string name="notif_import_channel_name">Subidas a la biblioteca</string>
     <string name="notif_import_text">Subiendo a tu biblioteca…</string>
+    <string name="ui_downloading">Descargando…</string>
+    <string name="notif_download_channel_name">Descargas de la biblioteca</string>
+    <string name="notif_download_text">Descargando en tu dispositivo…</string>
     <string name="ui_no_source">Sin fuente</string>
     <string name="ui_duration_minutes_short">%1$d min</string>
     <string name="ui_duration_hours_short">%1$d h</string>

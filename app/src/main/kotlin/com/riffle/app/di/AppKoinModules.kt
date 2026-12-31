@@ -369,7 +369,12 @@ val appKoinModule: Module = module {
 
     // ---- Download/Import managers -----------------------------------------------------------
 
-    single { DownloadManager(scope = get(named("downloadScope"))) } bind com.riffle.feature.library.DownloadManager::class
+    single<com.riffle.feature.library.DownloadForegroundGuard> {
+        com.riffle.app.downloading.AndroidDownloadForegroundGuard(androidContext())
+    }
+    single {
+        DownloadManager(scope = get(named("downloadScope")), foregroundGuard = get())
+    } bind com.riffle.feature.library.DownloadManager::class
     single<com.riffle.feature.library.ImportForegroundGuard> {
         com.riffle.app.importing.AndroidImportForegroundGuard(androidContext())
     }

@@ -147,6 +147,48 @@ class DownloadManagerTest {
         assertEquals(DownloadState.NotDownloaded, manager.states.value["k"])
     }
 
+    // Regression: a backgrounded process with no foreground service is frozen/killed by Android's
+    // cached-app freezer, which deterministically broke large (comic) downloads. start() must hold a
+    // foreground guard for the whole transfer. acquire() happens synchronously so the foreground-
+    // service start restriction is satisfied while the caller is still foregrounded.
+    private class RecordingForegroundGuard : DownloadForegroundGuard {
+        var acquireCount = 0
+        var releaseCount = 0
+        override fun acquire() { acquireCount++ }
+        override fun release() { releaseCount++ }
+    }
+
+    @Test
+    fun `start holds the foreground guard for the whole download and releases it on completion`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val guard = RecordingForegroundGuard()
+        val manager = DefaultDownloadManager(CoroutineScope(dispatcher), guard)
+        val gate = CompletableDeferred<Unit>()
+
+        manager.start("k") { gate.await(); DownloadState.Downloaded }
+
+        assertEquals(1, guard.acquireCount, "guard must be acquired before the work is dispatched")
+        assertEquals(0, guard.releaseCount, "guard must stay held while the download is in flight")
+
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, guard.releaseCount, "guard must be released once the download finishes")
+    }
+
+    @Test
+    fun `start releases the foreground guard even when the work fails`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val guard = RecordingForegroundGuard()
+        val manager = DefaultDownloadManager(CoroutineScope(dispatcher), guard)
+
+        manager.start("k") { throw RuntimeException("boom") }
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, guard.acquireCount)
+        assertEquals(1, guard.releaseCount)
+    }
+
     @Test
     fun `clear drops the tracked state for a key`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
