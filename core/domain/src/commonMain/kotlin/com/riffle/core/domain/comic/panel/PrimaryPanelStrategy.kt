@@ -2703,22 +2703,8 @@ internal class PrimaryPanelStrategy(
         return null
     }
 
-    /**
-     * Recursive luma-energy X–Y cut over a single rectangle (CroppedMask coords). Horizontal cuts are
-     * tried before vertical so a vertical gutter that staggers across a horizontal boundary (a tall
-     * column beside a split one) is handled by cutting the horizontal boundary first, then each half
-     * at its own vertical gutter. Returns the leaf rectangles, or a single rectangle (the input) when
-     * no energy valley qualifies — so a genuine full-bleed splash passes through unchanged.
-     */
-    private fun energyGuillotineBand(grid: PixelGrid, cropped: CroppedMask, x0: Int, y0: Int, x1: Int, y1: Int, downscaledWidth: Int, downscaledHeight: Int): List<Bbox> {
-        val leaves = ArrayList<IntArray>()
-        energyCut(grid, cropped, x0, y0, x1, y1, downscaledWidth, downscaledHeight, 0, leaves)
-        val minDimX = (downscaledWidth * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
-        val minDimY = (downscaledHeight * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
-        return leaves
-            .filter { it[2] - it[0] + 1 >= minDimX && it[3] - it[1] + 1 >= minDimY }
-            .map { Bbox(it[0], it[1], it[2], it[3]) }
-    }
+    private fun energyGuillotineBand(grid: PixelGrid, cropped: CroppedMask, x0: Int, y0: Int, x1: Int, y1: Int, downscaledWidth: Int, downscaledHeight: Int): List<Bbox> =
+        energyGuillotine(grid, cropped, x0, y0, x1, y1, downscaledWidth, downscaledHeight, config)
 
     /**
      * True when some interior column of [band] is a border-connected flood-fill gutter over at least
@@ -2736,76 +2722,6 @@ internal class PrimaryPanelStrategy(
             if (c >= minRows) return true
         }
         return false
-    }
-
-    private fun energyCut(grid: PixelGrid, cropped: CroppedMask, x0: Int, y0: Int, x1: Int, y1: Int, downscaledWidth: Int, downscaledHeight: Int, depth: Int, out: ArrayList<IntArray>) {
-        val minDimX = (downscaledWidth * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
-        val minDimY = (downscaledHeight * config.minPanelDimensionFraction).toInt().coerceAtLeast(1)
-        // Stop only when NEITHER axis can be split — a vertical cut keeps the full height (and vice
-        // versa), so a short-but-wide band must still be eligible for a vertical gutter cut.
-        if (depth >= 6 || ((x1 - x0 + 1) < minDimX * 2 && (y1 - y0 + 1) < minDimY * 2)) {
-            out.add(intArrayOf(x0, y0, x1, y1))
-            return
-        }
-        val hy = energyValleyCut(grid, cropped, x0, y0, x1, y1, minDimY, horizontal = true)
-        if (hy != null) {
-            energyCut(grid, cropped, x0, y0, x1, hy, downscaledWidth, downscaledHeight, depth + 1, out)
-            energyCut(grid, cropped, x0, hy + 1, x1, y1, downscaledWidth, downscaledHeight, depth + 1, out)
-            return
-        }
-        val vx = energyValleyCut(grid, cropped, x0, y0, x1, y1, minDimX, horizontal = false)
-        if (vx != null) {
-            energyCut(grid, cropped, x0, y0, vx, y1, downscaledWidth, downscaledHeight, depth + 1, out)
-            energyCut(grid, cropped, vx + 1, y0, x1, y1, downscaledWidth, downscaledHeight, depth + 1, out)
-            return
-        }
-        out.add(intArrayOf(x0, y0, x1, y1))
-    }
-
-    /**
-     * Deepest luma-gradient valley along one axis of a rectangle, or null if none qualifies. A valley
-     * is the index whose energy is below [PanelDetectionConfig.energyGuillotineDepthRatio] × the
-     * median AND at most [PanelDetectionConfig.energyGuillotineFlankRatio] × the smaller of its two
-     * flanks (so it is a sharp inter-panel gutter, not a gradual tonal shift). The search excludes a
-     * margin of [minDim] at each end so neither resulting panel is a sliver.
-     */
-    private fun energyValleyCut(grid: PixelGrid, cropped: CroppedMask, x0: Int, y0: Int, x1: Int, y1: Int, minDim: Int, horizontal: Boolean): Int? {
-        val span = if (horizontal) y1 - y0 + 1 else x1 - x0 + 1
-        if (span < minDim * 2) return null
-        // A gutter is an internally uniform strip: a gutter ROW has low horizontal (intra-row) texture,
-        // a gutter COLUMN has low vertical (intra-column) texture. Measuring the gradient ALONG the cut
-        // line (not across it) is what makes a thin painted seam register as a valley even when the
-        // panels either side are busy.
-        val profile = LongArray(span) { i ->
-            var e = 0L
-            if (horizontal) {
-                val gy = y0 + i + cropped.offsetY
-                for (x in x0 until x1) e += kotlin.math.abs(grid.get(x + cropped.offsetX, gy) - grid.get(x + 1 + cropped.offsetX, gy)).toLong()
-            } else {
-                val gx = x0 + i + cropped.offsetX
-                for (y in y0 until y1) e += kotlin.math.abs(grid.get(gx, y + cropped.offsetY) - grid.get(gx, y + 1 + cropped.offsetY)).toLong()
-            }
-            e
-        }
-        val median = profile.sorted()[span / 2]
-        if (median <= 0) return null
-        val threshold = median * config.energyGuillotineDepthRatio
-        val flank = (span * config.energyValleyFlankSpanFraction).toInt().coerceAtLeast(3)
-        val lo = minDim
-        val hi = span - 1 - minDim
-        var bestI = -1
-        var bestE = Long.MAX_VALUE
-        for (i in lo..hi) {
-            val e = profile[i]
-            if (e >= threshold || e >= bestE) continue
-            val lf = profile[(i - flank).coerceAtLeast(0)]
-            val rf = profile[(i + flank).coerceAtMost(span - 1)]
-            if (e.toDouble() <= config.energyGuillotineFlankRatio * minOf(lf, rf).toDouble()) {
-                bestE = e
-                bestI = i
-            }
-        }
-        return if (bestI >= 0) (if (horizontal) y0 else x0) + bestI else null
     }
 
     /** Sum of |luma[y][x] − luma[y+1][x]| per column for rows [yStart, yEnd) in CroppedMask coords. */

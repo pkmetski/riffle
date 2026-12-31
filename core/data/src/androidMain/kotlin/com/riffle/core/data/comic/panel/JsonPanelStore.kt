@@ -408,6 +408,17 @@ class JsonPanelStore constructor(
          *      height — a bright sloped region (balloon/handbill) in one panel no longer traces a
          *      false diagonal that overruns the straight gutter (issue #1528). v51 caches of such
          *      pages hold an over-wide left panel overlapping its neighbour; re-detect.
+         * v53: MergedPanelRecoveryStrategy added as a gated peer strategy that recovers panels the
+         *      primary pipeline merges when the inter-panel boundary has no border-connected white
+         *      gutter (issue #1534). v52 caches of such pages hold the merged columns; re-detect.
+         * v54: MergedPanelRecoveryStrategy recovers interlocking panels sealed behind a staggered
+         *      gutter via the tall-suspicious energy guillotine (issue #1573). v53 caches of such
+         *      pages hold the still-merged block; re-detect.
+         * v55: MergedPanelRecoveryStrategy escalates the energy guillotine over a merged full-bleed
+         *      block — the painted splash/body boundary and the painted inter-column seams carry no
+         *      border-connected white gutter, so the recovery peels the full-bleed row first, then
+         *      splits each row at its staggered painted seam (issues #1560, #1530). v54 caches of such
+         *      pages hold a merged splash-and-lower block (or a merged body); re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 

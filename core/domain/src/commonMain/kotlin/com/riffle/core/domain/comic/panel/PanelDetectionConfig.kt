@@ -285,10 +285,35 @@ data class PanelDetectionConfig(
     /**
      * The dominant panel must span at least this fraction of the page width AND height — a genuine
      * 2D merged block, not a legitimately full-width horizontal band (which recovery would wrongly
-     * carve into a grid).
+     * carve into a grid). The height floor is below half the page so a full-bleed middle row merged
+     * downward into the upper half of a lower grid (≈48% of the page, #1560) still triggers recovery;
+     * the energy guillotine passes a genuine splash of the same height through uncut, and recovery is
+     * adopted only when strictly better, so the lower floor cannot over-segment a real splash.
      */
     val mergedRecoveryTriggerMinWidthFraction: Double = 0.55,
-    val mergedRecoveryTriggerMinHeightFraction: Double = 0.55,
+    val mergedRecoveryTriggerMinHeightFraction: Double = 0.45,
+
+    /**
+     * When the recovery strategy re-segments a merged block with the luma-energy guillotine, a
+     * candidate cut must be a gutter-low seam across at least this fraction of the cut line (see
+     * `seamCoverage`). It stops the guillotine cutting a whole span at a gutter that covers only part
+     * of it — the left-column gutter of an interlocking layout, or a smooth patch inside a splash —
+     * which would split a neighbouring tall panel or carve up a splash. The projection path leaves
+     * this at 0 (it gates by band shape instead).
+     */
+    val recoveryEnergySeamCoverage: Double = 0.6,
+
+    /**
+     * Energy-valley depth gates for the recovery guillotine (CC-path merged blocks), tried in order.
+     * The tight gate matches the projection path and recovers a clean-ish painted seam while keeping a
+     * full-bleed panel whole (#1560). Only when the tight pass finds nothing adoptable does the looser
+     * gate run, for a fully watercolour page whose seams are shallower (#1530 measures ≈0.52× the row
+     * median). The looser gate is safe because it runs only as a fallback and is still fenced by the
+     * continuous-tone guard, the full-span seam-coverage gate, the sealed-boundary requirement and
+     * strictly-better adoption, so a shallow valley inside a genuine splash cannot be adopted.
+     */
+    val recoveryEnergyDepthRatioTight: Double = 0.45,
+    val recoveryEnergyDepthRatio: Double = 0.55,
 
     /** A row/column is a white-gutter line when this fraction of it is flood-fill gutter. */
     val recoveryGutterLineFraction: Double = 0.60,
