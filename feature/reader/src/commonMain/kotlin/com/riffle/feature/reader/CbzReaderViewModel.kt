@@ -31,6 +31,7 @@ import com.riffle.core.domain.comic.panel.PagePanels
 import com.riffle.core.domain.comic.panel.PanelBinaryMask
 import com.riffle.core.domain.comic.panel.PanelEngine
 import com.riffle.core.domain.comic.panel.comicSeamEnergySampler
+import com.riffle.core.domain.comic.panel.detectBalloonBoxes
 import com.riffle.core.domain.comic.panel.PanelMaskService
 import com.riffle.core.domain.comic.panel.PanelOverflowTransform
 import com.riffle.core.domain.comic.panel.PanelRegion
@@ -210,16 +211,8 @@ class CbzReaderViewModel constructor(
         if (shouldHoldForSmartSeam(overflow, samplerState is EnergySamplerState.Pending, pagePanels, vpW, vpH)) {
             return@combine null
         }
-        val transformed = PanelOverflowTransform.applyOverflow(
-            pagePanels.panels, pagePanels.imageWidth, pagePanels.imageHeight, vpW, vpH,
-            overflow,
-            energySampler = if (overflow == PanelOverflowBehavior.SMART_SPLIT) {
-                (samplerState as? EnergySamplerState.Resolved)?.sampler
-            } else {
-                null
-            },
-        )
-        pagePanels.copy(panels = transformed)
+        val resolved = samplerState as? EnergySamplerState.Resolved
+        applyEffectiveOverflow(pagePanels, overflow, vpW, vpH, resolved?.sampler, resolved?.balloons ?: emptyList())
     }
         // applyOverflow's SMART_SPLIT sampler scans pixels — keep it off the main thread,
         // especially now that the seam hold puts this emission on the first-render path.
@@ -653,7 +646,7 @@ class CbzReaderViewModel constructor(
                     // stale seam.
                     return@launch
                 }
-                _energySampler.value = EnergySamplerState.Resolved(computed)
+                _energySampler.value = EnergySamplerState.Resolved(computed?.sampler, computed?.balloons ?: emptyList())
             }
             // Prefetch the next two pages.
             withContext(dispatchers.default) {
@@ -786,11 +779,16 @@ class CbzReaderViewModel constructor(
         pageIndex: Int,
         imageWidth: Int,
         imageHeight: Int,
-    ): ((panel: PanelRegion, splitHorizontally: Boolean) -> FloatArray)? {
+    ): SmartSplitInputs? {
         val source = (_state.value as? CbzReaderState.Ready)?.imageSource ?: return null
         val bytes = runCatching { source.imageBytes(pageIndex) }.getOrNull() ?: return null
-        val image = colorPageDecoder.decode(bytes, targetLongEdge = 300) ?: return null
-        return comicSeamEnergySampler(image, imageWidth, imageHeight)
+        // One decode at a balloon-viable resolution feeds both the seam-energy scan and balloon
+        // detection; the ~300px historical seam decode is too small for glyph-based detection.
+        val image = colorPageDecoder.decode(bytes, targetLongEdge = SMART_SPLIT_DECODE_LONG_EDGE) ?: return null
+        return SmartSplitInputs(
+            sampler = comicSeamEnergySampler(image, imageWidth, imageHeight),
+            balloons = detectBalloonBoxes(image, imageWidth, imageHeight),
+        )
     }
 
 }
@@ -846,16 +844,55 @@ internal fun failedDetectionFallback(pageIndex: Int): PagePanels = PagePanels(
     source = PanelSource.Fallback,
 )
 
+/**
+ * Decode long edge for SMART_SPLIT: large enough for [detectBalloonBoxes] to resolve the lettering
+ * inside a balloon (the ~300px historical seam decode is too small), per the PixelGrid convention.
+ */
+private const val SMART_SPLIT_DECODE_LONG_EDGE = 1000
+
+/**
+ * Applies the overflow transform for the effective panels flow. Extracted so the SMART_SPLIT
+ * seam/balloon forwarding is unit-testable without instantiating the AndroidViewModel: [sampler]
+ * and [balloons] are only forwarded for SMART_SPLIT, so the seam routes around bubbles.
+ */
+internal fun applyEffectiveOverflow(
+    pagePanels: PagePanels,
+    overflow: PanelOverflowBehavior,
+    viewportW: Int,
+    viewportH: Int,
+    sampler: ((panel: PanelRegion, splitHorizontally: Boolean) -> FloatArray)?,
+    balloons: List<PanelRegion>,
+): PagePanels {
+    val smart = overflow == PanelOverflowBehavior.SMART_SPLIT
+    val transformed = PanelOverflowTransform.applyOverflow(
+        pagePanels.panels, pagePanels.imageWidth, pagePanels.imageHeight, viewportW, viewportH, overflow,
+        energySampler = if (smart) sampler else null,
+        balloons = if (smart) balloons else emptyList(),
+    )
+    return pagePanels.copy(panels = transformed)
+}
+
 /** SMART_SPLIT seam-sampler resolution state for the current page. */
 internal sealed interface EnergySamplerState {
     /** Page changed with SMART_SPLIT active; the low-res seam decode hasn't finished yet. */
     data object Pending : EnergySamplerState
 
-    /** Decode finished (or not needed). [sampler] is null when the page couldn't be decoded. */
+    /**
+     * Decode finished (or not needed). [sampler] is null when the page couldn't be decoded;
+     * [balloons] are the detected speech-balloon rects (original image coords) the SMART_SPLIT
+     * seam must route around.
+     */
     data class Resolved(
         val sampler: ((panel: PanelRegion, splitHorizontally: Boolean) -> FloatArray)?,
+        val balloons: List<PanelRegion> = emptyList(),
     ) : EnergySamplerState
 }
+
+/** The SMART_SPLIT seam inputs derived from a single page decode. */
+internal data class SmartSplitInputs(
+    val sampler: (panel: PanelRegion, splitHorizontally: Boolean) -> FloatArray,
+    val balloons: List<PanelRegion>,
+)
 
 /**
  * True when effectivePanels must withhold its result because the SMART_SPLIT seam decode is
