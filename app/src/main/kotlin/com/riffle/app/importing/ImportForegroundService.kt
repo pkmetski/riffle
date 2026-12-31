@@ -18,6 +18,9 @@ class ImportForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForeground() must run for BOTH start and stop commands: a stopService() racing ahead
+        // of the first startForeground() crashes the app with ForegroundServiceDidNotStartInTimeException.
+        // Routing the stop through onStartCommand guarantees the start command ran startForeground first.
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -28,6 +31,10 @@ class ImportForegroundService : Service() {
                 0
             },
         )
+        if (intent?.action == ACTION_STOP) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -52,6 +59,7 @@ class ImportForegroundService : Service() {
     }
 
     companion object {
+        const val ACTION_STOP = "com.riffle.app.importing.action.STOP"
         private const val CHANNEL_ID = "library_import"
         private const val NOTIFICATION_ID = 4711
     }
