@@ -1,11 +1,11 @@
 package com.riffle.feature.library
 
 import androidx.lifecycle.SavedStateHandle
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.PendingSource
 import com.riffle.core.domain.ReadaloudLinkRepository
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.AudiobookIdentityResult
@@ -72,7 +72,7 @@ class FilteredBooksViewModelTest {
         sourceRepository = FakeSourceRepository(activeSourceId = "abs"),
         tokenStorage = FakeTokenStorage,
         offlineAvailability = AlwaysOffline,
-        connectivityObserver = FakeConnectivity(online = true),
+        reachabilityObserver = FakeReachability(reachable = true),
         readaloudLinkRepository = EmptyReadaloudLinks,
     )
 
@@ -153,9 +153,12 @@ class FilteredBooksViewModelTest {
         override suspend fun getSeriesIdForItem(sourceId: String, itemId: String): String? = null
     }
 
-    private class FakeConnectivity(online: Boolean) : ConnectivityObserver {
-        override val isOnline: StateFlow<Boolean> = MutableStateFlow(online)
-        override fun isMetered(): Boolean = false
+    private class FakeReachability(reachable: Boolean) : SourceReachabilityObserver {
+        private val state = MutableStateFlow(reachable)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private class FakeSourceRepository(private val activeSourceId: String) : SourceRepository {

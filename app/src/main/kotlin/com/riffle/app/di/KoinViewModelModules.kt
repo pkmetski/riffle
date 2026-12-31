@@ -197,7 +197,7 @@ private val libraryViewModelModule = module {
             audiobookCacheRepository = get(),
             localAvailabilityEvents = get(),
             readaloudOfflineDownloader = get(),
-            connectivityObserver = get(),
+            reachabilityObserver = get(),
             downloadManager = get(),
             bookImportManager = get(),
             crossEpubIndexBuildTrigger = get(),
@@ -233,7 +233,7 @@ private val libraryViewModelModule = module {
             sourceRepository = get(),
             tokenStorage = get(),
             offlineAvailability = get(),
-            connectivityObserver = get(),
+            reachabilityObserver = get(),
             readaloudLinkRepository = get(),
         )
     }

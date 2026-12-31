@@ -6,28 +6,33 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.ReadaloudLinkRepository
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.LibraryItem
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FilteredBooksViewModel constructor(
     savedStateHandle: SavedStateHandle,
     private val libraryObserver: LibraryObserver,
     private val sourceRepository: SourceRepository,
     private val tokenStorage: TokenStorage,
     private val offlineAvailability: LibraryItemOfflineAvailability,
-    private val connectivityObserver: ConnectivityObserver,
+    private val reachabilityObserver: SourceReachabilityObserver,
     readaloudLinkRepository: ReadaloudLinkRepository,
 ) : ViewModel() {
 
@@ -38,7 +43,20 @@ class FilteredBooksViewModel constructor(
     }.getOrDefault(FacetType.AUTHOR)
     val facetValue: String = (savedStateHandle.get<String>(ROUTE_ARG_FACET_VALUE) ?: "").urlDecode()
 
-    val isOffline: StateFlow<Boolean> = connectivityObserver.isOnline
+    // "Offline" = the source owning these facet items is unreachable (server down / captive
+    // portal), folded with device transport by the observer. Blank sourceId (legacy single-source
+    // entry) falls back to the active source.
+    private val sourceReachable: Flow<Boolean> =
+        if (sourceId.isNotBlank()) {
+            reachabilityObserver.isReachable(sourceId)
+        } else {
+            sourceRepository.observeAll()
+                .map { sources -> sources.firstOrNull { it.isActive }?.id }
+                .distinctUntilChanged()
+                .flatMapLatest { id -> if (id == null) flowOf(true) else reachabilityObserver.isReachable(id) }
+        }
+
+    val isOffline: StateFlow<Boolean> = sourceReachable
         .map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -52,10 +70,10 @@ class FilteredBooksViewModel constructor(
     val items: StateFlow<List<LibraryItem>> = combine(
         facetItems,
         readaloudLinkRepository.observeLinkedAbsItemIds(),
-        connectivityObserver.isOnline,
-    ) { all, linkedIds, online ->
+        sourceReachable,
+    ) { all, linkedIds, reachable ->
         val matched = all.filter { facetMatches(it, facetType, facetValue, linkedIds) }
-        if (!online) matched.filter { offlineAvailability.isAvailableOffline(it) } else matched
+        if (!reachable) matched.filter { offlineAvailability.isAvailableOffline(it) } else matched
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     var authToken: String by mutableStateOf("")

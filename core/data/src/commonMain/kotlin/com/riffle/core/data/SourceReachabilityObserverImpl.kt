@@ -66,6 +66,9 @@ class SourceReachabilityObserverImpl(
             !online || sources.any { map[it.id] == false }
         }.stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS), false)
 
+    override fun isReachableNow(sourceId: String): Boolean =
+        connectivityObserver.isOnline.value && (reachability.value[sourceId] ?: true)
+
     private suspend fun probeAll(sources: List<Source>): Map<String, Boolean> =
         coroutineScope {
             sources.map { source -> async { source.id to probe(source) } }.awaitAll().toMap()

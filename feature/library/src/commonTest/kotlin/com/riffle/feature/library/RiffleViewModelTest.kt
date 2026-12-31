@@ -511,6 +511,7 @@ private class FakeReachabilityObserver(anyUnreachable: Boolean = false) : Source
     override val anyUnreachable: StateFlow<Boolean> = _anyUnreachable
     override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
     override fun isReachable(sourceId: String): StateFlow<Boolean> = MutableStateFlow(!_anyUnreachable.value)
+    override fun isReachableNow(sourceId: String): Boolean = !_anyUnreachable.value
 }
 
 private class FakeMultiSourceRepository(initial: List<Source>) : SourceRepository {

@@ -1,11 +1,11 @@
 package com.riffle.feature.library.ui
 
 import com.riffle.core.domain.CommitSourceResult
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.PendingSource
 import com.riffle.core.domain.ReadaloudLinkRepository
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.Collection
@@ -14,6 +14,7 @@ import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.ReadaloudLink
 import com.riffle.core.models.Series
 import com.riffle.core.models.Source
+import com.riffle.core.models.SourceUrl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,9 +44,17 @@ internal object FilteredBooksFakes {
         override suspend fun getLibrary(libraryId: String): Library? = null
     }
 
+    private val activeSource = Source(
+        id = "src-1",
+        url = SourceUrl.parse("https://src-1.test")!!,
+        isActive = true,
+        insecureConnectionAllowed = false,
+        username = "",
+    )
+
     fun sourceRepository(): SourceRepository = object : SourceRepository {
-        override fun observeAll(): Flow<List<Source>> = flowOf(emptyList())
-        override suspend fun getActive(): Source? = null
+        override fun observeAll(): Flow<List<Source>> = flowOf(listOf(activeSource))
+        override suspend fun getActive(): Source? = activeSource
         override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult =
             throw NotImplementedError()
         override suspend fun setActive(sourceId: String) = Unit
@@ -64,10 +73,14 @@ internal object FilteredBooksFakes {
             override fun isAvailableOffline(item: LibraryItem): Boolean = item.id in available
         }
 
-    fun connectivityObserver(online: Boolean): ConnectivityObserver = object : ConnectivityObserver {
-        private val state = MutableStateFlow(online)
-        override val isOnline: StateFlow<Boolean> get() = state
-    }
+    fun reachabilityObserver(reachable: Boolean): SourceReachabilityObserver =
+        object : SourceReachabilityObserver {
+            private val state = MutableStateFlow(reachable)
+            override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+            override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
+            override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+            override fun isReachableNow(sourceId: String): Boolean = state.value
+        }
 
     fun readaloudLinkRepository(linked: Set<String> = emptySet()): ReadaloudLinkRepository =
         object : ReadaloudLinkRepository {

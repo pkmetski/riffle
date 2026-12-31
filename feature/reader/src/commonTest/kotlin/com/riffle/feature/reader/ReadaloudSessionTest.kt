@@ -20,6 +20,7 @@ import com.riffle.core.domain.ReadaloudResumeStore
 import com.riffle.core.domain.ReadaloudTrack
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.SentenceSpanReader
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SyncPositionStore
 import com.riffle.core.logging.RecordingLogger
 import com.riffle.core.models.AudioIdentity
@@ -157,6 +158,14 @@ class ReadaloudSessionTest {
         override fun isMetered(): Boolean = false
     }
 
+    private class FakeReachability(reachable: Boolean = true) : SourceReachabilityObserver {
+        private val state = MutableStateFlow(reachable)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
+    }
+
     private object FakeReadaloudPreferencesStore : ReadaloudPreferencesStore {
         override val preferences: Flow<ReadaloudPreferences> = flowOf(ReadaloudPreferences())
         override suspend fun update(prefs: ReadaloudPreferences) {}
@@ -229,6 +238,7 @@ class ReadaloudSessionTest {
         recordingAppScope: RecordingApplicationScope? = null,
         snapshotPosition: () -> ReadaloudPosition? = { null },
         readaloudResumeStore: ReadaloudResumeStore = FakeReadaloudResumeStore,
+        reachabilityObserver: SourceReachabilityObserver = FakeReachability(),
     ): ReadaloudSession {
         val appScope = recordingAppScope ?: RecordingApplicationScope(scope)
         return ReadaloudSession(
@@ -250,6 +260,7 @@ class ReadaloudSessionTest {
             epubRepository = FakeEpubRepository,
             progressFlushScope = ProgressFlushScope(appScope),
             connectivityObserver = FakeConnectivity,
+            reachabilityObserver = reachabilityObserver,
             dispatchers = unconfinedDispatchers,
             logger = RecordingLogger(),
             extractEpub = { null },
@@ -276,6 +287,52 @@ class ReadaloudSessionTest {
             assertEquals(1, fakePlayer.pauseCalled, "pause() should be called once")
             assertEquals("c01.html#s7", session.parkPolicy.fragmentRef, "parked fragment should match active fragment")
             assertEquals(1, recordingAppScope.flushes.size, "flush should be called once for position write")
+        } finally {
+            sessionScope.cancel()
+        }
+    }
+
+    @Test
+    fun onPlayTappedShowsConnectMessageWhenAudioSourceUnreachable() = runTest {
+        val sessionScope = CoroutineScope(UnconfinedTestDispatcher())
+        try {
+            val session = makeSession(
+                scope = sessionScope,
+                reachabilityObserver = FakeReachability(reachable = false),
+            )
+            session.audioServerId = "abs-1"
+            session.audioBookId = "b1"
+            session.itemId = "b1"
+
+            session.onPlayTapped()
+
+            assertEquals(
+                "Connect to download readaloud audio",
+                session.readaloudBarMessage.value,
+                "captive-portal/unreachable source must not open the download prompt",
+            )
+            assertNull(session.downloadPromptBytes.value, "download prompt must not open when source unreachable")
+        } finally {
+            sessionScope.cancel()
+        }
+    }
+
+    @Test
+    fun onPlayTappedOpensDownloadPromptWhenAudioSourceReachable() = runTest {
+        val sessionScope = CoroutineScope(UnconfinedTestDispatcher())
+        try {
+            val session = makeSession(
+                scope = sessionScope,
+                reachabilityObserver = FakeReachability(reachable = true),
+            )
+            session.audioServerId = "abs-1"
+            session.audioBookId = "b1"
+            session.itemId = "b1"
+
+            session.onPlayTapped()
+
+            assertNull(session.readaloudBarMessage.value, "reachable source must not show the connect message")
+            assertEquals(0L, session.downloadPromptBytes.value, "reachable source opens the download prompt")
         } finally {
             sessionScope.cancel()
         }

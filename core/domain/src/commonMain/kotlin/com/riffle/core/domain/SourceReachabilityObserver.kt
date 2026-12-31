@@ -30,4 +30,11 @@ interface SourceReachabilityObserver {
 
     /** Device offline, or any configured source probed unreachable. Drives aggregate screens. */
     val anyUnreachable: StateFlow<Boolean>
+
+    /**
+     * Synchronous snapshot of [isReachable] for imperative call sites that read a value once
+     * (e.g. building a one-shot UI state). Device transport down ⇒ `false`; otherwise the last
+     * probe result, optimistic `true` when the source has not been probed yet.
+     */
+    fun isReachableNow(sourceId: String): Boolean
 }

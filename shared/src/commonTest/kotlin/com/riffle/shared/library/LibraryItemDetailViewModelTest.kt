@@ -1,10 +1,10 @@
 package com.riffle.shared.library
 
 import com.riffle.core.domain.CommitSourceResult
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.PendingSource
 import com.riffle.core.domain.ReadaloudLinkRepository
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.SyncNamespace
 import com.riffle.core.domain.ToReadRepository
@@ -103,8 +103,12 @@ class LibraryItemDetailViewModelTest {
         override suspend fun removeFromToRead(libraryItemId: String, libraryId: String): Boolean = true
     }
 
-    private fun makeConnectivityObserver(online: Boolean = true) = object : ConnectivityObserver {
-        override val isOnline: StateFlow<Boolean> = MutableStateFlow(online)
+    private fun makeReachabilityObserver(reachable: Boolean = true) = object : SourceReachabilityObserver {
+        private val state = MutableStateFlow(reachable)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private fun makeSourceRepository() = object : SourceRepository {
@@ -186,7 +190,7 @@ class LibraryItemDetailViewModelTest {
         audiobookCacheRepository = FakeAudiobookCacheRepository(),
         localAvailabilityEvents = FakeLocalAvailabilityEvents(),
         readaloudOfflineDownloader = FakeReadaloudOfflineDownloader,
-        connectivityObserver = makeConnectivityObserver(),
+        reachabilityObserver = makeReachabilityObserver(),
         downloadManager = downloadManager,
         bookImportManager = bookImportManager,
         crossEpubIndexBuildTrigger = FakeCrossEpubIndexBuildTrigger,
@@ -320,7 +324,7 @@ class LibraryItemDetailViewModelTest {
             audiobookCacheRepository = FakeAudiobookCacheRepository(),
             localAvailabilityEvents = FakeLocalAvailabilityEvents(),
             readaloudOfflineDownloader = FakeReadaloudOfflineDownloader,
-            connectivityObserver = makeConnectivityObserver(),
+            reachabilityObserver = makeReachabilityObserver(),
             downloadManager = FakeDownloadManager(),
             bookImportManager = FakeBookImportManager(),
             crossEpubIndexBuildTrigger = FakeCrossEpubIndexBuildTrigger,

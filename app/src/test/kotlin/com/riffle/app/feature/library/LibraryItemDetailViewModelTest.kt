@@ -24,8 +24,8 @@ import com.riffle.core.domain.AudiobookDownloadResult
 import com.riffle.core.domain.AudiobookSession
 import com.riffle.core.domain.CommitSourceResult
 import com.riffle.core.models.Collection
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.PendingSource
+import com.riffle.core.domain.SourceReachabilityObserver
 import java.io.IOException
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.domain.EpubDownloadResult
@@ -191,9 +191,12 @@ class LibraryItemDetailViewModelTest {
         }
     }
 
-    private class FakeConnectivityObserver(online: Boolean = true) : ConnectivityObserver {
-        val state = MutableStateFlow(online)
-        override val isOnline: StateFlow<Boolean> = state
+    private class FakeReachabilityObserver(reachable: Boolean = true) : SourceReachabilityObserver {
+        val state = MutableStateFlow(reachable)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private class FakePdfRepository(
@@ -381,7 +384,7 @@ class LibraryItemDetailViewModelTest {
         toReadRepo: ToReadRepository = FakeToReadRepository(),
         playlistsRepository: com.riffle.core.data.PlaylistsRepository = NoopPlaylistsRepository(),
         sourceRepository: SourceRepository = noOpServerRepo,
-        connectivityObserver: ConnectivityObserver = FakeConnectivityObserver(),
+        reachabilityObserver: SourceReachabilityObserver = FakeReachabilityObserver(),
         downloadManager: DownloadManager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         bookImportManager: BookImportManager = BookImportManagerImpl(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         sessionRepository: ReadingSessionRepository = noOpSessionRepository,
@@ -438,7 +441,7 @@ class LibraryItemDetailViewModelTest {
             // Not streaming-eligible in these tests → null routes to the bundle download path.
             override suspend fun download(storytellerSourceId: String, storytellerBookId: String, onProgress: (Float) -> Unit): Boolean? = null
         },
-        connectivityObserver = connectivityObserver,
+        reachabilityObserver = reachabilityObserver,
         downloadManager = downloadManager,
         bookImportManager = bookImportManager,
         crossEpubIndexBuildTrigger = crossEpubIndexBuildTrigger,
@@ -1473,11 +1476,11 @@ class LibraryItemDetailViewModelTest {
 
     @Test
     fun `Ready state exposes isOffline false when device is online`() = runTest {
-        val connectivity = FakeConnectivityObserver(online = true)
+        val reachability = FakeReachabilityObserver(reachable = true)
         val vm = makeVm(
             repo = fakeRepo(knownItem),
             sourceRepository = serverRepoReturning(activeServer()),
-            connectivityObserver = connectivity,
+            reachabilityObserver = reachability,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1487,11 +1490,11 @@ class LibraryItemDetailViewModelTest {
 
     @Test
     fun `Ready state exposes isOffline true when device is offline`() = runTest {
-        val connectivity = FakeConnectivityObserver(online = false)
+        val reachability = FakeReachabilityObserver(reachable = false)
         val vm = makeVm(
             repo = fakeRepo(knownItem),
             sourceRepository = serverRepoReturning(activeServer()),
-            connectivityObserver = connectivity,
+            reachabilityObserver = reachability,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1501,18 +1504,18 @@ class LibraryItemDetailViewModelTest {
 
     @Test
     fun `isOffline in Ready state updates reactively when connectivity changes`() = runTest {
-        val connectivity = FakeConnectivityObserver(online = true)
+        val reachability = FakeReachabilityObserver(reachable = true)
         val vm = makeVm(
             repo = fakeRepo(knownItem),
             sourceRepository = serverRepoReturning(activeServer()),
-            connectivityObserver = connectivity,
+            reachabilityObserver = reachability,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertFalse((vm.uiState.value as Ready).isOffline)
 
-        connectivity.state.value = false
+        reachability.state.value = false
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue((vm.uiState.value as Ready).isOffline)

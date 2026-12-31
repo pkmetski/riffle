@@ -49,6 +49,7 @@ class LibrarySectionViewModelOfflineTest {
         override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
         override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
         override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private fun fakeObserver(): LibraryObserver = object : LibraryObserver {

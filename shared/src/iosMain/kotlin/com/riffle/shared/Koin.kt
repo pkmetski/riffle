@@ -757,6 +757,7 @@ private fun iosLibraryModule(
                 epubRepository = get(),
                 progressFlushScope = get(),
                 connectivityObserver = get(),
+                reachabilityObserver = get(),
                 dispatchers = get(),
                 logger = get(),
                 extractEpub = { path -> com.riffle.core.domain.IosEpubContentExtractor.extract(path) },
@@ -1444,7 +1445,7 @@ private fun iosLibraryModule(
             audiobookCacheRepository = get(),
             localAvailabilityEvents = get(),
             readaloudOfflineDownloader = get(),
-            connectivityObserver = get(),
+            reachabilityObserver = get(),
             downloadManager = get(),
             bookImportManager = get(),
             crossEpubIndexBuildTrigger = get(),
@@ -1517,7 +1518,7 @@ private fun iosLibraryModule(
             sourceRepository = get(),
             tokenStorage = get(),
             offlineAvailability = get(),
-            connectivityObserver = get(),
+            reachabilityObserver = get(),
             readaloudLinkRepository = get(),
         )
     }

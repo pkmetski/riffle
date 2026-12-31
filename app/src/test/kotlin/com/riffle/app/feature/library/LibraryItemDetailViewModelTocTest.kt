@@ -2,7 +2,6 @@ package com.riffle.app.feature.library
 
 import com.riffle.core.data.ToReadRepository
 import com.riffle.core.domain.AudiobookChapter
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.domain.OpenableEpubRepository
 import com.riffle.core.domain.JvmPdfRepository
@@ -13,6 +12,7 @@ import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.models.Collection
 import com.riffle.core.domain.ReadingSessionRepository
 import com.riffle.core.models.Series
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.models.TocEntry
 import com.riffle.feature.library.ChaptersState
@@ -75,8 +75,12 @@ class LibraryItemDetailViewModelTocTest {
         override suspend fun getSeriesIdForItem(sourceId: String, itemId: String): String? = null
     }
 
-    private class FakeConnectivityObserver : ConnectivityObserver {
-        override val isOnline: StateFlow<Boolean> = MutableStateFlow(true)
+    private class FakeReachabilityObserver : SourceReachabilityObserver {
+        private val state = MutableStateFlow(true)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(false)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private val noOpServerRepo = object : SourceRepository {
@@ -192,7 +196,7 @@ class LibraryItemDetailViewModelTocTest {
         readaloudOfflineDownloader = object : com.riffle.feature.library.ReadaloudOfflineDownloader {
             override suspend fun download(storytellerSourceId: String, storytellerBookId: String, onProgress: (Float) -> Unit): Boolean? = null
         },
-        connectivityObserver = FakeConnectivityObserver(),
+        reachabilityObserver = FakeReachabilityObserver(),
         downloadManager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         bookImportManager = BookImportManagerImpl(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         crossEpubIndexBuildTrigger = object : com.riffle.core.data.CrossEpubIndexBuildTrigger {
