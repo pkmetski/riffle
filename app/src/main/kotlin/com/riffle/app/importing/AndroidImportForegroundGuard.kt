@@ -26,9 +26,7 @@ class AndroidImportForegroundGuard(
     override fun release() {
         if (--activeCount <= 0) {
             activeCount = 0
-            // Deliver the stop as an ordered onStartCommand rather than stopService(): a bare stop can
-            // race ahead of the service's first startForeground() and crash the app when an upload
-            // fails or finishes almost instantly. See ImportForegroundService.onStartCommand.
+            // Stop via an ordered onStartCommand, not stopService(): a bare stop can race ahead of the service's first startForeground() and crash on an instant finish. See ImportForegroundService.onStartCommand.
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, ImportForegroundService::class.java).apply {

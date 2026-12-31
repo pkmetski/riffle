@@ -18,9 +18,7 @@ class DownloadForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // startForeground() must run for BOTH start and stop commands: a stopService() racing ahead
-        // of the first startForeground() crashes the app with ForegroundServiceDidNotStartInTimeException.
-        // Routing the stop through onStartCommand guarantees the start command ran startForeground first.
+        // startForeground() runs for both start and stop: routing stop through onStartCommand (not stopService) guarantees it is called before the service stops, avoiding ForegroundServiceDidNotStartInTimeException on an instant finish.
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,

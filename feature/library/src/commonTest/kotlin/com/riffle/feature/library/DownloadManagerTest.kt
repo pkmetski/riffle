@@ -177,6 +177,24 @@ class DownloadManagerTest {
     }
 
     @Test
+    fun `startWithoutProgress holds the foreground guard for the promotion and releases it`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val guard = RecordingForegroundGuard()
+        val manager = DefaultDownloadManager(CoroutineScope(dispatcher), guard)
+        val gate = CompletableDeferred<Unit>()
+
+        manager.startWithoutProgress("k", DownloadState.Cached) { gate.await(); DownloadState.Downloaded }
+
+        assertEquals(1, guard.acquireCount, "a cached→durable promotion can fall through to a network transfer")
+        assertEquals(0, guard.releaseCount)
+
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, guard.releaseCount)
+    }
+
+    @Test
     fun `start releases the foreground guard even when the work fails`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val guard = RecordingForegroundGuard()

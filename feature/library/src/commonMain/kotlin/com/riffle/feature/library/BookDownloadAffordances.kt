@@ -77,13 +77,18 @@ enum class BookDownloadOutcome { Completed, Failed }
  * Returns null for every transition that is not the end of a run — including the very first
  * emission, where [previous] is null.
  */
-fun bookDownloadOutcome(previous: DownloadState?, current: DownloadState): BookDownloadOutcome? {
-    if (previous !is DownloadState.InProgress) return null
-    return when (current) {
+fun bookDownloadOutcome(previous: DownloadState?, current: DownloadState): BookDownloadOutcome? = when (previous) {
+    is DownloadState.InProgress -> when (current) {
         DownloadState.Downloaded -> BookDownloadOutcome.Completed
-        // Cached counts as a failure of *this* run: the user asked for a durable copy and the
-        // item fell back to the evictable cache it may well have already been in.
+        // Cached counts as a failure of *this* run: the user asked for a durable copy and the item fell back to the evictable cache it may well have already been in.
         DownloadState.Cached, DownloadState.NotDownloaded -> BookDownloadOutcome.Failed
         is DownloadState.InProgress -> null
     }
+    // A cached→durable promotion (startWithoutProgress) holds the visible state at Cached while it runs, so its outcome is a transition out of Cached, not out of InProgress.
+    DownloadState.Cached -> when (current) {
+        DownloadState.Downloaded -> BookDownloadOutcome.Completed
+        DownloadState.NotDownloaded -> BookDownloadOutcome.Failed
+        else -> null
+    }
+    else -> null
 }
