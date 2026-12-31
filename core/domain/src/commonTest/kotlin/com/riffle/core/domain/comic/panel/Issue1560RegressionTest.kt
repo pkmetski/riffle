@@ -43,6 +43,50 @@ class Issue1560RegressionTest {
         assertTrue(panels.hasPanel1560(357, 514, 279, 466), "tall-right column missing (split in two?): $panels")
         assertTrue(panels.hasPanel1560(4, 709, 353, 271), "lower-left bottom missing: $panels")
     }
+
+    /**
+     * Boundary guard for the lowered `mergedRecoveryTriggerMinHeightFraction` (0.55 → 0.45): a genuine
+     * full-bleed splash that is tall enough to trip the recovery gate but carries NO sealed internal
+     * seam must be left whole. The energy guillotine finds no valley and `hasSealedBoundary` rejects any
+     * spurious cut, so the recovery abstains and the splash survives as one panel. Pins the "does NOT
+     * fire" side of the threshold.
+     */
+    @Test
+    fun genuineTallFullBleedSplashIsNotOverSplit() {
+        val grid = buildGenuineSplashPage()
+        val result = detector.detect(grid, pageIndex = 7, originalWidth = grid.width, originalHeight = grid.height)
+        val panels = result.panels
+
+        assertEquals(PanelSource.Auto, result.source, "panels=$panels")
+        assertEquals(2, panels.size, "a seamless full-bleed splash must stay whole, got $panels")
+        assertTrue(panels.hasPanel1560(4, 4, 632, 237), "top banner missing: $panels")
+        assertTrue(panels.hasPanel1560(4, 241, 632, 737), "full-bleed splash was wrongly carved up: $panels")
+    }
+}
+
+private fun buildGenuineSplashPage(): PixelGrid {
+    val w = 640
+    val h = 984
+    val bg = 235
+    val ink = 22
+    fun art(x: Int, y: Int, base: Int) = (base + ((x * 5 + y * 3) % 30) + ((x * 13 + y * 7) % 18) - 9).coerceIn(45, 200)
+    val luma = ByteArray(w * h) { bg.toByte() }
+    fun rect(x0: Int, y0: Int, x1: Int, y1: Int, fn: (Int, Int) -> Int) {
+        for (y in y0.coerceAtLeast(0) until y1.coerceAtMost(h)) {
+            for (x in x0.coerceAtLeast(0) until x1.coerceAtMost(w)) luma[y * w + x] = fn(x, y).toByte()
+        }
+    }
+    fun frame(x0: Int, y0: Int, x1: Int, y1: Int) {
+        rect(x0, y0, x1, y0 + 3) { _, _ -> ink }; rect(x0, y1 - 3, x1, y1) { _, _ -> ink }
+        rect(x0, y0, x0 + 3, y1) { _, _ -> ink }; rect(x1 - 3, y0, x1, y1) { _, _ -> ink }
+    }
+    rect(6, 6, 634, 240) { x, y -> art(x, y, 125) }
+    frame(6, 6, 634, 240)
+    rect(0, 240, 640, 252) { _, _ -> bg }
+    // Seamless full-bleed splash: continuous-tone art, no internal sealed seams.
+    rect(6, 252, 634, 978) { x, y -> art(x, y, 112) }
+    frame(6, 252, 634, 978)
+    return PixelGrid(w, h, luma)
 }
 
 private fun List<PanelRegion>.hasPanel1560(x: Int, y: Int, w: Int, h: Int, tol: Int = 20): Boolean =
