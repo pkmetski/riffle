@@ -23,7 +23,6 @@ import com.riffle.core.data.FormattingPreferencesStoreImpl
 import com.riffle.core.data.HighlightColorPreferencesStoreImpl
 import com.riffle.core.data.HighlightsResumeStoreImpl
 import com.riffle.core.data.IosConnectivityObserver
-import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.IosCoverGridDensityStoreImpl
 import com.riffle.core.data.IosDeviceLabelResolver
 import com.riffle.core.data.IosFileStore
@@ -42,6 +41,7 @@ import com.riffle.core.data.ReadaloudPreferencesStoreImpl
 import com.riffle.core.data.ReadaloudResumeStoreImpl
 import com.riffle.core.data.ReadingPositionStoreImpl
 import com.riffle.core.data.ReconcilingItemProgressPuller
+import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.VolumeKeyPreferencesStoreImpl
 import com.riffle.core.data.WebSourceLibraryItemMaterializer
 import com.riffle.core.data.comic.panel.IosColorPageDecoder
@@ -92,7 +92,6 @@ import com.riffle.core.domain.AudiobookPositionStore
 import com.riffle.core.domain.AutoDownloadNextInSeriesPreferencesStore
 import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.ConnectivityObserver
-import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.CoverGridDensityStore
 import com.riffle.core.domain.DeviceIdStore
 import com.riffle.core.domain.DeviceLabelResolver
@@ -115,6 +114,7 @@ import com.riffle.core.domain.ReadaloudResumeStore
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.SourceFilesCleaner
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.SyncPositionStore
 import com.riffle.core.domain.TokenStorage

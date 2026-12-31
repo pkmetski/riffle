@@ -24,7 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -51,7 +50,12 @@ class SourceReachabilityObserverImplTest {
         override suspend fun search(rootId: String, query: String, page: Int, pageSize: Int): List<CatalogItem> = emptyList()
         override suspend fun getItem(itemId: String): CatalogItem? = null
         override suspend fun fetchFile(itemId: String, format: BookFormat): CatalogFileHandle = throw UnsupportedOperationException()
-        override suspend fun <T> withFileStream(itemId: String, format: BookFormat, handleHint: String?, block: suspend (CatalogFileStream) -> T): T = throw UnsupportedOperationException()
+        override suspend fun <T> withFileStream(
+            itemId: String,
+            format: BookFormat,
+            handleHint: String?,
+            block: suspend (CatalogFileStream) -> T,
+        ): T = throw UnsupportedOperationException()
         override suspend fun connectivityCheck(): CatalogHealth = CatalogHealth(isReachable = reachable)
     }
 
@@ -75,10 +79,12 @@ class SourceReachabilityObserverImplTest {
     private class FakeConnectivity(initial: Boolean) : ConnectivityObserver {
         private val _isOnline = MutableStateFlow(initial)
         override val isOnline: StateFlow<Boolean> = _isOnline
-        fun setOnline(value: Boolean) { _isOnline.value = value }
+        fun setOnline(value: Boolean) {
+            _isOnline.value = value
+        }
     }
 
-    private fun TestScopeDeps(
+    private fun makeObserver(
         sources: List<Source>,
         catalogs: Map<String, Catalog?>,
         connectivity: FakeConnectivity,
@@ -103,7 +109,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun isReachableTrueBeforeFirstProbeWhenOnline() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(true), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(true), this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         // No time advanced yet: optimistic default must be online, never a false flash.
@@ -112,7 +118,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun isReachableFalseWhenDeviceOffline() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(false), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(false), this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
@@ -122,7 +128,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun probeFalseMarksSourceUnreachable() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
@@ -132,7 +138,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun oneDeadSourceDoesNotDownOthers() = runTest {
-        val observer = TestScopeDeps(
+        val observer = makeObserver(
             listOf(source("dead"), source("alive")),
             mapOf("dead" to FakeCatalog(reachable = false), "alive" to FakeCatalog(reachable = true)),
             FakeConnectivity(true),
@@ -150,7 +156,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun nullCatalogTreatedReachable() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to null), FakeConnectivity(true), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to null), FakeConnectivity(true), this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
@@ -160,7 +166,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun localFilesTreatedReachable() = runTest {
-        val observer = TestScopeDeps(
+        val observer = makeObserver(
             listOf(source("local", type = SourceType.LOCAL_FILES)),
             mapOf("local" to null),
             FakeConnectivity(true),
@@ -177,7 +183,7 @@ class SourceReachabilityObserverImplTest {
     fun healsOnReconnect() = runTest {
         val catalog = FakeCatalog(reachable = false)
         val connectivity = FakeConnectivity(true)
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to catalog), connectivity, this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to catalog), connectivity, this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
@@ -196,20 +202,20 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun isReachableNowFalseWhenDeviceOffline() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(false), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(false), this)
         assertFalse(observer.isReachableNow("s1"))
     }
 
     @Test
     fun isReachableNowOptimisticWhenOnlineAndUnprobed() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
         // No subscriber → reachability seed is empty → optimistic reachable (no cold-start flash).
         assertTrue(observer.isReachableNow("s1"))
     }
 
     @Test
     fun isReachableNowReflectsProbeWhenOnline() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
         backgroundScope.launch { observer.reachability.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
         testScheduler.runCurrent()
@@ -222,7 +228,7 @@ class SourceReachabilityObserverImplTest {
         // unreachable must heal on the next periodic probe once the server responds again, with no
         // connectivity transition.
         val catalog = FakeCatalog(reachable = false)
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to catalog), FakeConnectivity(true), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to catalog), FakeConnectivity(true), this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
@@ -237,7 +243,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun anyUnreachableTrueWhenOneSourceDown() = runTest {
-        val observer = TestScopeDeps(
+        val observer = makeObserver(
             listOf(source("dead"), source("alive")),
             mapOf("dead" to FakeCatalog(reachable = false), "alive" to FakeCatalog(reachable = true)),
             FakeConnectivity(true),
@@ -251,7 +257,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun anyUnreachableTrueWhenDeviceOffline() = runTest {
-        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(false), this)
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = true)), FakeConnectivity(false), this)
         backgroundScope.launch { observer.anyUnreachable.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
         testScheduler.runCurrent()
@@ -260,7 +266,7 @@ class SourceReachabilityObserverImplTest {
 
     @Test
     fun anyUnreachableFalseWhenAllReachableAndOnline() = runTest {
-        val observer = TestScopeDeps(
+        val observer = makeObserver(
             listOf(source("a"), source("b")),
             mapOf("a" to FakeCatalog(reachable = true), "b" to FakeCatalog(reachable = true)),
             FakeConnectivity(true),

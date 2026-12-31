@@ -46,7 +46,6 @@ import com.riffle.core.data.CatalogRemoteProgressIndex
 import com.riffle.core.data.CatalogSyncSourceResolver
 import com.riffle.core.data.ComicFormattingPreferencesStoreImpl
 import com.riffle.core.data.ConnectivityObserverImpl
-import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.ContentCacheAccessStoreImpl
 import com.riffle.core.data.ContentCacheArtifactScannerImpl
 import com.riffle.core.data.ContentCacheSettingsStoreImpl
@@ -111,6 +110,7 @@ import com.riffle.core.data.ReadingSessionRepositoryImpl
 import com.riffle.core.data.ReconcilingItemProgressPuller
 import com.riffle.core.data.SidecarClipInspector
 import com.riffle.core.data.SourceFilesCleanerImpl
+import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.SourceRepositoryImpl
 import com.riffle.core.data.StorytellerBundleAudiobookSource
 import com.riffle.core.data.StorytellerPositionSyncController
@@ -192,7 +192,6 @@ import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.BundleAudiobookSource
 import com.riffle.core.domain.CbzRepository
 import com.riffle.core.domain.ConnectivityObserver
-import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.ContentCacheAccessStore
 import com.riffle.core.domain.ContentCacheArtifactScanner
 import com.riffle.core.domain.ContentCacheCleaner
@@ -247,6 +246,7 @@ import com.riffle.core.domain.ReadingSessionRepository
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.RemoteUserIdResolver
 import com.riffle.core.domain.SourceFilesCleaner
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.StorytellerReadaloudCacheSyncer
 import com.riffle.core.domain.SyncPositionStore

@@ -15,7 +15,6 @@ import com.riffle.core.domain.AnnotationSweepEnqueuer
 import com.riffle.core.domain.AppUpdatePreferencesStore
 import com.riffle.core.domain.AppUpdateRepository
 import com.riffle.core.domain.ApplicationScope
-import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.AudiobookCacheRepository
 import com.riffle.core.domain.AudiobookChapterCacheRepository
 import com.riffle.core.domain.AudiobookDownloadRepository
@@ -34,6 +33,7 @@ import com.riffle.core.domain.ReadaloudReviewRepository
 import com.riffle.core.domain.ReadaloudSidecarDownloads
 import com.riffle.core.domain.ReadaloudSidecarPrefetcher
 import com.riffle.core.domain.RemoteUserIdResolver
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.StorytellerReadaloudCacheSyncer
 import com.riffle.core.domain.comic.panel.PanelMaskService
 import com.riffle.core.domain.localfiles.LocalFilesFolderHealthCheckerInterface
