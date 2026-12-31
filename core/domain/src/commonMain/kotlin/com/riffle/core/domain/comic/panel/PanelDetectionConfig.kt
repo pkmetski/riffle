@@ -240,6 +240,35 @@ data class PanelDetectionConfig(
      */
     val energyValleyMinPartialGutterFraction: Double = 0.15,
 
+    /**
+     * A **suspicious** row band (full-width, projection found no interior column gutter) that is at
+     * least this fraction of the page height is treated as an under-segmented multi-panel region
+     * rather than a genuine splash, and re-segmented with the recursive luma-energy X–Y cut
+     * (`energyGuillotineBand`). A sealed-at-a-T-junction inter-panel gutter is invisible to both
+     * flood-fill and projection, so such a region otherwise survives as one merged panel. Shorter
+     * suspicious bands (plausible splash/banner rows) stay on the per-band `energyValleySplit` path.
+     */
+    val tallSuspiciousBandMinHeightFraction: Double = 0.5,
+
+    /** The tall-suspicious-band energy guillotine fires only when no interior column is a
+     * border-connected flood-fill gutter over at least this fraction of the band's rows. Above it,
+     * the existing flood-fill splitter can already recover the vertical gutter and must not be
+     * pre-empted; a sealed-at-a-T-junction gutter (#1529) scores far below it. */
+    val tallSuspiciousBandMaxVertGutterCoverage: Double = 0.2,
+
+    /** Energy-valley depth gate for `energyGuillotineBand`: a cut's gradient energy must be below
+     * this fraction of the axis median. Looser than [energyValleyDepthRatio] because the staggered
+     * painted gutters it targets are shallower than a clean flood-fillable gutter. */
+    val energyGuillotineDepthRatio: Double = 0.45,
+
+    /** Energy-valley flank gate for `energyGuillotineBand`: a cut must be at most this fraction of the
+     * smaller of its two flank energies, so it is a sharp inter-panel gutter, not a gradual shift. */
+    val energyGuillotineFlankRatio: Double = 0.5,
+
+    /** Half-window (as a fraction of the cut-axis span) used to sample the flanks of an energy valley
+     * in `energyGuillotineBand`. */
+    val energyValleyFlankSpanFraction: Double = 0.08,
+
     // ── Merged-panel recovery strategy (full-bleed / solid-splash X-Y cut) ──────
     //
     // When the primary (projection + connected-component) pipeline UNDER-segments a page — one
