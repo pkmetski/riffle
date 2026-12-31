@@ -195,6 +195,25 @@ class SourceReachabilityObserverImplTest {
     }
 
     @Test
+    fun periodicReprobeHealsStaleUnreachableWithoutReconnect() = runTest {
+        // Owns the retired RiffleViewModel poll-retry / library-reemit claims: a source that was
+        // unreachable must heal on the next periodic probe once the server responds again, with no
+        // connectivity transition.
+        val catalog = FakeCatalog(reachable = false)
+        val observer = TestScopeDeps(listOf(source("s1")), mapOf("s1" to catalog), FakeConnectivity(true), this)
+        val reach = observer.isReachable("s1")
+        backgroundScope.launch { reach.collect {} }
+        testScheduler.advanceTimeBy(probeInterval / 2)
+        testScheduler.runCurrent()
+        assertFalse(reach.value)
+
+        catalog.reachable = true
+        testScheduler.advanceTimeBy(probeInterval + 1)
+        testScheduler.runCurrent()
+        assertTrue(reach.value)
+    }
+
+    @Test
     fun anyUnreachableTrueWhenOneSourceDown() = runTest {
         val observer = TestScopeDeps(
             listOf(source("dead"), source("alive")),

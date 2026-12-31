@@ -379,7 +379,7 @@ private fun iosLibraryModule(
             tokenStorage = get(),
             toReadRepository = get(),
             annotationsLibraryRepository = get(),
-            connectivityObserver = get(),
+            reachabilityObserver = get(),
             offlineAvailability = get(),
             coverGridDensityStore = get(),
             sourceAuthState = get(),
