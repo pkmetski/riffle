@@ -1,6 +1,8 @@
 package com.riffle.app.feature.library
 
 import com.riffle.feature.library.DefaultDownloadManager
+import com.riffle.feature.library.DownloadForegroundGuard
+import com.riffle.feature.library.NoopDownloadForegroundGuard
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -13,4 +15,5 @@ import kotlinx.coroutines.CoroutineScope
  */
 class DownloadManager(
     scope: CoroutineScope,
-) : com.riffle.feature.library.DownloadManager by DefaultDownloadManager(scope)
+    foregroundGuard: DownloadForegroundGuard = NoopDownloadForegroundGuard,
+) : com.riffle.feature.library.DownloadManager by DefaultDownloadManager(scope, foregroundGuard)

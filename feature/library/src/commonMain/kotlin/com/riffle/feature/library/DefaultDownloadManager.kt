@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
  */
 class DefaultDownloadManager(
     private val scope: CoroutineScope,
+    private val foregroundGuard: DownloadForegroundGuard = NoopDownloadForegroundGuard,
 ) : DownloadManager {
 
     /**
@@ -62,6 +63,8 @@ class DefaultDownloadManager(
             if (current[key] is DownloadState.InProgress) current else current + (key to DownloadState.InProgress())
         }
         if (prior[key] is DownloadState.InProgress) return
+        // Acquired on the caller's foreground thread so Android's foreground-service start restriction is satisfied before the app can be backgrounded; released when the job ends.
+        foregroundGuard.acquire()
         val job = scope.launch {
             val terminal = try {
                 work { downloaded, total ->
@@ -72,6 +75,8 @@ class DefaultDownloadManager(
                 // Catches Error subclasses (e.g. OutOfMemoryError) that Exception misses.
                 if (e is CancellationException) throw e
                 DownloadState.NotDownloaded
+            } finally {
+                foregroundGuard.release()
             }
             jobs.update { it - key }
             set(key, terminal)
@@ -93,6 +98,8 @@ class DefaultDownloadManager(
         // getAndUpdate is a CAS loop: only the caller that observed `key` absent proceeds.
         if (key in silentKeys.getAndUpdate { it + key }) return
         set(key, stateWhileRunning)
+        // A cache→durable promotion is usually a local move, but an evicted cache falls through to a network transfer, so hold the foreground guard here too.
+        foregroundGuard.acquire()
         scope.launch {
             val terminal = try {
                 work()
@@ -101,6 +108,7 @@ class DefaultDownloadManager(
                 DownloadState.NotDownloaded
             } finally {
                 silentKeys.update { it - key }
+                foregroundGuard.release()
             }
             set(key, terminal)
         }

@@ -146,6 +146,20 @@ class BookDownloadAffordancesTest {
     }
 
     @Test
+    fun downloadOutcomeReportsTheCachedToDurablePromotionResult() {
+        // startWithoutProgress keeps the visible state at Cached while promoting, so success/failure
+        // of that run shows up as a transition out of Cached — it still needs a user-facing outcome.
+        assertEquals(
+            BookDownloadOutcome.Completed,
+            bookDownloadOutcome(DownloadState.Cached, DownloadState.Downloaded),
+        )
+        assertEquals(
+            BookDownloadOutcome.Failed,
+            bookDownloadOutcome(DownloadState.Cached, DownloadState.NotDownloaded),
+        )
+    }
+
+    @Test
     fun downloadOutcomeIsSilentForEveryTransitionThatIsNotTheEndOfARun() {
         assertEquals(null, bookDownloadOutcome(null, DownloadState.Downloaded), "first emission")
         assertEquals(

@@ -76,6 +76,9 @@
     <string name="ui_uploaded_finishing">Uploaded — finishing…</string>
     <string name="notif_import_channel_name">Library uploads</string>
     <string name="notif_import_text">Uploading to your library…</string>
+    <string name="ui_downloading">Downloading…</string>
+    <string name="notif_download_channel_name">Library downloads</string>
+    <string name="notif_download_text">Downloading to your device…</string>
     <string name="ui_no_source">No source</string>
     <string name="ui_duration_minutes_short">%1$dmin</string>
     <string name="ui_duration_hours_short">%1$dh</string>

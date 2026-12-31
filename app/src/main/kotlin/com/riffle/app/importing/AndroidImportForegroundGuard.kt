@@ -26,7 +26,13 @@ class AndroidImportForegroundGuard(
     override fun release() {
         if (--activeCount <= 0) {
             activeCount = 0
-            context.stopService(Intent(context, ImportForegroundService::class.java))
+            // Stop via an ordered onStartCommand, not stopService(): a bare stop can race ahead of the service's first startForeground() and crash on an instant finish. See ImportForegroundService.onStartCommand.
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, ImportForegroundService::class.java).apply {
+                    action = ImportForegroundService.ACTION_STOP
+                },
+            )
         }
     }
 }
