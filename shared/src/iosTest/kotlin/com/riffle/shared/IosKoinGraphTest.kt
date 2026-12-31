@@ -15,6 +15,7 @@ import com.riffle.core.domain.AnnotationSweepEnqueuer
 import com.riffle.core.domain.AppUpdatePreferencesStore
 import com.riffle.core.domain.AppUpdateRepository
 import com.riffle.core.domain.ApplicationScope
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.AudiobookCacheRepository
 import com.riffle.core.domain.AudiobookChapterCacheRepository
 import com.riffle.core.domain.AudiobookDownloadRepository
@@ -205,6 +206,7 @@ class IosKoinGraphTest {
 
         // Each get() throws if the type — or anything it transitively needs — is unbound.
         assertNotNull(koin.get<ApplicationScope>())
+        assertNotNull(koin.get<SourceReachabilityObserver>())
         assertNotNull(koin.get<LocalAvailabilityEvents>())
 
         // EPUB reader infrastructure

@@ -46,6 +46,7 @@ import com.riffle.core.data.CatalogRemoteProgressIndex
 import com.riffle.core.data.CatalogSyncSourceResolver
 import com.riffle.core.data.ComicFormattingPreferencesStoreImpl
 import com.riffle.core.data.ConnectivityObserverImpl
+import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.ContentCacheAccessStoreImpl
 import com.riffle.core.data.ContentCacheArtifactScannerImpl
 import com.riffle.core.data.ContentCacheSettingsStoreImpl
@@ -191,6 +192,7 @@ import com.riffle.core.domain.BookFormattingPreferencesStore
 import com.riffle.core.domain.BundleAudiobookSource
 import com.riffle.core.domain.CbzRepository
 import com.riffle.core.domain.ConnectivityObserver
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.ContentCacheAccessStore
 import com.riffle.core.domain.ContentCacheArtifactScanner
 import com.riffle.core.domain.ContentCacheCleaner
@@ -785,6 +787,9 @@ private val coreDataRepositoriesModule = module {
         )
     }
     single<ConnectivityObserver> { ConnectivityObserverImpl(androidContext(), get()) }
+    single<SourceReachabilityObserver> {
+        SourceReachabilityObserverImpl(get(), get(), get(), get(), get())
+    }
     single<LocalAvailabilityEvents> { LocalAvailabilityEventsImpl() }
     single<TocRepository> { TocRepositoryImpl(get(), get()) }
     single<PublicationMetricsRepository> { PublicationMetricsRepositoryImpl(get(), get(), get(), get()) }
