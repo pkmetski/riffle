@@ -16,12 +16,18 @@ private class ProgrammableChapterCacheRepository(
 ) : AudiobookChapterCacheRepository {
     var fetchCalls = 0
     var staleCalls = 0
-    override suspend fun getCachedChapters(sourceId: String, itemId: String): List<AudiobookChapter>? = cached
+    val seenArgs = mutableListOf<Pair<String, String>>()
+    override suspend fun getCachedChapters(sourceId: String, itemId: String): List<AudiobookChapter>? {
+        seenArgs += sourceId to itemId
+        return cached
+    }
     override suspend fun getStaleCachedChapters(sourceId: String, itemId: String): List<AudiobookChapter>? {
+        seenArgs += sourceId to itemId
         staleCalls++
         return stale
     }
     override suspend fun fetchAndCacheChapters(sourceId: String, itemId: String): List<AudiobookChapter> {
+        seenArgs += sourceId to itemId
         fetchCalls++
         return fetch()
     }
@@ -46,6 +52,8 @@ class FetchAudiobookChaptersUseCaseTest {
         assertEquals(chapters, result)
         assertEquals(0, repo.fetchCalls)
         assertEquals(0, repo.staleCalls)
+        // The use case must forward the item's own sourceId/itemId, not any other pair of IDs.
+        assertEquals(listOf("srv1" to "item1"), repo.seenArgs)
     }
 
     @Test
@@ -58,6 +66,8 @@ class FetchAudiobookChaptersUseCaseTest {
 
         assertEquals(chapters, result)
         assertEquals(0, repo.staleCalls)
+        // Both the cache probe and the network fetch must be keyed on the item's own IDs.
+        assertTrue(repo.seenArgs.all { it == "srv1" to "item1" })
     }
 
     /**
@@ -79,6 +89,9 @@ class FetchAudiobookChaptersUseCaseTest {
         val result = useCase(makeItem())
 
         assertEquals(stale, result)
+        // The stale fallback must query the same item IDs as the fresh read and the fetch.
+        assertTrue(repo.seenArgs.all { it == "srv1" to "item1" })
+        assertEquals(1, repo.staleCalls)
     }
 
     @Test
