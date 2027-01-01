@@ -83,13 +83,14 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
     /// Chapters pill is correctly absent — a book with no chapters has nothing to list (the pill is
     /// gated on more-than-one chapter; the "pill appears" case is covered by PlayerListPillsRenderTest).
     func testAudiobookPlayerShowsSpeedSleepAndListControls() throws {
-        // 1500 s: the combined playPause wait (300 s) + pills wait (900 s) can reach 1200 s under
+        // 1700 s: the combined playPause wait (480 s) + pills wait (900 s) can reach 1380 s under
         // extreme CI load; the default XCTest execution allowance (420 s / 7 min) truncates the
         // pills wait before it can settle, producing "exceeded execution time allowance" failures
         // on main even when the app is working correctly. Raised from 1200 s after a run whose
         // simulator was under memory-pressure jetsam (runningboardd memorystatus errors) stalled the
-        // CMP accessibility bridge past the previous 600 s pills cap.
-        executionTimeAllowance = 1500
+        // CMP accessibility bridge past the previous 600 s pills cap; raised again to 1700 s after
+        // the playPause cap moved to 480 s (see below).
+        executionTimeAllowance = 1700
         _ = app.activityIndicators.firstMatch.waitForNonExistence(timeout: 15)
         // Gate on the home sections, not just the (absent) spinner: the 10 s tile wait below
         // starts counting from app launch otherwise and trips under CI clone contention.
@@ -103,9 +104,11 @@ final class AudiobookPlayerTests: AbsHarnessTestCase {
         // tree can take >90 s to settle; raised from 150 s after observing exact 150 s timeout
         // hits (150.6 s total test time) on contended CI runners — the player was still loading
         // at the limit. Raised to 300 s after observing 243 s total test times on Clone 2 when
-        // it runs after a heavy sequential test sequence (~292 s of prior testing). 300 s remains
-        // well under the 600 s per-test execution allowance.
-        XCTAssertTrue(playPause.waitForExistence(timeout: 300), "Player must finish loading")
+        // it runs after a heavy sequential test sequence (~292 s of prior testing). Raised to 480 s
+        // after a run whose simulator was under memory-pressure jetsam (runningboardd pid_suspend
+        // "Operation not permitted" errors, whole suite 3x its normal wall time) left the player
+        // still loading at the 300 s cap; 480 s stays within the 1700 s per-test execution allowance.
+        XCTAssertTrue(playPause.waitForExistence(timeout: 480), "Player must finish loading")
 
         // The three always-present pills render together when loading=false, but the CMP iOS
         // accessibility bridge populates the tree incrementally, so a pill can be visible before its
