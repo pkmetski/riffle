@@ -761,7 +761,7 @@ private fun iosLibraryModule(
                 dispatchers = get(),
                 logger = get(),
                 extractEpub = { path -> com.riffle.core.domain.IosEpubContentExtractor.extract(path) },
-                spanReader = com.riffle.core.domain.IosSentenceSpanReader,
+                spanReader = com.riffle.core.domain.KsoupSentenceSpanReader,
                 onHandoffSignal = { itemId, atSec -> handoffState.signal(itemId, atSec) },
                 onHandoffDismiss = { itemId -> handoffState.dismiss(itemId) },
                 onReadaloudStarted = { itemId -> nowPlayingStore.set(com.riffle.feature.player.NowPlaying.Readaloud(itemId)) },

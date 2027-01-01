@@ -22,6 +22,34 @@ internal fun ksoupExtractCfiDocPath(fullCfi: String): String? {
     return inner.substring(bang + 1).takeIf { it.isNotEmpty() }
 }
 
+fun extractCfiElementIds(docPath: String): List<String> {
+    val parts = docPath.trimStart('/').split('/').filter { it.isNotEmpty() }
+    val ids = mutableListOf<String>()
+    for (part in parts) {
+        val noAssertion = part.substringBefore('[')
+        val stepNum = noAssertion.substringBefore(':').toIntOrNull() ?: continue
+        if (stepNum % 2 == 0 && '[' in part) {
+            val id = part.substringAfter('[').substringBefore(']')
+            if (id.isNotEmpty()) ids.add(id)
+        }
+    }
+    return ids.reversed()
+}
+
+fun hasElementWithId(html: String, id: String): Boolean =
+    Ksoup.parse(html).getElementById(id) != null
+
+fun extractAnchorFromCfi(fullCfi: String, html: String): String? {
+    val docPath = ksoupExtractCfiDocPath(fullCfi) ?: return null
+    val startDocPath = if (docPath.contains(',')) {
+        val parts = docPath.split(',')
+        if (parts.size == 3) parts[0].trimEnd('/') + parts[1] else docPath
+    } else {
+        docPath
+    }
+    return extractCfiElementIds(startDocPath).firstOrNull { hasElementWithId(html, it) }
+}
+
 internal fun ksoupCfiDocPathToProgression(docPath: String, html: String): Double? {
     val doc = Ksoup.parse(html)
     val totalChars = ksoupCountBodyChars(doc.body())

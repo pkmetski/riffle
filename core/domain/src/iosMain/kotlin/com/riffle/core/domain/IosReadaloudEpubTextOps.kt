@@ -7,5 +7,5 @@ object IosReadaloudEpubTextOps : ReadaloudEpubTextOps {
     override fun progressionsOfElementIds(html: String, elementIds: Set<String>): Map<String, Double> =
         IosEpubTextChars.progressionsOfElementIds(html, elementIds)
 
-    override val sentenceSpans: SentenceSpanReader = IosSentenceSpanReader
+    override val sentenceSpans: SentenceSpanReader = KsoupSentenceSpanReader
 }

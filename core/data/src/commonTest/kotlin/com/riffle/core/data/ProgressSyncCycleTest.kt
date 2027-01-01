@@ -16,12 +16,13 @@ import com.riffle.core.network.NetworkServerProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private class TestIOException(message: String) : Exception(message)
 
 class ProgressSyncCycleTest {
 
@@ -179,7 +180,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `ServerWins does not overwrite the store's payload when the server has no locator (never-opened peer)`() = runTest {
+    fun `ServerWins does not overwrite the store payload when the server has no locator`() = runTest {
         // A never-opened item on the server returns an empty ebookLocation. Don't wipe the
         // locally-persisted locator with an empty string just to adopt the newer stamp — leave
         // the local payload untouched (the sync only cares about timestamps to compare).
@@ -195,7 +196,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `local-newer sends PATCH and returns LocalWins, updates localUpdatedAt from response`() = runTest {
+    fun `local-newer sends PATCH and returns LocalWins and updates localUpdatedAt from response`() = runTest {
         val localTs = 3_000L
         val serverTs = 1_000L
         val patchResponseTs = 3_100L
@@ -215,7 +216,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `LocalWins marks the row clean so the sweep does not re-push indefinitely (#528)`() = runTest {
+    fun `LocalWins marks the row clean so the sweep does not re-push indefinitely`() = runTest {
         // After a successful LocalWins, lastSyncedAt must advance to the push-returned stamp so
         // the row is no longer classified as dirty by DaoDirtyProgressLedger (localUpdatedAt >
         // lastSyncedAt). Prior code only touched localUpdatedAt, leaving lastSyncedAt stale, so
@@ -234,7 +235,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `ServerWins with empty server ebookLocation still marks row clean (#528)`() = runTest {
+    fun `ServerWins with empty server ebookLocation still marks row clean`() = runTest {
         // Fresh Device 2 with local=0, lastSyncedAt=0; server has lastUpdate=100 but no locator
         // (never-opened peer). Adopt the timestamp AND set both stamps so the row is clean —
         // prior code called updateLocalTimestamp which only advanced localUpdatedAt, leaving
@@ -253,7 +254,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `clean local adopts fresh server even when local stamp is greater — cross-device downgrade fixed (#528)`() = runTest {
+    fun `clean local adopts fresh server even when local stamp is greater cross-device downgrade fixed`() = runTest {
         // Device 2 is CLEAN — previously synced 87% at server-time 1000; hasn't been touched
         // since (localUpdatedAt == lastSyncedAt == 1000). Server has since moved to 91% at
         // server-time 1500. Sync-cycle sees the server has advanced past our last-known-sync
@@ -299,7 +300,7 @@ class ProgressSyncCycleTest {
         // unchanged; only the result label distinguishes a failed sync from a no-server state.
         val positionStore = FakePositionStore(localUpdatedAt = 5_000L, lastSyncedAt = 0L)
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unreachable"))
+            getResult = NetworkResult.Offline(TestIOException("unreachable"))
         )
 
         val result = buildRepo(api, positionStore).runSyncCycle("item-1", payload)
@@ -353,13 +354,13 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `markFinished true PATCHes ebookProgress 1 and isFinished true, clears saved position`() = runTest {
+    fun `markFinished true PATCHes ebookProgress 1 and isFinished true and clears saved position`() = runTest {
         // Read = mark complete on BOTH dimensions. isFinished=true is what flips the audio
         // `progress` to 100% (bug 1: "marking read doesn't mark the related audiobook").
         // Location is always empty on mark-as-read so the reader opens from the start.
         val positionStore = FakePositionStore(localUpdatedAt = 1_000L, storedCfi = "epubcfi(/6/8!/4/1:0)")
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
             patchResult = NetworkResult.Success(2_000L),
         )
         val repo = buildRepo(api, positionStore)
@@ -379,7 +380,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `markFinished false PATCHes ebookProgress 0 and isFinished false, clears the saved position`() = runTest {
+    fun `markFinished false PATCHes ebookProgress 0 and isFinished false and clears the saved position`() = runTest {
         // Unread = reset BOTH dimensions to 0. isFinished=false zeroes the audio currentTime/progress
         // on the source so it can't re-shadow the 0 ebookProgress on the next refresh (bug 2:
         // "marking unread restores an old progress").
@@ -387,7 +388,7 @@ class ProgressSyncCycleTest {
         val audiobookStore = FakeAudiobookPositionStore()
         val resumeStore = FakeReadaloudResumeStore()
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
             patchResult = NetworkResult.Success(2_000L),
         )
         val repo = buildRepo(api, positionStore, audiobookStore, resumeStore)
@@ -420,7 +421,7 @@ class ProgressSyncCycleTest {
         val audiobookStore = FakeAudiobookPositionStore()
         val resumeStore = FakeReadaloudResumeStore()
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
             patchResult = NetworkResult.Success(2_000L),
         )
         val repo = buildRepo(api, positionStore, audiobookStore, resumeStore)
@@ -443,7 +444,7 @@ class ProgressSyncCycleTest {
     // --- 404-equivalent (source has no progress record) ---
 
     @Test
-    fun `source returns no-progress (lastUpdate=0) with no local data returns InSync`() = runTest {
+    fun `source returns no-progress with no local data returns InSync`() = runTest {
         // Both local and source have lastUpdate=0 — nothing to push or pull.
         val positionStore = FakePositionStore(localUpdatedAt = 0L)
         val api = FakeSessionApi(
@@ -457,7 +458,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `source returns no-progress (lastUpdate=0) with local data returns LocalWins and sends PATCH`() = runTest {
+    fun `source returns no-progress with local data returns LocalWins and sends PATCH`() = runTest {
         // Source has no record (mapped 404), local has been read — must push.
         val positionStore = FakePositionStore(localUpdatedAt = 5_000L, lastSyncedAt = 0L)
         val patchResponseTs = 5_100L
@@ -495,8 +496,8 @@ class ProgressSyncCycleTest {
     fun `markFinished bumps localUpdatedAt even when PATCH fails`() = runTest {
         val positionStore = FakePositionStore(localUpdatedAt = 1_000L)
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
-            patchResult = NetworkResult.Offline(IOException("network down")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
+            patchResult = NetworkResult.Offline(TestIOException("network down")),
         )
         val repo = buildRepo(api, positionStore)
 
@@ -573,7 +574,7 @@ class ProgressSyncCycleTest {
     fun `touchOpenTimestamp is a no-op when getProgress fails`() = runTest {
         val positionStore = FakePositionStore(localUpdatedAt = 1_000L)
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("offline")),
+            getResult = NetworkResult.Offline(TestIOException("offline")),
         )
 
         buildRepo(api, positionStore).touchOpenTimestamp("item-1")

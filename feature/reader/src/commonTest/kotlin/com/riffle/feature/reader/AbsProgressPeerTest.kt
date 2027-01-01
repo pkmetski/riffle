@@ -72,7 +72,7 @@ class AbsProgressPeerTest {
     }
 
     @Test
-    fun `ebook peer Skipped when canonical can't be translated to a CFI (deliberate no-op)`() = runTest {
+    fun `ebook peer Skipped when canonical cannot be translated to a CFI`() = runTest {
         val peer = EbookProgressPeer(ebookEp(OkPeer(stamp = 1234L)), translator, clock)
         val result = peer.tryPatch(CanonicalReaderPosition(locator("nonexistent.xhtml", 0.5)))
         assertEquals(WriteResult.Skipped, result)

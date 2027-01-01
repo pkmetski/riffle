@@ -15,7 +15,7 @@ class OnDeviceReproTest {
     // fix anchors on ONLY the first paragraph of the snippet, before the cross-figure boundary.
     @Test
     fun `snippet that crosses an enclosed figure still anchors to the correct body-char range`() {
-        val html = javaClass.getResourceAsStream("/philosophy_ch2.xhtml")!!.bufferedReader().readText()
+        val html = philosophyChapter2Html()
         val snippet = "this in a crude mathematical way:\n\n\nThe overall complexity of a system (C)"
         val textBefore = "impact on the overall complexity of the system. To characterize "
         val (start, end) = anchorRangeToSnippet(html, snippet, textBefore, 0.1983744538679)
