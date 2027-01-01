@@ -1,17 +1,11 @@
-package com.riffle.app.feature.settings.annotationsync
+package com.riffle.feature.settings.ui.annotationsync
 
-import com.riffle.feature.settings.ui.annotationsync.AnnotationSyncMaintenanceViewModel
-import com.riffle.feature.settings.ui.annotationsync.MaintenanceScreenUiState
 import com.riffle.core.data.AnnotationDeviceMetaCodec
 import com.riffle.core.data.AnnotationSyncMaintenance
-import com.riffle.core.sync.AnnotationSyncStatusStore
-import com.riffle.core.sync.CycleOutcome
-import com.riffle.core.models.AnnotationDeviceMeta
 import com.riffle.core.domain.AnnotationFileRef
 import com.riffle.core.domain.AnnotationSyncConfig
 import com.riffle.core.domain.AnnotationSyncConfigStore
 import com.riffle.core.domain.AnnotationSyncTarget
-import com.riffle.core.domain.AuthenticateResult
 import com.riffle.core.domain.CommitSourceResult
 import com.riffle.core.domain.DeviceFileSummary
 import com.riffle.core.domain.DeviceIdStore
@@ -20,12 +14,14 @@ import com.riffle.core.domain.DeviceLabelStore
 import com.riffle.core.domain.NamespaceDeviceListing
 import com.riffle.core.domain.NamespaceSummary
 import com.riffle.core.domain.PendingSource
-import com.riffle.core.models.Source
 import com.riffle.core.domain.SourceRepository
+import com.riffle.core.models.AnnotationDeviceMeta
 import com.riffle.core.models.ServerType
+import com.riffle.core.models.Source
 import com.riffle.core.models.SourceUrl
+import com.riffle.core.sync.AnnotationSyncStatusStore
+import com.riffle.core.sync.CycleOutcome
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,13 +31,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * VM-level coverage for the foreign-user grouping introduced when Maintenance moved from
@@ -51,16 +47,20 @@ import org.junit.Test
  * picking up the writing account's username from the file headers, and routing a per-device
  * Forget under a foreign group to the foreign namespace (not the active one).
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class AnnotationSyncMaintenanceViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    @Before fun setUp() { Dispatchers.setMain(testDispatcher) }
-    @After fun tearDown() { Dispatchers.resetMain() }
+    @BeforeTest fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     @Test
-    fun `this-device row reads Last synced from the in-memory status store, not from any file`() = runTest {
+    fun `this-device row reads Last synced from the in-memory status store and not from any file`() = runTest {
         // The status store advances on every successful cycle (including pull-only), so this is
         // the only honest source for the current device's "Last synced". The per-device sentinel
         // on disk lags the cycle store by a network write, and per-file headers don't capture
@@ -80,9 +80,9 @@ class AnnotationSyncMaintenanceViewModelTest {
 
         val rows = (vm.state.value.devices as MaintenanceScreenUiState.Loaded).devices
         val secondary = rows.single { it.isThisDevice }.secondary
-        assertTrue("got: $secondary", secondary.contains("Last synced"))
+        assertTrue(secondary.contains("Last synced"), "got: $secondary")
         // No "Last seen" — the relabel and source change took effect together.
-        assertTrue("got: $secondary", !secondary.contains("Last seen"))
+        assertTrue(!secondary.contains("Last seen"), "got: $secondary")
     }
 
     @Test
@@ -107,7 +107,7 @@ class AnnotationSyncMaintenanceViewModelTest {
 
         val rows = (vm.state.value.devices as MaintenanceScreenUiState.Loaded).devices
         val secondary = rows.single { it.isThisDevice }.secondary
-        assertTrue("got: $secondary", secondary.contains("Last synced"))
+        assertTrue(secondary.contains("Last synced"), "got: $secondary")
     }
 
     @Test
@@ -124,7 +124,7 @@ class AnnotationSyncMaintenanceViewModelTest {
 
         val rows = (vm.state.value.devices as MaintenanceScreenUiState.Loaded).devices
         val secondary = rows.single { it.isThisDevice }.secondary
-        assertTrue("got: $secondary", !secondary.contains("Last synced"))
+        assertTrue(!secondary.contains("Last synced"), "got: $secondary")
     }
 
     @Test
@@ -157,8 +157,10 @@ class AnnotationSyncMaintenanceViewModelTest {
         assertEquals(1, group.devices.size)
         assertEquals(foreignNs, group.devices.single().namespace)
         assertEquals("Bob's Pixel", group.devices.single().label)
-        assertTrue("foreign-user device must not carry the This-device chip",
-            !group.devices.single().isThisDevice)
+        assertTrue(
+            !group.devices.single().isThisDevice,
+            "foreign-user device must not carry the This-device chip",
+        )
     }
 
     @Test
@@ -203,8 +205,10 @@ class AnnotationSyncMaintenanceViewModelTest {
         advanceUntilIdle()
 
         val group = vm.state.value.otherUsers.single()
-        assertNull("no sentinel for any device in this namespace → group has no displayLabel",
-            group.displayLabel)
+        assertNull(
+            group.displayLabel,
+            "no sentinel for any device in this namespace → group has no displayLabel",
+        )
     }
 
     // --- fakes ---
@@ -262,7 +266,7 @@ class AnnotationSyncMaintenanceViewModelTest {
             val byDevice = files.keys
                 .filter { it.namespace == namespace }
                 .groupBy { it.deviceId }
-            val rows = byDevice.keys.toSortedSet().map { deviceId ->
+            val rows = byDevice.keys.sorted().map { deviceId ->
                 DeviceFileSummary(
                     deviceId = deviceId,
                     annotationFiles = byDevice[deviceId].orEmpty().map { AnnotationFileRef(it.itemId, it.filename) },
@@ -272,7 +276,7 @@ class AnnotationSyncMaintenanceViewModelTest {
         }
         override suspend fun enumerateNamespaces(): List<NamespaceSummary> {
             val byNs = files.keys.groupBy { it.namespace }.mapValues { it.value.size }
-            return byNs.keys.toSortedSet().map { ns ->
+            return byNs.keys.sorted().map { ns ->
                 NamespaceSummary(namespace = ns, annotationFileCount = byNs[ns] ?: 0)
             }
         }
@@ -288,8 +292,12 @@ class AnnotationSyncMaintenanceViewModelTest {
             if (configured) AnnotationSyncConfig("http://x/", "u", "p") else null
         )
         override fun observe(): StateFlow<AnnotationSyncConfig?> = state
-        override suspend fun save(config: AnnotationSyncConfig) { state.value = config }
-        override suspend fun clear() { state.value = null }
+        override suspend fun save(config: AnnotationSyncConfig) {
+            state.value = config
+        }
+        override suspend fun clear() {
+            state.value = null
+        }
     }
 
     private class FakeDeviceIdStore(private val id: String) : DeviceIdStore {
@@ -300,7 +308,9 @@ class AnnotationSyncMaintenanceViewModelTest {
         private val state = MutableStateFlow<String?>(null)
         override fun observe(): Flow<String?> = state
         override suspend fun get(): String? = state.value
-        override suspend fun set(label: String?) { state.value = label }
+        override suspend fun set(label: String?) {
+            state.value = label
+        }
     }
 
     private class FakeDeviceLabelResolver(private val label: String) : DeviceLabelResolver {

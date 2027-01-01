@@ -1,17 +1,13 @@
-package com.riffle.app.feature.settings.dictionary
+package com.riffle.feature.settings.ui.dictionary
 
-import com.riffle.feature.settings.ui.dictionary.DictionaryPacksViewModel
-import androidx.arch.core.executor.testing.InstantTaskExecutorRule
-import com.riffle.app.feature.library.DownloadManager
-import com.riffle.feature.library.DownloadState
-import com.riffle.core.dictionary.PackDownloaderInterface
 import com.riffle.core.dictionary.DictionaryPackState
 import com.riffle.core.dictionary.InstalledPack
 import com.riffle.core.dictionary.LanguageCatalog
 import com.riffle.core.dictionary.LanguageCatalogEntry
+import com.riffle.core.dictionary.PackDownloaderInterface
 import com.riffle.core.dictionary.PackStore
-import io.mockk.coEvery
-import io.mockk.mockk
+import com.riffle.feature.library.DefaultDownloadManager
+import com.riffle.feature.library.DownloadState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -21,26 +17,34 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private class FakePackDownloader(var result: Boolean = true) : PackDownloaderInterface {
+    var downloadCalls = 0
+    override suspend fun download(
+        entry: LanguageCatalogEntry,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+    ): Boolean {
+        downloadCalls++
+        return result
+    }
+}
 
 class DictionaryPacksViewModelTest {
 
-    @get:Rule
-    val instantTaskRule = InstantTaskExecutorRule()
-
     private val testDispatcher = StandardTestDispatcher()
 
-    @Before
-    fun setUp() { Dispatchers.setMain(testDispatcher) }
+    @BeforeTest fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
 
-    @After
-    fun tearDown() { Dispatchers.resetMain() }
+    @AfterTest fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private val installedFrench = InstalledPack(
         languageTag = "fr",
@@ -67,7 +71,7 @@ class DictionaryPacksViewModelTest {
 
     @Test
     fun `enqueueDownload starts download via DownloadManager`() = runTest {
-        val downloader = mockDownloader(returns = true)
+        val downloader = FakePackDownloader(result = true)
         val vm = viewModel(downloader = downloader)
         val frEntry = LanguageCatalog.entryFor("fr")!!
         vm.enqueueDownload(frEntry)
@@ -77,7 +81,7 @@ class DictionaryPacksViewModelTest {
 
     @Test
     fun `enqueueDownload sets InProgress state while downloading`() = runTest {
-        val downloader = mockDownloader(returns = true)
+        val downloader = FakePackDownloader(result = true)
         val vm = viewModel(downloader = downloader)
         val frEntry = LanguageCatalog.entryFor("fr")!!
         vm.enqueueDownload(frEntry)
@@ -87,29 +91,25 @@ class DictionaryPacksViewModelTest {
 
     @Test
     fun `enqueueUpdate delegates for known language`() = runTest {
-        val callCount = AtomicInteger(0)
-        val downloader = mockk<PackDownloaderInterface>()
-        coEvery { downloader.download(any(), any()) } coAnswers { callCount.incrementAndGet(); true }
+        val downloader = FakePackDownloader(result = true)
         val vm = viewModel(downloader = downloader)
         vm.enqueueUpdate("fr")
         advanceUntilIdle()
-        assertEquals(1, callCount.get())
+        assertEquals(1, downloader.downloadCalls)
     }
 
     @Test
     fun `enqueueUpdate is no-op for unknown language`() = runTest {
-        val callCount = AtomicInteger(0)
-        val downloader = mockk<PackDownloaderInterface>()
-        coEvery { downloader.download(any(), any()) } coAnswers { callCount.incrementAndGet(); true }
+        val downloader = FakePackDownloader(result = true)
         val vm = viewModel(downloader = downloader)
         vm.enqueueUpdate("xx")
         advanceUntilIdle()
-        assertEquals(0, callCount.get())
+        assertEquals(0, downloader.downloadCalls)
     }
 
     @Test
     fun `download failure sets NotDownloaded state`() = runTest {
-        val downloader = mockDownloader(returns = false)
+        val downloader = FakePackDownloader(result = false)
         val vm = viewModel(downloader = downloader)
         val frEntry = LanguageCatalog.entryFor("fr")!!
         vm.enqueueDownload(frEntry)
@@ -119,20 +119,18 @@ class DictionaryPacksViewModelTest {
 
     @Test
     fun `duplicate enqueueDownload while in progress is a no-op`() = runTest {
-        val callCount = AtomicInteger(0)
-        val downloader = mockk<PackDownloaderInterface>()
-        coEvery { downloader.download(any(), any()) } coAnswers { callCount.incrementAndGet(); true }
+        val downloader = FakePackDownloader(result = true)
         val vm = viewModel(downloader = downloader)
         val frEntry = LanguageCatalog.entryFor("fr")!!
         vm.enqueueDownload(frEntry)
         vm.enqueueDownload(frEntry) // second tap while in progress
         advanceUntilIdle()
-        assertEquals(1, callCount.get())
+        assertEquals(1, downloader.downloadCalls)
     }
 
     @Test
     fun `cancelDownload clears in-progress download state`() = runTest {
-        val vm = viewModel(downloader = mockDownloader(returns = true))
+        val vm = viewModel(downloader = FakePackDownloader(result = true))
         val frEntry = LanguageCatalog.entryFor("fr")!!
         val key = DictionaryPacksViewModel.downloadKey("fr")
         vm.enqueueDownload(frEntry)
@@ -143,22 +141,16 @@ class DictionaryPacksViewModelTest {
 
     // --- Helpers ---
 
-    private fun mockDownloader(returns: Boolean): PackDownloaderInterface {
-        val downloader = mockk<PackDownloaderInterface>()
-        coEvery { downloader.download(any(), any()) } returns returns
-        return downloader
-    }
-
     private fun viewModel(
         installed: List<InstalledPack> = emptyList(),
-        downloader: PackDownloaderInterface = mockDownloader(returns = true),
+        downloader: PackDownloaderInterface = FakePackDownloader(result = true),
     ): DictionaryPacksViewModel {
         val packStore = object : PackStore {
             override fun observeInstalledPacks(): Flow<List<InstalledPack>> = flowOf(installed)
             override fun observePackState(languageTag: String) = flowOf(DictionaryPackState.NOT_INSTALLED)
             override suspend fun deleteInstalledPack(languageTag: String) {}
         }
-        val downloadManager = DownloadManager(CoroutineScope(testDispatcher))
+        val downloadManager = DefaultDownloadManager(CoroutineScope(testDispatcher))
         return DictionaryPacksViewModel(packStore, downloader, downloadManager)
     }
 }
