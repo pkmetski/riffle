@@ -6,6 +6,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
 import com.riffle.core.models.ReadaloudLink
+import com.riffle.core.common.sha256
 
 class CrossEpubIndexServiceTest {
 
