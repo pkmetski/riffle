@@ -40,11 +40,7 @@ class FragmentConfigurationMapperTest {
 
 class FormattingPreferencesMapperTest {
 
-    // Readium's preferences.Theme static initializer resolves its built-in theme colours through
-    // android.graphics.Color.parseColor, which is unmocked under the stock (non-Robolectric)
-    // Android test stub jar this module uses and throws on class load. The mapper never reads
-    // those Readium defaults (it always supplies explicit values), so stubbing parseColor lets the
-    // class initialise on the JVM without touching any asserted behaviour.
+    // Readium's preferences.Theme <clinit> calls android.graphics.Color.parseColor (unmocked JVM stub jar); the mapper never reads those defaults, so stub it to let the class initialise.
     @Before
     fun stubReadiumThemeColorInit() {
         mockkStatic(Color::class)

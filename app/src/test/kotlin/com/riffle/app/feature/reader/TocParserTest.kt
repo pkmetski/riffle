@@ -10,10 +10,7 @@ import org.readium.r2.shared.util.Url
 
 class TocParserTest {
 
-    // Readium's Url(String) routes through android.net.Uri, which is unmocked under the stock
-    // (non-Robolectric) Android test stub jar this module uses. Build a RelativeUrl backed by
-    // android.net.FakeUri via Unsafe instead — the same JVM Url-fixture seam as
-    // HighlightsPublicationFactoryTest and EpubReaderViewModelHighlightsSourceTest.
+    // Readium's Url(String) routes through the unmocked android.net.Uri, so build a RelativeUrl backed by android.net.FakeUri via Unsafe — the same JVM seam as HighlightsPublicationFactoryTest.
     @Suppress("UNCHECKED_CAST")
     private fun relUrl(href: String): Url {
         val unsafe = Class.forName("sun.misc.Unsafe")
