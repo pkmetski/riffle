@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SourceReachabilityObserverImpl(
@@ -88,9 +89,15 @@ class SourceReachabilityObserverImpl(
         }
 
     private suspend fun probe(source: Source): Boolean =
-        runCatching {
+        try {
             catalogRegistry.forSource(source)?.connectivityCheck()?.isReachable ?: true
-        }.getOrDefault(false)
+        } catch (e: CancellationException) {
+            // flatMapLatest tears probes down on every source-list / transport change; let
+            // cooperative cancellation propagate instead of reporting a spurious "unreachable".
+            throw e
+        } catch (e: Throwable) {
+            false
+        }
 
     private companion object {
         const val DEFAULT_PROBE_INTERVAL_MS = 15_000L

@@ -77,6 +77,23 @@ class SourceReachabilityObserverImplTest {
         override suspend fun connectivityCheck(): CatalogHealth = kotlinx.coroutines.awaitCancellation()
     }
 
+    private class ThrowingCatalog(
+        override val sourceType: SourceType = SourceType.ABS,
+    ) : Catalog {
+        override suspend fun listRoots(): List<CatalogRoot> = emptyList()
+        override suspend fun browse(rootId: String, sort: SortKey, page: Int, pageSize: Int, facet: FacetSelection?): List<CatalogItem> = emptyList()
+        override suspend fun search(rootId: String, query: String, page: Int, pageSize: Int): List<CatalogItem> = emptyList()
+        override suspend fun getItem(itemId: String): CatalogItem? = null
+        override suspend fun fetchFile(itemId: String, format: BookFormat): CatalogFileHandle = throw UnsupportedOperationException()
+        override suspend fun <T> withFileStream(
+            itemId: String,
+            format: BookFormat,
+            handleHint: String?,
+            block: suspend (CatalogFileStream) -> T,
+        ): T = throw UnsupportedOperationException()
+        override suspend fun connectivityCheck(): CatalogHealth = throw RuntimeException("probe blew up")
+    }
+
     private class FakeRegistry(private val catalogs: Map<String, Catalog?>) : CatalogRegistry {
         override suspend fun forActive(): Catalog? = catalogs.values.firstOrNull()
         override suspend fun forSource(source: Source): Catalog? = catalogs[source.id]
@@ -149,6 +166,16 @@ class SourceReachabilityObserverImplTest {
     @Test
     fun probeFalseMarksSourceUnreachable() = runTest {
         val observer = makeObserver(listOf(source("s1")), mapOf("s1" to FakeCatalog(reachable = false)), FakeConnectivity(true), this)
+        val reach = observer.isReachable("s1")
+        backgroundScope.launch { reach.collect {} }
+        testScheduler.advanceTimeBy(probeInterval / 2)
+        testScheduler.runCurrent()
+        assertFalse(reach.value)
+    }
+
+    @Test
+    fun probeThatThrowsMarksSourceUnreachable() = runTest {
+        val observer = makeObserver(listOf(source("s1")), mapOf("s1" to ThrowingCatalog()), FakeConnectivity(true), this)
         val reach = observer.isReachable("s1")
         backgroundScope.launch { reach.collect {} }
         testScheduler.advanceTimeBy(probeInterval / 2)
