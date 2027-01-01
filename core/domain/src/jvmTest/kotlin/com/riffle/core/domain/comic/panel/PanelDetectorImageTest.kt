@@ -1479,6 +1479,37 @@ class PanelDetectorImageTest {
     }
 
     @Test
+    fun `issue 1574 page 25 speech bubble must not split the tall face panel`() {
+        // Regression for issue #1574 (page 25). The right column stacks a profile over a tall
+        // close-up face panel that holds a large white speech bubble. The bubble is border-reachable
+        // white, so flood-fill treated it as a horizontal gutter and split the single face panel in
+        // two. The face is a single column (no vertical gutter), and the bubble band has no
+        // near-background row — the face's art flanks and bridges it — so the speech-bubble veto
+        // suppresses the split. Rendered from the same geometry as the commonTest Issue1574
+        // regression (no copyrighted art). See loadMaskFixture note for the 20/240 replay path.
+        val grid = loadMaskFixture("panel-detection-fixtures/issue-1574-bubble-split-face.png")
+        val result = detector.detect(grid, pageIndex = 24, originalWidth = grid.width, originalHeight = grid.height)
+        assertEquals(PanelSource.Auto, result.source)
+        // The tall face panel (right column, starts mid-page, spans ~45% of page height) is ONE
+        // panel, not two strips split at the bubble line.
+        val faceCol = result.panels.filter { p ->
+            p.x + p.width / 2 > grid.width * 0.60 && p.y in 780..900 && p.height > grid.height * 0.30
+        }
+        assertEquals(
+            "the face panel must stay whole (the speech bubble must not split it); all panels=${result.panels}",
+            1, faceCol.size,
+        )
+        // No thin strip cut out of the face around the bubble band (y≈1200).
+        val strip = result.panels.filter { p ->
+            p.x + p.width / 2 > grid.width * 0.60 && p.y in 1150..1300 && p.height < grid.height * 0.25
+        }
+        assertEquals(
+            "the face must not be cut into a strip at the bubble band; strips=$strip; all panels=${result.panels}",
+            emptyList<PanelRegion>(), strip,
+        )
+    }
+
+    @Test
     fun `issue 1451 page 9 tall-left column beside 2x2 grid reads row-major`() {
         // Regression for issue #1451: a tall-left column spans the two middle rows beside a 2×2
         // grid; the reading order read mid-bottom before mid-top. loadBinaryFixture is the faithful

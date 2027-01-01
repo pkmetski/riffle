@@ -48,7 +48,7 @@ internal class PrimaryPanelStrategy(
         // Same repair-before-merge ordering as gridByProjection — see the comment there.
         val components = connectedComponents(cropped, gutter)
         val filtered = filterAndTighten(components, cropped)
-        val afterSplit = splitAtInternalGutters(filtered, cropped, gutter, downscaledWidth, downscaledHeight)
+        val afterSplit = splitAtInternalGutters(filtered, cropped, gutter, grid, downscaledWidth, downscaledHeight)
         val afterCoalesce = coalesceNarrowStripColumns(afterSplit, cropped, gutter, downscaledWidth, downscaledHeight)
         val afterJunc = repairOneSidedRowJunctions(afterCoalesce, cropped, downscaledWidth, downscaledHeight)
         val afterExpand = refineRepairedBboxes(afterJunc, cropped, gutter, downscaledWidth, downscaledHeight)
@@ -193,7 +193,7 @@ internal class PrimaryPanelStrategy(
         //     diagonal boundary (#783) — which also removes the false right-edge difference that
         //     previously made stacked column panels look like a diagonal-spanning pair (#786).
         //  3. mergeDiagonalSpanningPanels after both repairs, so it sees final column geometry.
-        val projAfterSplit = rawBboxes.flatMap { splitSinglePanelRecursively(it, cropped, gutter, depth = 0, downscaledWidth = downscaledWidth, downscaledHeight = downscaledHeight) }
+        val projAfterSplit = rawBboxes.flatMap { splitSinglePanelRecursively(it, cropped, gutter, grid, depth = 0, downscaledWidth = downscaledWidth, downscaledHeight = downscaledHeight) }
         val projAfterCoalesce = coalesceNarrowStripColumns(projAfterSplit, cropped, gutter, downscaledWidth, downscaledHeight)
         val projAfterJunc = repairOneSidedRowJunctions(projAfterCoalesce, cropped, downscaledWidth, downscaledHeight)
         val bboxesInCropped = mergeIntraFigureFalseSplits(
@@ -242,8 +242,8 @@ internal class PrimaryPanelStrategy(
      * panel interiors and dark-tone panel backgrounds are enclosed by the panel border and
      * score 0% — so they never trigger a false split.
      */
-    private fun splitAtInternalGutters(bboxes: List<Bbox>, cropped: CroppedMask, gutter: BooleanArray, downscaledWidth: Int, downscaledHeight: Int): List<Bbox> =
-        bboxes.flatMap { splitSinglePanelRecursively(it, cropped, gutter, depth = 0, downscaledWidth = downscaledWidth, downscaledHeight = downscaledHeight) }
+    private fun splitAtInternalGutters(bboxes: List<Bbox>, cropped: CroppedMask, gutter: BooleanArray, grid: PixelGrid?, downscaledWidth: Int, downscaledHeight: Int): List<Bbox> =
+        bboxes.flatMap { splitSinglePanelRecursively(it, cropped, gutter, grid, depth = 0, downscaledWidth = downscaledWidth, downscaledHeight = downscaledHeight) }
 
     /**
      * Merges groups of narrow adjacent vertical panels that together form a taller combined
@@ -1514,7 +1514,7 @@ internal class PrimaryPanelStrategy(
         return thickness > bestEnd - bestStart + 1
     }
 
-    private fun splitSinglePanelRecursively(bbox: Bbox, cropped: CroppedMask, gutter: BooleanArray, depth: Int, downscaledWidth: Int, downscaledHeight: Int): List<Bbox> {
+    private fun splitSinglePanelRecursively(bbox: Bbox, cropped: CroppedMask, gutter: BooleanArray, grid: PixelGrid?, depth: Int, downscaledWidth: Int, downscaledHeight: Int): List<Bbox> {
         if (depth >= config.maxInternalGutterSplitDepth) return listOf(bbox)
         val height = bbox.maxY - bbox.minY + 1
         val width = bbox.maxX - bbox.minX + 1
@@ -1942,7 +1942,7 @@ internal class PrimaryPanelStrategy(
 
         val hGutter = effectiveHorizontalGutter?.let { Triple("h", it.first, it.second) }
         val vGutter = effectiveVerticalGutter?.let { Triple("v", it.first, it.second) }
-        val rawBestGutter = run {
+        val rawBestGutterCandidate = run {
             if (hGutter != null && vGutter != null) {
                 // When both H and V gutters are available, prefer H if it would produce a
                 // valid banner split. Without this preference the (typically thicker) vertical
@@ -1982,6 +1982,35 @@ internal class PrimaryPanelStrategy(
             } else {
                 listOfNotNull(hGutter, vGutter).maxByOrNull { it.third }
             }
+        }
+
+        // Speech-bubble veto. A horizontal split is a false split when the bbox is a single column
+        // (no vertical gutter could separate it) yet every row of the chosen band still carries
+        // content — meaning artwork flanks a light region (a speech bubble) and bridges the band
+        // rather than a gutter cleanly separating two stacked panels. Nulling the gutter here lets
+        // the top-strip fallback re-split a genuinely multi-column page (where a real column
+        // boundary exists but flood-fill missed it), while a true single panel simply stays whole.
+        val rawBestGutter = rawBestGutterCandidate?.let { cand ->
+            if (cand.first != "h" || vGutter != null || grid == null) return@let cand
+            val bandStart = cand.second
+            val bandEnd = (cand.second + cand.third - 1).coerceAtMost(bbox.maxY)
+            val darkLuma = config.internalGutterBridgeDarkLuma
+            var minDarkPerMille = Long.MAX_VALUE
+            for (y in bandStart..bandEnd) {
+                val gy = y + cropped.offsetY
+                if (gy < 0 || gy >= grid.height) continue
+                val base = gy * grid.width
+                var dark = 0
+                for (x in innerMinX..innerMaxX) {
+                    val gx = x + cropped.offsetX
+                    if (gx in 0 until grid.width && (grid.luma[base + gx].toInt() and 0xFF) <= darkLuma) dark++
+                }
+                val perMille = dark.toLong() * 1000L / innerWidth.toLong()
+                if (perMille < minDarkPerMille) minDarkPerMille = perMille
+            }
+            val bridgeFloor = (config.internalGutterBridgeMinRowContentFraction * 1000).toLong()
+            val bridgeCeil = (config.internalGutterBridgeMaxRowContentFraction * 1000).toLong()
+            if (minDarkPerMille in bridgeFloor..bridgeCeil) null else cand
         }
 
         // Top-strip column-gap detection: scans the top 25% of a wide bbox for vertical column
@@ -2070,7 +2099,7 @@ internal class PrimaryPanelStrategy(
                     }
                     if (subBboxes.size >= 2) {
                         return subBboxes.flatMap {
-                            splitSinglePanelRecursively(it, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
+                            splitSinglePanelRecursively(it, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight)
                         }
                     }
                 }
@@ -2090,8 +2119,8 @@ internal class PrimaryPanelStrategy(
                 if (bestSplitY >= 0) {
                     val topBbox = Bbox(bbox.minX, bbox.minY, bbox.maxX, bestSplitY)
                     val botBbox = Bbox(bbox.minX, bestSplitY + 1, bbox.maxX, bbox.maxY)
-                    return splitSinglePanelRecursively(topBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight) +
-                        splitSinglePanelRecursively(botBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
+                    return splitSinglePanelRecursively(topBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight) +
+                        splitSinglePanelRecursively(botBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight)
                 }
             }
         }
@@ -2106,7 +2135,7 @@ internal class PrimaryPanelStrategy(
         if (bestGutter.third > maxGutterThickness) {
             if (bestGutter.first == "v") {
                 val rescued = tryOneSidedSolidBlockSplit(
-                    bbox, cropped, gutter,
+                    bbox, cropped, gutter, grid,
                     runStart = bestGutter.second,
                     runEnd = bestGutter.second + bestGutter.third - 1,
                     depth = depth,
@@ -2237,13 +2266,13 @@ internal class PrimaryPanelStrategy(
         return if (axis == "h") {
             val topBbox = Bbox(bbox.minX, bbox.minY, bbox.maxX, start - 1)
             val bottomBbox = Bbox(bbox.minX, end + 1, bbox.maxX, bbox.maxY)
-            splitSinglePanelRecursively(topBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight) +
-                splitSinglePanelRecursively(bottomBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
+            splitSinglePanelRecursively(topBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight) +
+                splitSinglePanelRecursively(bottomBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight)
         } else {
             val leftBbox = Bbox(bbox.minX, bbox.minY, start - 1, bbox.maxY)
             val rightBbox = Bbox(end + 1, bbox.minY, bbox.maxX, bbox.maxY)
-            splitSinglePanelRecursively(leftBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight) +
-                splitSinglePanelRecursively(rightBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
+            splitSinglePanelRecursively(leftBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight) +
+                splitSinglePanelRecursively(rightBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight)
         }
     }
 
@@ -2266,6 +2295,7 @@ internal class PrimaryPanelStrategy(
         bbox: Bbox,
         cropped: CroppedMask,
         gutter: BooleanArray,
+        grid: PixelGrid?,
         runStart: Int,
         runEnd: Int,
         depth: Int,
@@ -2294,8 +2324,8 @@ internal class PrimaryPanelStrategy(
         fun splitAt(boundaryX: Int): List<Bbox> {
             val leftBbox = Bbox(bbox.minX, bbox.minY, boundaryX - 1, bbox.maxY)
             val rightBbox = Bbox(boundaryX, bbox.minY, bbox.maxX, bbox.maxY)
-            return splitSinglePanelRecursively(leftBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight) +
-                splitSinglePanelRecursively(rightBbox, cropped, gutter, depth + 1, downscaledWidth, downscaledHeight)
+            return splitSinglePanelRecursively(leftBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight) +
+                splitSinglePanelRecursively(rightBbox, cropped, gutter, grid, depth + 1, downscaledWidth, downscaledHeight)
         }
 
         // Solid block on the LEFT → the run's start edge is the boundary.
