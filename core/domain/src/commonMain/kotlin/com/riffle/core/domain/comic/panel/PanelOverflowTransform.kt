@@ -167,12 +167,15 @@ object PanelOverflowTransform {
             return minIndex
         }
 
-        // Prefer the middle third so the split never lands near an edge; widen to the full span
-        // only when every middle-third column would cut a balloon; dead-centre if none is clear.
+        // Prefer the middle third so the split never lands near an edge; widen only to the inner
+        // two-thirds (never the outer sixths, which would yield a sliver half) when every
+        // middle-third column would cut a balloon; dead-centre if no clear column is found.
         val start = energies.size / 3
         val end = ((energies.size * 2) / 3).coerceAtLeast(start + 1)
+        val wideStart = energies.size / 6
+        val wideEnd = ((energies.size * 5) / 6).coerceAtLeast(wideStart + 1)
         val minIndex = lowestEnergyIndex(start until end)
-            ?: lowestEnergyIndex(energies.indices)
+            ?: lowestEnergyIndex(wideStart until wideEnd)
             ?: return splitAtCenter(isWide)
 
         // Normalise sampler index → panel pixel coordinate, clamped so neither half is empty.

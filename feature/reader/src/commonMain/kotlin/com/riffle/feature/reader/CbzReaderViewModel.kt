@@ -888,7 +888,6 @@ internal sealed interface EnergySamplerState {
     ) : EnergySamplerState
 }
 
-/** The SMART_SPLIT seam inputs derived from a single page decode. */
 internal data class SmartSplitInputs(
     val sampler: (panel: PanelRegion, splitHorizontally: Boolean) -> FloatArray,
     val balloons: List<PanelRegion>,

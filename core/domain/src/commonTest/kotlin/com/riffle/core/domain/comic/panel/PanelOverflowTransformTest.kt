@@ -197,6 +197,30 @@ class PanelOverflowTransformTest {
     }
 
     @Test
+    fun smartSplitWidenedSearchNeverProducesEdgeSliver() {
+        // A central balloon blocks the whole middle third; the lowest-energy clear column sits at
+        // the far edge (col 20). The widened search must stay within the inner two-thirds so
+        // neither half collapses to a sliver — the seam lands at the clear in-band column (200).
+        val sampler: (PanelRegion, Boolean) -> FloatArray = { panel, _ ->
+            FloatArray(panel.width) { col ->
+                when (col) {
+                    20 -> 0f    // lowest overall but in the outer sixth — must be rejected
+                    200 -> 1f   // lowest within the inner two-thirds and bubble-free
+                    else -> 1_000f
+                }
+            }
+        }
+        val centralBalloon = PanelRegion(x = 360, y = 0, width = 400, height = 300) // covers [360,760)
+        val result = PanelOverflowTransform.applyOverflow(
+            listOf(widePanelBanner), imgW, imgH, vpW, vpH,
+            PanelOverflowBehavior.SMART_SPLIT, sampler, balloons = listOf(centralBalloon),
+        )
+        assertEquals(2, result.size)
+        assertEquals(200, result[0].width)
+        assertTrue(result[0].width >= 180 && result[1].width >= 180, "neither half may be a sliver")
+    }
+
+    @Test
     fun smartSplitIgnoresPanelWideFalsePositiveBalloon() {
         // A detected region spanning most of the panel is a false positive, not a bubble: the seam
         // must behave exactly as if no balloon were present rather than collapsing to centre.
