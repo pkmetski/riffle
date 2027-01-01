@@ -22,6 +22,14 @@ object PanelOverflowTransform {
     private const val SPAN_THRESHOLD = 0.85f
 
     /**
+     * A detected region wider/taller than this fraction of the panel's split axis is not treated as
+     * a speech balloon to route around: a real bubble is a modest fraction of a panel, so a region
+     * this large is a false positive (often the panel itself) and forbidding it would needlessly
+     * collapse the seam to dead-centre.
+     */
+    private const val BALLOON_MAX_SPAN_FRACTION = 0.6f
+
+    /**
      * Decides whether [panel] should be split and along which axis. Returns `true` for a
      * horizontal (left/right) split, `false` for a vertical (top/bottom) split, or `null` when
      * the panel should stay whole.
@@ -77,6 +85,9 @@ object PanelOverflowTransform {
      * (columns when `splitHorizontally` is true, rows otherwise). Length may differ from the
      * panel's pixel dimension — the split position is derived by normalising the index back to
      * panel pixel space.
+     * @param balloons Detected speech-balloon rects in the same (original image) coordinate space
+     * as [panels]. The SMART_SPLIT seam never lands inside a balloon when a bubble-free column
+     * exists; empty means no constraint (the seam is chosen purely by energy, as before).
      */
     fun applyOverflow(
         panels: List<PanelRegion>,
@@ -86,6 +97,7 @@ object PanelOverflowTransform {
         viewportHeight: Int,
         behavior: PanelOverflowBehavior,
         energySampler: ((panel: PanelRegion, splitHorizontally: Boolean) -> FloatArray)? = null,
+        balloons: List<PanelRegion> = emptyList(),
     ): List<PanelRegion> {
         if (behavior == PanelOverflowBehavior.OFF) return panels
         return panels.flatMap { panel ->
@@ -95,7 +107,7 @@ object PanelOverflowTransform {
             when {
                 splitHorizontally == null -> listOf(panel)
                 behavior == PanelOverflowBehavior.SMART_SPLIT && energySampler != null ->
-                    box.splitAtSmartSeam(energySampler(box, splitHorizontally), splitHorizontally)
+                    box.splitAtSmartSeam(energySampler(box, splitHorizontally), splitHorizontally, balloons)
                 else -> box.splitAtCenter(splitHorizontally)
             }
         }
@@ -110,24 +122,64 @@ object PanelOverflowTransform {
             listOf(PanelRegion(x, y, width, half), PanelRegion(x, y + half, width, height - half))
         }
 
-    private fun PanelRegion.splitAtSmartSeam(energies: FloatArray, isWide: Boolean): List<PanelRegion> {
+    private fun PanelRegion.splitAtSmartSeam(
+        energies: FloatArray,
+        isWide: Boolean,
+        balloons: List<PanelRegion>,
+    ): List<PanelRegion> {
         val axisLength = if (isWide) width else height
         if (energies.isEmpty()) return splitAtCenter(isWide)
-        // Search the middle third only so the split never lands near an edge.
-        val start = energies.size / 3
-        val end = ((energies.size * 2) / 3).coerceAtLeast(start + 1)
-        var minEnergy = Float.MAX_VALUE
-        var minIndex = energies.size / 2
-        for (i in start until end) {
-            if (energies[i] < minEnergy) {
-                minEnergy = energies[i]
-                minIndex = i
+
+        fun indexToPx(i: Int) = (i.toFloat() / energies.size * axisLength).roundToInt()
+
+        // Only balloons that overlap this panel on the cross axis and are a modest fraction of the
+        // split axis constrain the seam — a region spanning most of the panel is a false positive,
+        // not a bubble to bend around.
+        val maxSpan = axisLength * BALLOON_MAX_SPAN_FRACTION
+        val relevant = balloons.filter { b ->
+            if (isWide) b.width < maxSpan && b.y < bottom && b.bottom > y && b.x < right && b.right > x
+            else b.height < maxSpan && b.x < right && b.right > x && b.y < bottom && b.bottom > y
+        }
+
+        // A seam at sampler index i crosses a balloon when its mapped coordinate falls inside one
+        // (the seam spans the whole panel, so any overlapping balloon would be sliced).
+        fun crossesBalloon(i: Int): Boolean {
+            if (relevant.isEmpty()) return false
+            return if (isWide) {
+                val absX = x + indexToPx(i)
+                relevant.any { b -> absX >= b.x && absX < b.right }
+            } else {
+                val absY = y + indexToPx(i)
+                relevant.any { b -> absY >= b.y && absY < b.bottom }
             }
         }
+
+        fun lowestEnergyIndex(range: IntRange): Int? {
+            var minEnergy = Float.MAX_VALUE
+            var minIndex: Int? = null
+            for (i in range) {
+                if (crossesBalloon(i)) continue
+                if (energies[i] < minEnergy) {
+                    minEnergy = energies[i]
+                    minIndex = i
+                }
+            }
+            return minIndex
+        }
+
+        // Prefer the middle third so the split never lands near an edge; widen only to the inner
+        // two-thirds (never the outer sixths, which would yield a sliver half) when every
+        // middle-third column would cut a balloon; dead-centre if no clear column is found.
+        val start = energies.size / 3
+        val end = ((energies.size * 2) / 3).coerceAtLeast(start + 1)
+        val wideStart = energies.size / 6
+        val wideEnd = ((energies.size * 5) / 6).coerceAtLeast(wideStart + 1)
+        val minIndex = lowestEnergyIndex(start until end)
+            ?: lowestEnergyIndex(wideStart until wideEnd)
+            ?: return splitAtCenter(isWide)
+
         // Normalise sampler index → panel pixel coordinate, clamped so neither half is empty.
-        val splitPx = (minIndex.toFloat() / energies.size * axisLength)
-            .roundToInt()
-            .coerceIn(1, axisLength - 1)
+        val splitPx = indexToPx(minIndex).coerceIn(1, axisLength - 1)
         return if (isWide) {
             listOf(PanelRegion(x, y, splitPx, height), PanelRegion(x + splitPx, y, width - splitPx, height))
         } else {
