@@ -1,21 +1,33 @@
-package com.riffle.app.feature.library
+package com.riffle.feature.library
 
-import com.riffle.feature.library.FetchAudiobookChaptersUseCase
 import com.riffle.core.domain.AudiobookChapter
 import com.riffle.core.domain.AudiobookChapterCacheRepository
 import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.LibraryItem
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private class ProgrammableChapterCacheRepository(
+    var cached: List<AudiobookChapter>? = null,
+    var stale: List<AudiobookChapter>? = null,
+    var fetch: () -> List<AudiobookChapter> = { emptyList() },
+) : AudiobookChapterCacheRepository {
+    var fetchCalls = 0
+    var staleCalls = 0
+    override suspend fun getCachedChapters(sourceId: String, itemId: String): List<AudiobookChapter>? = cached
+    override suspend fun getStaleCachedChapters(sourceId: String, itemId: String): List<AudiobookChapter>? {
+        staleCalls++
+        return stale
+    }
+    override suspend fun fetchAndCacheChapters(sourceId: String, itemId: String): List<AudiobookChapter> {
+        fetchCalls++
+        return fetch()
+    }
+}
 
 class FetchAudiobookChaptersUseCaseTest {
-    private val chapterRepo = mockk<AudiobookChapterCacheRepository>()
-    private val useCase = FetchAudiobookChaptersUseCase(chapterRepo)
 
     private fun makeItem() = LibraryItem(
         id = "item1", libraryId = "lib1", title = "Book", author = "Author",
@@ -26,25 +38,26 @@ class FetchAudiobookChaptersUseCaseTest {
     @Test
     fun `returns cached chapters without hitting network`() = runTest {
         val chapters = listOf(AudiobookChapter(0, 0.0, 300.0, "Intro"))
-        coEvery { chapterRepo.getCachedChapters("srv1", "item1") } returns chapters
+        val repo = ProgrammableChapterCacheRepository(cached = chapters)
+        val useCase = FetchAudiobookChaptersUseCase(repo)
 
         val result = useCase(makeItem())
 
         assertEquals(chapters, result)
-        coVerify(exactly = 0) { chapterRepo.fetchAndCacheChapters(any(), any()) }
-        coVerify(exactly = 0) { chapterRepo.getStaleCachedChapters(any(), any()) }
+        assertEquals(0, repo.fetchCalls)
+        assertEquals(0, repo.staleCalls)
     }
 
     @Test
     fun `fetches from network when no cache`() = runTest {
         val chapters = listOf(AudiobookChapter(0, 0.0, 300.0, "Intro"))
-        coEvery { chapterRepo.getCachedChapters("srv1", "item1") } returns null
-        coEvery { chapterRepo.fetchAndCacheChapters("srv1", "item1") } returns chapters
+        val repo = ProgrammableChapterCacheRepository(cached = null, fetch = { chapters })
+        val useCase = FetchAudiobookChaptersUseCase(repo)
 
         val result = useCase(makeItem())
 
         assertEquals(chapters, result)
-        coVerify(exactly = 0) { chapterRepo.getStaleCachedChapters(any(), any()) }
+        assertEquals(0, repo.staleCalls)
     }
 
     /**
@@ -56,9 +69,12 @@ class FetchAudiobookChaptersUseCaseTest {
     @Test
     fun `falls back to stale cache when live fetch throws`() = runTest {
         val stale = listOf(AudiobookChapter(0, 0.0, 300.0, "Old Intro"))
-        coEvery { chapterRepo.getCachedChapters("srv1", "item1") } returns null
-        coEvery { chapterRepo.fetchAndCacheChapters("srv1", "item1") } throws RuntimeException("offline")
-        coEvery { chapterRepo.getStaleCachedChapters("srv1", "item1") } returns stale
+        val repo = ProgrammableChapterCacheRepository(
+            cached = null,
+            stale = stale,
+            fetch = { throw RuntimeException("offline") },
+        )
+        val useCase = FetchAudiobookChaptersUseCase(repo)
 
         val result = useCase(makeItem())
 
@@ -68,9 +84,12 @@ class FetchAudiobookChaptersUseCaseTest {
     @Test
     fun `falls back to stale cache when live fetch returns empty`() = runTest {
         val stale = listOf(AudiobookChapter(0, 0.0, 300.0, "Old Intro"))
-        coEvery { chapterRepo.getCachedChapters("srv1", "item1") } returns null
-        coEvery { chapterRepo.fetchAndCacheChapters("srv1", "item1") } returns emptyList()
-        coEvery { chapterRepo.getStaleCachedChapters("srv1", "item1") } returns stale
+        val repo = ProgrammableChapterCacheRepository(
+            cached = null,
+            stale = stale,
+            fetch = { emptyList() },
+        )
+        val useCase = FetchAudiobookChaptersUseCase(repo)
 
         val result = useCase(makeItem())
 
@@ -79,9 +98,12 @@ class FetchAudiobookChaptersUseCaseTest {
 
     @Test
     fun `returns empty list when live fetch fails and no stale cache exists`() = runTest {
-        coEvery { chapterRepo.getCachedChapters("srv1", "item1") } returns null
-        coEvery { chapterRepo.fetchAndCacheChapters("srv1", "item1") } throws RuntimeException("boom")
-        coEvery { chapterRepo.getStaleCachedChapters("srv1", "item1") } returns null
+        val repo = ProgrammableChapterCacheRepository(
+            cached = null,
+            stale = null,
+            fetch = { throw RuntimeException("boom") },
+        )
+        val useCase = FetchAudiobookChaptersUseCase(repo)
 
         val result = useCase(makeItem())
 

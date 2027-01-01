@@ -1,61 +1,41 @@
-package com.riffle.app.feature.library
+package com.riffle.feature.library
 
-import com.riffle.feature.library.DetailCapabilities
-import com.riffle.feature.library.DownloadState
-import com.riffle.feature.library.EpubDetails
-import com.riffle.feature.library.EpubTocExtractor
-import com.riffle.feature.library.LibraryItemDetailUiState
 import com.riffle.feature.library.LibraryItemDetailUiState.Ready
-import com.riffle.feature.library.LibraryItemDetailViewModel
-import com.riffle.feature.library.LocalFileMetadataOverrideSaver
-import com.riffle.feature.library.CoverImageCopier
-import com.riffle.feature.library.PdfPageCountExtractor
-import com.riffle.feature.library.BookImportState
-import com.riffle.feature.library.UploadDestination
-import com.riffle.core.data.ToReadRepository
-import com.riffle.core.domain.AuthenticateResult
 import com.riffle.core.domain.AudiobookCacheRepository
 import com.riffle.core.domain.AudiobookDownloadRepository
-import com.riffle.core.domain.JvmAudiobookCacheRepository
-import com.riffle.core.domain.JvmAudiobookDownloadRepository
-import com.riffle.core.domain.OpenableEpubRepository
-import com.riffle.core.domain.JvmPdfRepository
 import com.riffle.core.domain.AudiobookDownloadResult
 import com.riffle.core.domain.AudiobookSession
 import com.riffle.core.domain.CommitSourceResult
-import com.riffle.core.models.Collection
-import com.riffle.core.domain.PendingSource
 import com.riffle.core.domain.SourceReachabilityObserver
-import java.io.IOException
-import com.riffle.core.models.EbookFormat
+import com.riffle.core.domain.CrossEpubIndexBuildTrigger
 import com.riffle.core.domain.EpubDownloadResult
 import com.riffle.core.domain.EpubOpenResult
 import com.riffle.core.domain.EpubRepository
+import com.riffle.core.domain.LibraryObserver
+import com.riffle.core.domain.LibraryRefreshResult
+import com.riffle.core.domain.LocalAvailabilityEvents
+import com.riffle.core.domain.OpenableEpubRepository
+import com.riffle.core.domain.PdfDownloadResult
+import com.riffle.core.domain.PdfRepository
+import com.riffle.core.domain.PendingSource
+import com.riffle.core.domain.PlaylistsRepository
+import com.riffle.core.domain.ReadingSessionRepository
+import com.riffle.core.domain.SourceRepository
+import com.riffle.core.domain.StoredItemRef
+import com.riffle.core.domain.ToReadRepository
+import com.riffle.core.domain.TokenStorage
+import com.riffle.core.models.Collection
+import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.Library
 import com.riffle.core.models.LibraryItem
-import com.riffle.core.domain.LibraryRefreshResult
-import com.riffle.core.domain.LibraryObserver
-import com.riffle.core.domain.LocalAvailabilityEvents
-import com.riffle.core.domain.PdfDownloadResult
-import com.riffle.core.domain.PdfOpenResult
-import com.riffle.core.domain.PdfRepository
-import com.riffle.core.models.Series
-import com.riffle.core.models.Source
-import com.riffle.core.domain.SourceRepository
-import com.riffle.core.models.SourceUrl
 import com.riffle.core.models.ProgressSyncCycleResult
-import com.riffle.core.data.websource.WebSourceLibraryItemUpserter
-import com.riffle.core.database.LibraryItemDao
-import com.riffle.core.database.LibraryItemEntity
-import com.riffle.core.database.LibraryItemMetadata
-import com.riffle.core.domain.ReadingSessionRepository
-import com.riffle.core.domain.StoredItemRef
+import com.riffle.core.models.Series
 import com.riffle.core.models.SessionPayload
+import com.riffle.core.models.Source
+import com.riffle.core.models.SourceUrl
 import com.riffle.core.models.SyncSessionResult
-import com.riffle.core.domain.TokenStorage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,22 +46,18 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
-import com.riffle.feature.library.BookImportManager
-import com.riffle.feature.library.BookImportManagerImpl
-
-@OptIn(ExperimentalCoroutinesApi::class)
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 class LibraryItemDetailViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    @Before fun setUp() { Dispatchers.setMain(testDispatcher) }
-    @After fun tearDown() { Dispatchers.resetMain() }
+    @BeforeTest fun setUp() { Dispatchers.setMain(testDispatcher) }
+    @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
     private val knownItem = LibraryItem(
         id = "item-1",
@@ -147,7 +123,7 @@ class LibraryItemDetailViewModelTest {
         override fun observeAll(): Flow<List<Source>> = MutableStateFlow(emptyList())
         override suspend fun getActive(): Source? = null
         override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult =
-            CommitSourceResult.Failure(IOException())
+            CommitSourceResult.Failure(TestIOException())
         override suspend fun setActive(sourceId: String) {}
         override suspend fun remove(sourceId: String) {}
         override suspend fun getSourceVersion(sourceId: String): String? = null
@@ -202,10 +178,9 @@ class LibraryItemDetailViewModelTest {
     private class FakePdfRepository(
         private val initialDownloaded: Boolean = false,
         cachedIds: Set<String> = emptySet(),
-    ) : JvmPdfRepository {
+    ) : PdfRepository {
         private var downloaded = initialDownloaded
         private val cached = cachedIds.toMutableSet()
-        override suspend fun openPdf(item: LibraryItem): PdfOpenResult = throw UnsupportedOperationException()
         override suspend fun downloadPdf(item: LibraryItem, onProgress: (Long, Long) -> Unit): PdfDownloadResult {
             downloaded = true
             cached -= item.id
@@ -223,7 +198,7 @@ class LibraryItemDetailViewModelTest {
     private class FakeAudiobookDownloadRepository(
         private val initialDownloaded: Boolean = false,
         private val gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
-    ) : JvmAudiobookDownloadRepository {
+    ) : AudiobookDownloadRepository {
         private var downloaded = initialDownloaded
         override fun isDownloaded(sourceId: String, itemId: String): Boolean = downloaded
         override fun localSession(sourceId: String, itemId: String): AudiobookSession? = null
@@ -244,7 +219,7 @@ class LibraryItemDetailViewModelTest {
 
     private class FakeAudiobookCacheRepository(
         cachedIds: Set<String> = emptySet(),
-    ) : JvmAudiobookCacheRepository {
+    ) : AudiobookCacheRepository {
         private val cached = cachedIds.toMutableSet()
         override fun isCached(sourceId: String, itemId: String): Boolean = itemId in cached
         override fun localSession(sourceId: String, itemId: String): AudiobookSession? = null
@@ -285,8 +260,8 @@ class LibraryItemDetailViewModelTest {
         override suspend fun touchOpenTimestamp(itemId: String) = Unit
     }
 
-    private class NoopPlaylistsRepository : com.riffle.core.data.PlaylistsRepository {
-        override fun observePlaylists(rootId: String) = flowOf(emptyList<com.riffle.core.catalog.CatalogPlaylist>())
+    private class NoopPlaylistsRepository : com.riffle.core.domain.PlaylistsRepository {
+        override fun observePlaylists(rootId: String) = flowOf(emptyList<com.riffle.core.models.CatalogPlaylist>())
         override suspend fun refresh(rootId: String) = true
         override suspend fun getPlaylist(rootId: String, playlistId: String) = null
         override suspend fun createPlaylist(rootId: String, name: String, initialItemId: String?) = throw UnsupportedOperationException()
@@ -296,7 +271,7 @@ class LibraryItemDetailViewModelTest {
 
     private class FakePlaylistsRepository(
         initial: List<com.riffle.core.models.CatalogPlaylist> = emptyList(),
-    ) : com.riffle.core.data.PlaylistsRepository {
+    ) : com.riffle.core.domain.PlaylistsRepository {
         val flow = MutableStateFlow(initial)
         override fun observePlaylists(rootId: String): Flow<List<com.riffle.core.models.CatalogPlaylist>> = flow
         override suspend fun refresh(rootId: String) = true
@@ -377,48 +352,40 @@ class LibraryItemDetailViewModelTest {
         repo: LibraryObserver,
         itemId: String = "item-1",
         epubRepository: EpubRepository = FakeEpubRepository(),
-        ebookCfiTranslatorFactory: com.riffle.core.domain.EbookCfiTranslatorFactory = io.mockk.mockk(relaxed = true),
-        audiobookPositionStore: com.riffle.core.domain.AudiobookPositionStore = io.mockk.mockk(relaxed = true),
+        ebookCfiTranslatorFactory: com.riffle.core.domain.EbookCfiTranslatorFactory = NoopEbookCfiTranslatorFactory(),
+        audiobookPositionStore: com.riffle.core.domain.AudiobookPositionStore = NoopAudiobookPositionStore(),
         pdfRepository: PdfRepository = FakePdfRepository(),
         cbzRepository: com.riffle.core.domain.CbzRepository = NoopCbzRepository(),
         toReadRepo: ToReadRepository = FakeToReadRepository(),
-        playlistsRepository: com.riffle.core.data.PlaylistsRepository = NoopPlaylistsRepository(),
+        playlistsRepository: com.riffle.core.domain.PlaylistsRepository = NoopPlaylistsRepository(),
         sourceRepository: SourceRepository = noOpServerRepo,
         reachabilityObserver: SourceReachabilityObserver = FakeReachabilityObserver(),
-        downloadManager: DownloadManager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher)),
+        downloadManager: DownloadManager = DefaultDownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         bookImportManager: BookImportManager = BookImportManagerImpl(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         sessionRepository: ReadingSessionRepository = noOpSessionRepository,
-        readaloudLinkRepository: com.riffle.core.domain.ReadaloudLinkRepository = NoopReadaloudLinkRepository,
+        readaloudLinkRepository: com.riffle.core.domain.ReadaloudLinkRepository = DetailNoopReadaloudLinkRepository,
         readaloudAudioRepository: com.riffle.core.domain.ReadaloudAudioRepository = NoopReadaloudAudioRepository,
         audiobookDownloadRepository: AudiobookDownloadRepository = NoopAudiobookDownloadRepository,
         audiobookCacheRepository: AudiobookCacheRepository = NoopAudiobookCacheRepository,
         localAvailabilityEvents: LocalAvailabilityEvents = FakeLocalAvailabilityEvents(),
-        crossEpubIndexBuildTrigger: com.riffle.core.data.CrossEpubIndexBuildTrigger = RecordingBuildTrigger(),
-        epubTocExtractor: EpubTocExtractor = io.mockk.mockk<EpubTocExtractor>().also { uc ->
-            io.mockk.coEvery { uc.extractDetails(any<com.riffle.core.models.LibraryItem>()) } returns
-                EpubDetails(emptyList(), null)
-        },
-        pdfPageCountExtractor: PdfPageCountExtractor =
-            io.mockk.mockk<PdfPageCountExtractor>().also { uc ->
-                io.mockk.coEvery { uc.extract(any<com.riffle.core.models.LibraryItem>()) } returns null
-            },
-        fetchAudiobookChaptersUseCase: com.riffle.feature.library.FetchAudiobookChaptersUseCase = io.mockk.mockk<com.riffle.feature.library.FetchAudiobookChaptersUseCase>().also { uc ->
-            io.mockk.coEvery { uc(any<com.riffle.core.models.LibraryItem>()) } returns emptyList<com.riffle.core.domain.AudiobookChapter>()
-        },
+        crossEpubIndexBuildTrigger: com.riffle.core.domain.CrossEpubIndexBuildTrigger = RecordingBuildTrigger(),
+        epubTocExtractor: EpubTocExtractor = NoopEpubTocExtractor(),
+        pdfPageCountExtractor: PdfPageCountExtractor = NoopPdfPageCountExtractor(),
+        fetchAudiobookChaptersUseCase: com.riffle.feature.library.FetchAudiobookChaptersUseCase = noopFetchAudiobookChaptersUseCase(),
         catalogRegistryOverride: com.riffle.core.catalog.CatalogRegistry = detailFakeCatalogRegistry(),
-        libraryRefresher: com.riffle.core.domain.LibraryRefresher = com.riffle.app.testing.NoopLibraryRefresher,
-        saveLocalFileMetadataOverride: LocalFileMetadataOverrideSaver = io.mockk.mockk(relaxed = true),
-        copyCoverImage: CoverImageCopier = io.mockk.mockk(relaxed = true),
+        libraryRefresher: com.riffle.core.domain.LibraryRefresher = DetailNoopLibraryRefresher,
+        saveLocalFileMetadataOverride: LocalFileMetadataOverrideSaver = NoopLocalFileMetadataOverrideSaver(),
+        copyCoverImage: CoverImageCopier = NoopCoverImageCopier(),
         webSourceLibraryItemUpserter: com.riffle.feature.library.WebSourceLibraryItemUpserter = noopWebSourceUpserter(),
         sourceId: String? = null,
     ) = LibraryItemDetailViewModel(
         itemId = itemId,
         sourceId = sourceId,
         libraryObserver = repo,
-        recordItemOpened = com.riffle.app.testing.NoopRecordItemOpened(),
-        updateReadingProgressUseCase = com.riffle.app.testing.NoopUpdateReadingProgress(),
+        recordItemOpened = NoopRecordItemOpened(),
+        updateReadingProgressUseCase = NoopUpdateReadingProgress(),
         markReadAcrossDimensions = com.riffle.core.domain.usecase.MarkReadAcrossDimensions(
-            libraryMutator = com.riffle.app.testing.NoopLibraryMutator,
+            libraryMutator = NoopLibraryMutator,
             readingSessionRepository = sessionRepository,
             readaloudLinkRepository = readaloudLinkRepository,
             sourceRepository = sourceRepository,
@@ -464,26 +431,10 @@ class LibraryItemDetailViewModelTest {
         },
     )
 
-    private fun adaptingSaveLocalFileMetadataOverride(dao: com.riffle.core.database.LocalFileMetadataOverrideDao): LocalFileMetadataOverrideSaver {
-        val concrete = com.riffle.core.data.localfiles.SaveLocalFileMetadataOverrideUseCase(dao)
-        return object : LocalFileMetadataOverrideSaver {
-            override suspend fun invoke(sourceId: String, sourceItemId: String, title: String?, author: String?, seriesName: String?, seriesIndex: Double?, coverUrl: String?) =
-                concrete(sourceId, sourceItemId, title, author, seriesName, seriesIndex, coverUrl)
-        }
-    }
-
     private fun noopWebSourceUpserter(): com.riffle.feature.library.WebSourceLibraryItemUpserter =
         object : com.riffle.feature.library.WebSourceLibraryItemUpserter {
             override suspend fun upsert(sourceId: String, item: com.riffle.core.catalog.CatalogItem) {}
         }
-
-    private fun adaptingWebSourceLibraryItemUpserter(dao: LibraryItemDao): com.riffle.feature.library.WebSourceLibraryItemUpserter {
-        val concrete = com.riffle.core.data.websource.WebSourceLibraryItemUpserter(dao)
-        return object : com.riffle.feature.library.WebSourceLibraryItemUpserter {
-            override suspend fun upsert(sourceId: String, item: com.riffle.core.catalog.CatalogItem) =
-                concrete.upsert(sourceId, item)
-        }
-    }
 
     // These tests exercise ViewModel state and side-effects; none read Ready.capabilities.
     // Returning null keeps the fake tiny.
@@ -495,7 +446,7 @@ class LibraryItemDetailViewModelTest {
         }
 
     /** Records the links handed to the index-build trigger (the download-complete trigger, ADR 0037). */
-    private class RecordingBuildTrigger : com.riffle.core.data.CrossEpubIndexBuildTrigger {
+    private class RecordingBuildTrigger : com.riffle.core.domain.CrossEpubIndexBuildTrigger {
         val enqueued = mutableListOf<com.riffle.core.models.ReadaloudLink>()
         override fun enqueueBuild(link: com.riffle.core.models.ReadaloudLink) { enqueued += link }
     }
@@ -530,7 +481,7 @@ class LibraryItemDetailViewModelTest {
         override fun observeAll(): Flow<List<Source>> = MutableStateFlow(listOf(server))
         override suspend fun getActive(): Source? = server
         override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult =
-            CommitSourceResult.Failure(IOException())
+            CommitSourceResult.Failure(TestIOException())
         override suspend fun setActive(sourceId: String) {}
         override suspend fun remove(sourceId: String) {}
         override suspend fun getSourceVersion(sourceId: String): String? = null
@@ -713,7 +664,7 @@ class LibraryItemDetailViewModelTest {
      * whole details-ON_RESUME sync silently drops for the case it was added to cover.
      */
     @Test
-    fun `refreshItemProgress dispatches even when uiState is still Loading (cold-open race)`() = runTest {
+    fun `refreshItemProgress dispatches even when uiState is still Loading — cold-open race`() = runTest {
         val recorder = RecordingLibraryRefresher()
         val serverSource = Source(
             id = "srv-1",
@@ -822,7 +773,7 @@ class LibraryItemDetailViewModelTest {
 
     @Test
     fun `startDownload promotes cached readable item without showing download progress`() = runTest {
-        val manager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
+        val manager = DefaultDownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val fakeEpub = FakeEpubRepository(cachedIds = setOf(knownItem.id), gate = gate)
         val vm = makeVm(fakeRepo(knownItem), epubRepository = fakeEpub, downloadManager = manager)
@@ -843,7 +794,7 @@ class LibraryItemDetailViewModelTest {
     @Test
     fun `onDownloadAudiobook promotes cached audiobook without showing download progress`() = runTest {
         val audiobookItem = knownItem.copy(ebookFormat = EbookFormat.Unsupported, hasAudio = true)
-        val manager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
+        val manager = DefaultDownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val downloadRepository = FakeAudiobookDownloadRepository(gate = gate)
         val cacheRepository = FakeAudiobookCacheRepository(cachedIds = setOf(audiobookItem.id))
@@ -1029,7 +980,7 @@ class LibraryItemDetailViewModelTest {
 
     @Test
     fun `refreshLocalAvailability keeps an in-progress download instead of replacing it with Cached`() = runTest {
-        val manager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
+        val manager = DefaultDownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val fakeEpub = FakeEpubRepository(gate = gate)
         val vm = makeVm(fakeRepo(knownItem), epubRepository = fakeEpub, downloadManager = manager)
@@ -1066,7 +1017,7 @@ class LibraryItemDetailViewModelTest {
     // completion.
     @Test
     fun `a download survives navigation - a recreated VM still sees it in progress then completing`() = runTest {
-        val manager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
+        val manager = DefaultDownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher))
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val epub = FakeEpubRepository(gate = gate)
 
@@ -1075,15 +1026,15 @@ class LibraryItemDetailViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
         vm1.startDownload()
         testDispatcher.scheduler.advanceUntilIdle()
-        assertTrue("download should be in progress", vm1.downloadState.value is DownloadState.InProgress)
+        assertTrue(vm1.downloadState.value is DownloadState.InProgress, "download should be in progress")
 
         // User navigates away; a new VM is created for the same item, sharing the singleton manager.
         val vm2 = makeVm(fakeRepo(knownItem), epubRepository = epub, downloadManager = manager)
         backgroundScope.launch { vm2.downloadState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(
-            "recreated VM should observe the still-running download",
             vm2.downloadState.value is DownloadState.InProgress,
+            "recreated VM should observe the still-running download",
         )
 
         // The download finishes while we're on the recreated screen.
@@ -1144,7 +1095,7 @@ class LibraryItemDetailViewModelTest {
         // The first isInToRead read happens before the refreshForSource — Ready is not gated on the network.
         val firstIsIn = toRead.callLog.indexOf("isInToRead")
         val refreshIdx = toRead.callLog.indexOf("refreshForSource")
-        assertTrue("expected isInToRead before refreshForSource, got ${toRead.callLog}", firstIsIn in 0 until refreshIdx)
+        assertTrue(firstIsIn in 0 until refreshIdx, "expected isInToRead before refreshForSource, got ${toRead.callLog}")
         assertTrue((vm.uiState.value as Ready).isInToRead)
     }
 
@@ -1157,7 +1108,7 @@ class LibraryItemDetailViewModelTest {
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertTrue("expected Ready while refresh is still in flight", vm.uiState.value is Ready)
+        assertTrue(vm.uiState.value is Ready, "expected Ready while refresh is still in flight")
     }
 
     // --- toggleToRead tests ---
@@ -1572,12 +1523,12 @@ class LibraryItemDetailViewModelTest {
 
         val ready = vm.uiState.value as Ready
         assertFalse(
-            "Source without DownloadsCapability must not flag hasDownloads — the detail screen would render dead download buttons.",
             ready.capabilities.hasDownloads,
+            "Source without DownloadsCapability must not flag hasDownloads — the detail screen would render dead download buttons.",
         )
         assertFalse(
-            "No readaloud link for the item must not flag hasReadaloud.",
             ready.capabilities.hasReadaloud,
+            "No readaloud link for the item must not flag hasReadaloud.",
         )
     }
 
@@ -1619,7 +1570,7 @@ class LibraryItemDetailViewModelTest {
         val vm = makeVm(
             fakeRepo(absItem),
             sourceRepository = serverRepoReturning(server),
-            readaloudLinkRepository = NoopReadaloudLinkRepository,
+            readaloudLinkRepository = DetailNoopReadaloudLinkRepository,
             catalogRegistryOverride = fakeCatalogRegistry(DownloadsAndReadaloudCatalog),
         )
         backgroundScope.launch { vm.uiState.collect {} }
@@ -1627,8 +1578,8 @@ class LibraryItemDetailViewModelTest {
 
         val ready = vm.uiState.value as Ready
         assertFalse(
-            "hasReadaloud must be false when the item has no readaloud link, even if the source supports readaloud.",
             ready.capabilities.hasReadaloud,
+            "hasReadaloud must be false when the item has no readaloud link, even if the source supports readaloud.",
         )
     }
 
@@ -1677,11 +1628,11 @@ class LibraryItemDetailViewModelTest {
     fun `saveMetadataOverride with clearCoverOverride patches coverUrl to originalItem coverUrl`() = runTest {
         val scannerCoverUrl = "file:///scan-cover.jpg"
         val item = knownItem.copy(coverUrl = scannerCoverUrl)
-        val recordingDao = RecordingOverrideDao()
+        val recordingDao = RecordingLocalFileMetadataOverrideSaver()
         val vm = makeVm(
             fakeRepo(item),
             catalogRegistryOverride = localFilesCatalogRegistry(scannerCoverUrl),
-            saveLocalFileMetadataOverride = adaptingSaveLocalFileMetadataOverride(recordingDao),
+            saveLocalFileMetadataOverride = recordingDao,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1701,11 +1652,11 @@ class LibraryItemDetailViewModelTest {
         val scannerCoverUrl = "file:///scanner-covers/item-1.jpg"
         val overrideCoverUrl = "file:///local_covers/item-1.jpg"
         val item = knownItem.copy(coverUrl = overrideCoverUrl)
-        val recordingDao = RecordingOverrideDao()
+        val recordingDao = RecordingLocalFileMetadataOverrideSaver()
         val vm = makeVm(
             fakeRepo(item),
             catalogRegistryOverride = localFilesCatalogRegistry(scannerCoverUrl),
-            saveLocalFileMetadataOverride = adaptingSaveLocalFileMetadataOverride(recordingDao),
+            saveLocalFileMetadataOverride = recordingDao,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1729,11 +1680,11 @@ class LibraryItemDetailViewModelTest {
     fun `saveMetadataOverride without clearCoverOverride keeps current coverUrl`() = runTest {
         val currentCoverUrl = "file:///local_covers/override.jpg"
         val item = knownItem.copy(coverUrl = currentCoverUrl)
-        val recordingDao = RecordingOverrideDao()
+        val recordingDao = RecordingLocalFileMetadataOverrideSaver()
         val vm = makeVm(
             fakeRepo(item),
             catalogRegistryOverride = localFilesCatalogRegistry(),
-            saveLocalFileMetadataOverride = adaptingSaveLocalFileMetadataOverride(recordingDao),
+            saveLocalFileMetadataOverride = recordingDao,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1744,19 +1695,6 @@ class LibraryItemDetailViewModelTest {
         val ready = vm.uiState.value as Ready
         assertEquals(currentCoverUrl, ready.item.coverUrl)
         assertEquals(currentCoverUrl, recordingDao.lastUpsertedCoverUrl)
-    }
-
-    private class RecordingOverrideDao : com.riffle.core.database.LocalFileMetadataOverrideDao {
-        var lastUpsertedCoverUrl: String? = "UNSET"
-        override suspend fun upsert(entity: com.riffle.core.database.LocalFileMetadataOverrideEntity) {
-            lastUpsertedCoverUrl = entity.coverUrl
-        }
-        override fun observe(sourceId: String, sourceItemId: String): kotlinx.coroutines.flow.Flow<com.riffle.core.database.LocalFileMetadataOverrideEntity?> =
-            kotlinx.coroutines.flow.MutableStateFlow(null)
-        override suspend fun getForItems(sourceId: String, sourceItemIds: List<String>) =
-            emptyList<com.riffle.core.database.LocalFileMetadataOverrideEntity>()
-        override suspend fun getForItem(sourceId: String, sourceItemId: String): com.riffle.core.database.LocalFileMetadataOverrideEntity? = null
-        override suspend fun delete(sourceId: String, sourceItemId: String) {}
     }
 
     private object NonDownloadsCatalog : com.riffle.core.catalog.Catalog by NoopCatalog
@@ -1798,7 +1736,7 @@ class LibraryItemDetailViewModelTest {
     fun `importToDestination upserts uploaded item into Room under destination sourceId`() = runTest {
         val destinationSourceId = "abs-source-1"
         val absItemId = "abs-item-123"
-        val dao = RecordingLibraryItemDao()
+        val dao = RecordingWebSourceLibraryItemUpserter()
 
         val sourceCatalogItem = com.riffle.core.catalog.CatalogItem(
             id = knownItem.id,
@@ -1829,7 +1767,7 @@ class LibraryItemDetailViewModelTest {
         val vm = makeVm(
             repo = fakeRepo(knownItem),
             catalogRegistryOverride = registry,
-            webSourceLibraryItemUpserter = adaptingWebSourceLibraryItemUpserter(dao),
+            webSourceLibraryItemUpserter = dao,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1846,8 +1784,8 @@ class LibraryItemDetailViewModelTest {
 
         // The uploaded item must appear in Room under the ABS sourceId with the ABS item ID so the
         // "Unowned" filter can see it without waiting for the next full ABS library sync.
-        val upserted = dao.insertedItems.firstOrNull { it.sourceId == destinationSourceId }
-        assertTrue("Item was not upserted under destination sourceId", upserted != null)
+        val upserted = dao.upserts.firstOrNull { it.first == destinationSourceId }?.second
+        assertTrue(upserted != null, "Item was not upserted under destination sourceId")
         assertEquals(absItemId, upserted!!.id)
         assertEquals(knownItem.title, upserted.title)
     }
@@ -1855,7 +1793,7 @@ class LibraryItemDetailViewModelTest {
     @Test
     fun `importToDestination falls back to source item id when destinationItemId is null`() = runTest {
         val destinationSourceId = "abs-source-1"
-        val dao = RecordingLibraryItemDao()
+        val dao = RecordingWebSourceLibraryItemUpserter()
 
         val sourceCatalogItem = com.riffle.core.catalog.CatalogItem(
             id = knownItem.id,
@@ -1883,7 +1821,7 @@ class LibraryItemDetailViewModelTest {
         val vm = makeVm(
             repo = fakeRepo(knownItem),
             catalogRegistryOverride = registry,
-            webSourceLibraryItemUpserter = adaptingWebSourceLibraryItemUpserter(dao),
+            webSourceLibraryItemUpserter = dao,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1898,8 +1836,8 @@ class LibraryItemDetailViewModelTest {
         vm.importToDestination(destination, library)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        val upserted = dao.insertedItems.firstOrNull { it.sourceId == destinationSourceId }
-        assertTrue("Item was not upserted under destination sourceId", upserted != null)
+        val upserted = dao.upserts.firstOrNull { it.first == destinationSourceId }?.second
+        assertTrue(upserted != null, "Item was not upserted under destination sourceId")
         assertEquals(knownItem.id, upserted!!.id)
     }
 
@@ -2000,10 +1938,7 @@ class LibraryItemDetailViewModelTest {
                 if (sourceId == destinationSourceId) importCatalog else sourceCatalog
         }
 
-        val audiobookPositionStore = io.mockk.mockk<com.riffle.core.domain.AudiobookPositionStore>().also {
-            io.mockk.coEvery { it.load(any(), any()) } returns null
-        }
-        val vm = makeVm(repo = fakeRepo(audiobookItem), catalogRegistryOverride = registry, audiobookPositionStore = audiobookPositionStore)
+        val vm = makeVm(repo = fakeRepo(audiobookItem), catalogRegistryOverride = registry, audiobookPositionStore = NoopAudiobookPositionStore())
         backgroundScope.launch { vm.uiState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -2013,48 +1948,8 @@ class LibraryItemDetailViewModelTest {
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertFalse("getItem() must not be called for hasAudio=true items — the EPUB endpoint returns stale format", getItemCalled)
+        assertFalse(getItemCalled, "getItem() must not be called for hasAudio=true items — the EPUB endpoint returns stale format")
         assertEquals(BookImportState.Completed, vm.bookImportState.value)
     }
 
-    private object NoopLibraryItemDao : LibraryItemDao {
-        override fun observeByLibraryId(sourceId: String, libraryId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override suspend fun listByLibraryId(sourceId: String, libraryId: String) = emptyList<LibraryItemEntity>()
-        override fun observeBySource(sourceId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override fun observeUngroupedByLibraryId(sourceId: String, libraryId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override suspend fun upsertAll(items: List<LibraryItemEntity>) = Unit
-        override suspend fun insertOrIgnore(items: List<LibraryItemEntity>) = Unit
-        override suspend fun updateMetadata(sourceId: String, id: String, libraryId: String, title: String, author: String, coverUrl: String?, ebookFileIno: String?, ebookFormat: String, hasAudio: Boolean, audioDurationSec: Double, description: String?, seriesName: String?, publishedYear: String?, genres: String, publisher: String?, language: String?, lastOpenedAt: Long?, addedAt: Long, isbn: String?, asin: String?, finishedAt: Long?, pageCount: Int?) = Unit
-        override suspend fun deleteByIds(sourceId: String, itemIds: List<String>) = Unit
-        override suspend fun idsForLibrary(sourceId: String, libraryId: String) = emptyList<String>()
-        override suspend fun getById(sourceId: String, itemId: String): LibraryItemEntity? = null
-        override suspend fun listByIds(sourceId: String, itemIds: List<String>) = emptyList<LibraryItemEntity>()
-        override fun observeById(sourceId: String, itemId: String) = flowOf<LibraryItemEntity?>(null)
-        override suspend fun findSourceIdForItem(itemId: String): String? = null
-        override suspend fun deleteByLibraryId(sourceId: String, libraryId: String) = Unit
-        override suspend fun deleteById(sourceId: String, itemId: String) = Unit
-        override fun observeInProgress(sourceId: String, libraryId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override fun observeFinished(sourceId: String, libraryId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override fun observeRecentlyAdded(sourceId: String, libraryId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override fun observeAllBooks(sourceId: String, libraryId: String) = flowOf(emptyList<LibraryItemEntity>())
-        override suspend fun updateLastOpenedAt(sourceId: String, itemId: String, timestamp: Long) = Unit
-        override suspend fun updateReadingProgress(sourceId: String, itemId: String, progress: Float) = Unit
-        override suspend fun updateReadingProgressStamped(sourceId: String, itemId: String, progress: Float, updatedAt: Long) = Unit
-        override suspend fun updateReadingProgressFromServer(sourceId: String, itemId: String, progress: Float, serverUpdatedAt: Long) = Unit
-        override suspend fun updateLibraryId(sourceId: String, itemId: String, libraryId: String) = Unit
-        override suspend fun updateFinishedAt(sourceId: String, itemId: String, finishedAt: Long?) = Unit
-        override suspend fun backfillPageCountFromMetricsCache() = Unit
-        override suspend fun updatePageCountIfNull(sourceId: String, itemId: String, pageCount: Int) = Unit
-        override suspend fun getLastOpenedAtMap(sourceId: String, libraryId: String) = emptyList<com.riffle.core.database.LastOpenedAtRow>()
-        override suspend fun getReadingProgressMap(sourceId: String, libraryId: String) = emptyList<com.riffle.core.database.ReadingProgressRow>()
-        override suspend fun listMatchableBySourceType(serverType: String) = emptyList<com.riffle.core.database.MatchableItemRow>()
-        override fun observeInProgressAllSources() = flowOf(emptyList<LibraryItemEntity>())
-        override fun observeAllSources() = flowOf(emptyList<LibraryItemEntity>())
-        override fun observeItemsMissingPageCount(ebookFormat: String) = flowOf(emptyList<LibraryItemEntity>())
-    }
-
-    private class RecordingLibraryItemDao : LibraryItemDao by NoopLibraryItemDao {
-        val insertedItems = mutableListOf<LibraryItemEntity>()
-        override suspend fun insertOrIgnore(items: List<LibraryItemEntity>) { insertedItems += items }
-    }
 }

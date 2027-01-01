@@ -1,4 +1,4 @@
-package com.riffle.app.feature.reader.cbz
+package com.riffle.feature.reader.ui
 
 import com.riffle.core.domain.comic.panel.PanelBoundaryLine
 import com.riffle.core.domain.comic.panel.PanelDetectionFailureType
@@ -6,30 +6,15 @@ import com.riffle.core.domain.comic.panel.PanelDetectionReport
 import com.riffle.core.domain.comic.panel.PanelRegion
 import com.riffle.core.domain.comic.panel.PanelReportRepository
 import com.riffle.core.domain.comic.panel.PanelSource
-import com.riffle.feature.reader.ui.PanelReportViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-@OptIn(ExperimentalCoroutinesApi::class)
-class PanelReportViewModelTest {
-
-    private val testDispatcher = StandardTestDispatcher()
-    private val testScope = TestScope(testDispatcher)
-
-    @Before fun setUp() { Dispatchers.setMain(testDispatcher) }
-    @After fun tearDown() { Dispatchers.resetMain() }
+class PanelReportViewModelBehaviorTest {
 
     @Test
     fun `setFailureType updates state`() = runTest {
@@ -70,7 +55,7 @@ class PanelReportViewModelTest {
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
         vm.submit()
-        testDispatcher.scheduler.advanceUntilIdle()
+        testScheduler.advanceUntilIdle()
         assertTrue(submitted)
         assertEquals("https://github.com/pkmetski/riffle/issues/1", vm.state.value.submittedIssueUrl)
     }
@@ -81,8 +66,10 @@ class PanelReportViewModelTest {
         vm.addDrawnPanel(10, 20, 110, 120)
         assertEquals(1, vm.state.value.drawnPanels.size)
         val p = vm.state.value.drawnPanels.first()
-        assertEquals(10, p.x); assertEquals(20, p.y)
-        assertEquals(100, p.width); assertEquals(100, p.height)
+        assertEquals(10, p.x)
+        assertEquals(20, p.y)
+        assertEquals(100, p.width)
+        assertEquals(100, p.height)
     }
 
     @Test
@@ -98,7 +85,7 @@ class PanelReportViewModelTest {
     @Test
     fun `addDrawnBoundary appends a boundary line`() = runTest {
         val vm = makeVm()
-        vm.addDrawnBoundary(0, 100, 799, 100)  // imageWidth=800 → max x = 799
+        vm.addDrawnBoundary(0, 100, 799, 100) // imageWidth=800 → max x = 799
         assertEquals(1, vm.state.value.drawnBoundaries.size)
         val b = vm.state.value.drawnBoundaries.first()
         assertEquals(PanelBoundaryLine(0, 100, 799, 100), b)
@@ -122,8 +109,8 @@ class PanelReportViewModelTest {
         )
         val vm = makeVm(panels = panels)
         vm.setFailureType(PanelDetectionFailureType.WrongPanelOrder)
-        vm.tapForOrder(ix = 150, iy = 50)  // inside panel 1
-        vm.tapForOrder(ix = 50, iy = 50)   // inside panel 0
+        vm.tapForOrder(ix = 150, iy = 50) // inside panel 1
+        vm.tapForOrder(ix = 50, iy = 50) // inside panel 0
         assertEquals(listOf(1, 0), vm.state.value.orderedPanelIndices)
     }
 
@@ -161,7 +148,7 @@ class PanelReportViewModelTest {
         vm.tapForOrder(ix = 100, iy = 50)
         vm.tapForOrder(ix = 50, iy = 50)
         vm.submit()
-        testDispatcher.scheduler.advanceUntilIdle()
+        testScheduler.advanceUntilIdle()
         assertEquals(listOf(1, 0), capturedReport?.expectedPanelOrder)
     }
 
@@ -208,7 +195,7 @@ class PanelReportViewModelTest {
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.MissedPanel)
         vm.submit()
-        testDispatcher.scheduler.advanceUntilIdle()
+        testScheduler.advanceUntilIdle()
         assertEquals("https://github.com/pkmetski/riffle/issues/1", vm.state.value.submittedIssueUrl)
         assertEquals(PanelDetectionFailureType.MissedPanel, vm.state.value.submittedForFailureType)
 
@@ -228,8 +215,8 @@ class PanelReportViewModelTest {
         )
         val vm = makeVm(panels = panels)
         vm.setFailureType(PanelDetectionFailureType.FalsePanel)
-        vm.toggleFalsePanel(ix = 50, iy = 50)   // inside panel 0
-        vm.toggleFalsePanel(ix = 150, iy = 50)  // inside panel 1
+        vm.toggleFalsePanel(ix = 50, iy = 50) // inside panel 0
+        vm.toggleFalsePanel(ix = 150, iy = 50) // inside panel 1
         assertEquals(setOf(0, 1), vm.state.value.falsePanelIndices)
     }
 
@@ -277,10 +264,10 @@ class PanelReportViewModelTest {
         )
         val vm = makeVm(panels = panels, repository = repo)
         vm.setFailureType(PanelDetectionFailureType.FalsePanel)
-        vm.toggleFalsePanel(ix = 50, iy = 50)   // panel 0
-        vm.toggleFalsePanel(ix = 150, iy = 50)  // panel 1
+        vm.toggleFalsePanel(ix = 50, iy = 50) // panel 0
+        vm.toggleFalsePanel(ix = 150, iy = 50) // panel 1
         vm.submit()
-        testDispatcher.scheduler.advanceUntilIdle()
+        testScheduler.advanceUntilIdle()
         assertEquals(listOf(0, 1), capturedReport?.falsePanelIndices)
     }
 
@@ -309,7 +296,7 @@ class PanelReportViewModelTest {
         val vm = makeVm(repository = repo)
         vm.setFailureType(PanelDetectionFailureType.FalsePanel)
         vm.submit()
-        testDispatcher.scheduler.advanceUntilIdle()
+        testScheduler.advanceUntilIdle()
         assertFalse(submitted)
         assertEquals("Mark at least one panel as false before submitting", vm.state.value.error)
     }
@@ -318,12 +305,12 @@ class PanelReportViewModelTest {
     fun `submit requires failure type`() = runTest {
         val vm = makeVm()
         vm.submit()
-        testDispatcher.scheduler.advanceUntilIdle()
+        testScheduler.advanceUntilIdle()
         assertFalse(vm.state.value.submitting)
         assertEquals("Select a failure type before submitting", vm.state.value.error)
     }
 
-    private fun makeVm(
+    private fun TestScope.makeVm(
         panels: List<PanelRegion> = emptyList(),
         repository: PanelReportRepository = object : PanelReportRepository {
             override suspend fun submit(r: PanelDetectionReport) =
@@ -339,6 +326,6 @@ class PanelReportViewModelTest {
         repository = repository,
         selectFailureTypeMessage = "Select a failure type before submitting",
         markFalsePanelMessage = "Mark at least one panel as false before submitting",
-        scope = testScope,
+        scope = this,
     )
 }
