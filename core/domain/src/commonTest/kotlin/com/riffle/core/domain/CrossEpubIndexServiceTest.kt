@@ -1,6 +1,5 @@
 package com.riffle.core.domain
 
-import com.riffle.core.common.sha256
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -19,14 +18,11 @@ class CrossEpubIndexServiceTest {
     )
 
     private val inputs = CrossEpubBuildInputs(
-        absChecksum = checksum("abs-v1"),
-        storytellerChecksum = checksum("st-v1"),
+        absChecksum = sha256("abs-v1".toByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, "0") },
+        storytellerChecksum = sha256("st-v1".toByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, "0") },
         absChaptersHtml = listOf("<html><body><p>Hello there.</p></body></html>"),
         storytellerChaptersHtml = listOf("<html><body><p>Hello there.</p></body></html>"),
     )
-
-    private fun checksum(label: String): String =
-        sha256(label.toByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, "0") }
 
     private class FakeStore : CrossEpubIndexStore {
         val rows = mutableMapOf<Pair<String, String>, Pair<String, Long>>()

@@ -1,8 +1,8 @@
 package com.riffle.feature.reader
 
-import com.fleeksoft.ksoup.Ksoup
-import com.riffle.core.domain.ksoupCountBodyChars
+import com.riffle.core.domain.countBodyChars
 import com.riffle.core.models.EmbeddedFigure
+import org.jsoup.Jsoup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -25,7 +25,7 @@ class FiguresInHtmlRangeTest {
               <p>The overall complexity of a system.</p>
             </body></html>
         """.trimIndent()
-        val total = ksoupCountBodyChars(Ksoup.parse(html).body())
+        val total = countBodyChars(Ksoup.parse(html).body())
         val figures = findEnclosedFiguresInHtml(html, 0, total)
         assertEquals(1, figures.size)
         assertEquals("image_rsrc2H6.jpg", figures.single().href)
@@ -80,7 +80,7 @@ class FiguresInHtmlRangeTest {
               <p>After</p>
             </body></html>
         """.trimIndent()
-        val total = ksoupCountBodyChars(Ksoup.parse(html).body())
+        val total = countBodyChars(Ksoup.parse(html).body())
         val figures = findEnclosedFiguresInHtml(html, 0, total)
         assertEquals(1, figures.size)
         assertNull(figures.single().href)
@@ -98,7 +98,7 @@ class FiguresInHtmlRangeTest {
               <p>After</p>
             </body></html>
         """.trimIndent()
-        val total = ksoupCountBodyChars(Ksoup.parse(html).body())
+        val total = countBodyChars(Ksoup.parse(html).body())
         val figures = findEnclosedFiguresInHtml(html, 0, total)
         assertEquals(1, figures.size)
         assertEquals("chart.png", figures.single().href)
@@ -132,8 +132,9 @@ class FiguresInHtmlRangeTest {
     // production DOM — not just a synthesized fragment. Loads OEBPS/part0006.xhtml from
     // src/jvmTest/resources/philosophy_ch2.xhtml.
     @Test
-    fun `real chapter HTML highlight over the equation captures image_rsrc2H6 as embeddedFigure`() {
-        val html = philosophyChapter2Html()
+    fun `real chapter HTML — highlight over the equation captures image_rsrc2H6 as embeddedFigure`() {
+        val html = javaClass.getResourceAsStream("/philosophy_ch2.xhtml")!!
+            .bufferedReader().readText()
         val body = Ksoup.parse(html).body()
         // Locate the enclosing paragraphs by their opening text — same anchoring the JS
         // selection tracker used before the walker fires.
@@ -159,7 +160,7 @@ class FiguresInHtmlRangeTest {
     // the actual snippet start and put the range's endpoint one char short of the image; the
     // regression here would silently reappear if anyone reverted to `progression * totalChars`.
     @Test
-    fun `on-device repro anchor plus walker finds image when progression is imprecise`() {
+    fun `on-device repro — anchor + walker finds image when progression is imprecise`() {
         val html = philosophyChapter2Html()
         val snippet = "characterize this in a crude mathematical way:\n\n\nThe overall complexity of a system"
         val textBefore = "ave much impact on the overall complexity of the system. To "

@@ -9,3 +9,4 @@ object KsoupSentenceSpanReader : SentenceSpanReader {
         return doc.select("span[id]").map { SentenceSpan(id = it.id(), text = it.text()) }
     }
 }
+
