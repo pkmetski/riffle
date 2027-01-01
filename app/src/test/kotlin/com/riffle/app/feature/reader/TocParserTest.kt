@@ -1,22 +1,38 @@
 package com.riffle.app.feature.reader
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.net.FakeUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.util.RelativeUrl
 import org.readium.r2.shared.util.Url
 
-@RunWith(AndroidJUnit4::class)
 class TocParserTest {
+
+    // Readium's Url(String) routes through android.net.Uri, which is unmocked under the stock
+    // (non-Robolectric) Android test stub jar this module uses. Build a RelativeUrl backed by
+    // android.net.FakeUri via Unsafe instead — the same JVM Url-fixture seam as
+    // HighlightsPublicationFactoryTest and EpubReaderViewModelHighlightsSourceTest.
+    @Suppress("UNCHECKED_CAST")
+    private fun relUrl(href: String): Url {
+        val unsafe = Class.forName("sun.misc.Unsafe")
+            .getDeclaredField("theUnsafe")
+            .also { it.isAccessible = true }
+            .get(null) as sun.misc.Unsafe
+        val url = unsafe.allocateInstance(RelativeUrl::class.java) as RelativeUrl
+        RelativeUrl::class.java.getDeclaredField("uri")
+            .also { it.isAccessible = true }
+            .set(url, FakeUri(href))
+        return url
+    }
 
     @Test
     fun flatLinksMapToFlatTocEntries() {
         val links = listOf(
-            Link(href = Url("chapter1.xhtml")!!, title = "Chapter 1"),
-            Link(href = Url("chapter2.xhtml")!!, title = "Chapter 2"),
-            Link(href = Url("chapter3.xhtml")!!, title = "Chapter 3"),
+            Link(href = relUrl("chapter1.xhtml"), title = "Chapter 1"),
+            Link(href = relUrl("chapter2.xhtml"), title = "Chapter 2"),
+            Link(href = relUrl("chapter3.xhtml"), title = "Chapter 3"),
         )
 
         val entries = links.toTocEntries()
@@ -32,13 +48,13 @@ class TocParserTest {
     fun nestedLinksMapToNestedTocEntries() {
         val links = listOf(
             Link(
-                href = Url("chapter1.xhtml")!!, title = "Chapter 1",
+                href = relUrl("chapter1.xhtml"), title = "Chapter 1",
                 children = listOf(
-                    Link(href = Url("chapter1.xhtml#s1")!!, title = "Section 1.1"),
-                    Link(href = Url("chapter1.xhtml#s2")!!, title = "Section 1.2"),
+                    Link(href = relUrl("chapter1.xhtml#s1"), title = "Section 1.1"),
+                    Link(href = relUrl("chapter1.xhtml#s2"), title = "Section 1.2"),
                 )
             ),
-            Link(href = Url("chapter2.xhtml")!!, title = "Chapter 2"),
+            Link(href = relUrl("chapter2.xhtml"), title = "Chapter 2"),
         )
 
         val entries = links.toTocEntries()
@@ -54,7 +70,7 @@ class TocParserTest {
     @Test
     fun linkWithoutTitleProducesBlankTitleEntry() {
         val links = listOf(
-            Link(href = Url("chapter1.xhtml")!!, title = null),
+            Link(href = relUrl("chapter1.xhtml"), title = null),
         )
 
         val entries = links.toTocEntries()
@@ -66,7 +82,7 @@ class TocParserTest {
 
     @Test
     fun hrefIsPreservedInTocEntry() {
-        val link = Link(href = Url("chapter3.xhtml")!!, title = "Chapter 3")
+        val link = Link(href = relUrl("chapter3.xhtml"), title = "Chapter 3")
 
         val entry = listOf(link).toTocEntries().first()
 
