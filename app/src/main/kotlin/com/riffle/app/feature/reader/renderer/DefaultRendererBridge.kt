@@ -19,7 +19,7 @@ import com.riffle.app.feature.reader.readaloudReserveApplyJs
 import com.riffle.app.feature.reader.readaloudReserveInjectionJs
 import com.riffle.app.feature.reader.readiumDecorationTemplatesRegisterJs
 import com.riffle.app.feature.reader.resolveSelectionSentenceJs
-import com.riffle.app.feature.reader.typographyOverrideInjectionJs
+import com.riffle.feature.reader.TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT
 import java.net.URLDecoder
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.publication.Link
@@ -62,7 +62,7 @@ internal class DefaultRendererBridge(
     }
 
     override suspend fun applyTypographyOverride() {
-        fragment?.evaluateJavascript(typographyOverrideInjectionJs())
+        fragment?.evaluateJavascript(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT)
     }
 
     override suspend fun applyReadaloudReserve(reservePx: Int) {
@@ -301,7 +301,7 @@ internal class DefaultRendererBridge(
             ),
             RendererCapability(
                 id = CapabilityId.TypographyOverride,
-                installScript = { typographyOverrideInjectionJs() },
+                installScript = { TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT },
             ),
             RendererCapability(
                 id = CapabilityId.FootnoteAnchorBridge,

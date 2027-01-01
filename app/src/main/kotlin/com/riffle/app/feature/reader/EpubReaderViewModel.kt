@@ -13,6 +13,11 @@ import com.riffle.feature.reader.PositionSaveCoordinator
 import com.riffle.feature.reader.ProgressFlushScope
 import com.riffle.feature.reader.RailSegment
 import com.riffle.feature.reader.ReaderStateHolder
+import com.riffle.feature.reader.bookmarkRailPosition
+import com.riffle.feature.reader.buildEpubBookmarkTitle
+import com.riffle.feature.reader.buildRailSegments
+import com.riffle.feature.reader.findActiveSegmentIndex
+import com.riffle.feature.reader.weightSegmentsByChapterLength
 import com.riffle.feature.reader.ReaderSyncFactory
 import com.riffle.feature.reader.VolumeNavEvent
 

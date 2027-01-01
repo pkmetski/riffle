@@ -1,10 +1,9 @@
-package com.riffle.app.feature.reader
+package com.riffle.feature.reader
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 /**
  * The audiobook-anchor rule of ADR 0031: the narrated **fragment** is the pivot; the **page**
@@ -33,18 +32,18 @@ class ReadaloudAudioAnchorTest {
     }
 
     @Test
-    fun `active readaloud with no fragment yet (race) skips — never writes the page-top`() {
+    fun `active readaloud with no fragment yet race skips — never writes the page-top`() {
         var pageConsulted = false
         val s = ReadaloudAudioAnchor.audiobookSeconds(
             activeFragment = null, readaloudOpen = true,
             fragmentSeconds = { 0.0 }, pageSeconds = { pageConsulted = true; 9110.0 },
         )
-        assertNull("the transient null-fragment race must not write", s)
-        assertFalse("the page coordinate must NOT even be evaluated during active readaloud", pageConsulted)
+        assertNull(s, "the transient null-fragment race must not write")
+        assertFalse(pageConsulted, "the page coordinate must NOT even be evaluated during active readaloud")
     }
 
     @Test
-    fun `silent reading (no readaloud) anchors on the page-top sentence`() {
+    fun `silent reading without readaloud anchors on the page-top sentence`() {
         val s = ReadaloudAudioAnchor.audiobookSeconds(
             activeFragment = null, readaloudOpen = false, parkedFragment = null,
             fragmentSeconds = { 9160.0 }, pageSeconds = { 9110.0 },
@@ -53,7 +52,7 @@ class ReadaloudAudioAnchorTest {
     }
 
     @Test
-    fun `parked on the readaloud-stop sentence uses that sentence, not the page-top (ADR 0031)`() {
+    fun `parked on the readaloud-stop sentence uses that sentence not the page-top per ADR 0031`() {
         // After readaloud closes mid-page, the reader is still on that page. Without the park, the
         // silent-reading fallback would re-derive the PAGE-TOP sentence (9110) and regress the audiobook
         // below where readaloud actually stopped (9160). Parked → the exact stopped sentence wins.
@@ -64,11 +63,11 @@ class ReadaloudAudioAnchorTest {
             pageSeconds = { pageConsulted = true; 9110.0 },
         )
         assertEquals(9160.0, s!!, 0.0001)
-        assertFalse("must not fall back to the page while parked on a precise sentence", pageConsulted)
+        assertFalse(pageConsulted, "must not fall back to the page while parked on a precise sentence")
     }
 
     @Test
-    fun `an active fragment still wins over a parked one (live narration leads)`() {
+    fun `an active fragment still wins over a parked one — live narration leads`() {
         val s = ReadaloudAudioAnchor.audiobookSeconds(
             activeFragment = "ch#live", readaloudOpen = true, parkedFragment = "ch#s48",
             fragmentSeconds = { if (it == "ch#live") 200.0 else 9160.0 }, pageSeconds = { 0.0 },
@@ -86,7 +85,7 @@ class ReadaloudAudioAnchorTest {
     }
 
     @Test
-    fun `a present fragment never consults the page (no page round-trip while narrating)`() {
+    fun `a present fragment never consults the page — no page round-trip while narrating`() {
         var pageConsulted = false
         ReadaloudAudioAnchor.audiobookSeconds(
             activeFragment = "ch#s1", readaloudOpen = true,

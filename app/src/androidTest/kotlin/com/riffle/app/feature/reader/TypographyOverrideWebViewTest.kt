@@ -1,5 +1,7 @@
 package com.riffle.app.feature.reader
 
+import com.riffle.feature.reader.TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT
+
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -44,7 +46,7 @@ class TypographyOverrideWebViewTest {
         withWebViewFixture(hostileSboFixture) { webView ->
             // No --USER__lineHeight on :root → gate doesn't match → override inert →
             // publisher's 125% must win.
-            webView.evalSync(typographyOverrideInjectionJs())
+            webView.evalSync(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT)
             val lineHeightPx = webView.evalSync(
                 "window.getComputedStyle(document.getElementById('target')).lineHeight"
             ).toCssPx()
@@ -65,7 +67,7 @@ class TypographyOverrideWebViewTest {
             // specificity (1,0,1) beats anything Readium can do at `body` level with !important
             // (cascade per-element ignores body !important when <p> has its own rule).
             webView.evalSync("document.documentElement.style.setProperty('--USER__lineHeight', '1.8')")
-            webView.evalSync(typographyOverrideInjectionJs())
+            webView.evalSync(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT)
             val lineHeightPx = webView.evalSync(
                 "window.getComputedStyle(document.getElementById('target')).lineHeight"
             ).toCssPx()
@@ -83,7 +85,7 @@ class TypographyOverrideWebViewTest {
     fun overrideWinsForJustifyText() {
         withWebViewFixture(hostileSboFixture) { webView ->
             webView.evalSync("document.documentElement.style.setProperty('--USER__textAlign', 'justify')")
-            webView.evalSync(typographyOverrideInjectionJs())
+            webView.evalSync(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT)
             val textAlign = webView.evalSync(
                 "window.getComputedStyle(document.getElementById('target')).textAlign"
             ).trim('"')
@@ -94,7 +96,7 @@ class TypographyOverrideWebViewTest {
     @Test
     fun overrideIsInertForTextAlignWhenUserVariableIsNotSet() {
         withWebViewFixture(hostileSboFixture) { webView ->
-            webView.evalSync(typographyOverrideInjectionJs())
+            webView.evalSync(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT)
             val textAlign = webView.evalSync(
                 "window.getComputedStyle(document.getElementById('target')).textAlign"
             ).trim('"')
@@ -113,7 +115,7 @@ class TypographyOverrideWebViewTest {
         withWebViewFixture(hostileSboFixture) { webView ->
             webView.evalSync("document.documentElement.style.setProperty('--RS__pageGutter', '20px')")
             webView.evalSync("document.documentElement.style.setProperty('--USER__pageMargins', '2')")
-            webView.evalSync(typographyOverrideInjectionJs())
+            webView.evalSync(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT)
             val paddingTop = webView.evalSync(
                 "window.getComputedStyle(document.documentElement).paddingTop"
             ).toCssPx()
@@ -128,7 +130,7 @@ class TypographyOverrideWebViewTest {
     @Test
     fun repeatedInjectionDoesNotAccumulateStyleElements() {
         withWebViewFixture(hostileSboFixture) { webView ->
-            repeat(5) { webView.evalSync(typographyOverrideInjectionJs()) }
+            repeat(5) { webView.evalSync(TYPOGRAPHY_OVERRIDE_INSTALL_SCRIPT) }
             val count = webView.evalSync(
                 "document.querySelectorAll('#riffle-typography-override').length.toString()"
             ).trim('"').toInt()
