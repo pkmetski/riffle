@@ -1,9 +1,9 @@
 package com.riffle.feature.library
 
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.DispatcherProvider
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.TokenStorage
 import com.riffle.core.models.Collection
@@ -12,6 +12,7 @@ import com.riffle.core.models.Library
 import com.riffle.core.models.LibraryItem
 import com.riffle.core.models.Series
 import com.riffle.core.models.Source
+import com.riffle.core.models.SourceUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +31,8 @@ import kotlin.test.assertEquals
 /**
  * The expanded "See all" section screen must apply the same offline filter as the collapsed
  * shelf — otherwise tapping "+N more" offline reveals items that are not available offline and
- * cannot be opened. Regression for the in-progress "X more" offline leak.
+ * cannot be opened. "Offline" is now per-source: the active source that owns this library being
+ * unreachable (server down / captive portal), folded with device transport by the observer.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibrarySectionViewModelOfflineTest {
@@ -40,13 +42,14 @@ class LibrarySectionViewModelOfflineTest {
     @BeforeTest fun setUp() { Dispatchers.setMain(testDispatcher) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
-    // One flow per section source so each test can drive exactly the section type it builds a VM for,
-    // proving the offline filter is applied uniformly regardless of section type.
     private val sectionFlow = MutableStateFlow<List<LibraryItem>>(emptyList())
 
-    private class FakeConnectivityObserver(online: Boolean = true) : ConnectivityObserver {
-        val state = MutableStateFlow(online)
-        override val isOnline: StateFlow<Boolean> = state
+    private class FakeReachabilityObserver(reachable: Boolean = true) : SourceReachabilityObserver {
+        val state = MutableStateFlow(reachable)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(!reachable)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private fun fakeObserver(): LibraryObserver = object : LibraryObserver {
@@ -70,9 +73,17 @@ class LibrarySectionViewModelOfflineTest {
         override suspend fun getSeriesIdForItem(sourceId: String, itemId: String): String? = null
     }
 
-    private val noOpSourceRepo = object : SourceRepository {
-        override fun observeAll(): Flow<List<Source>> = MutableStateFlow(emptyList())
-        override suspend fun getActive(): Source? = null
+    private val activeSource = Source(
+        id = "s1",
+        url = SourceUrl.parse("https://s1.example.com")!!,
+        isActive = true,
+        insecureConnectionAllowed = false,
+        username = "",
+    )
+
+    private val activeSourceRepo = object : SourceRepository {
+        override fun observeAll(): Flow<List<Source>> = MutableStateFlow(listOf(activeSource))
+        override suspend fun getActive(): Source = activeSource
         override suspend fun commit(pending: com.riffle.core.domain.PendingSource, hiddenLibraryIds: Set<String>): com.riffle.core.domain.CommitSourceResult =
             throw UnsupportedOperationException()
         override suspend fun setActive(sourceId: String) {}
@@ -88,18 +99,18 @@ class LibrarySectionViewModelOfflineTest {
 
     private fun makeVm(
         sectionType: LibrarySectionType = LibrarySectionType.IN_PROGRESS,
-        connectivityObserver: ConnectivityObserver = FakeConnectivityObserver(),
+        reachabilityObserver: SourceReachabilityObserver = FakeReachabilityObserver(),
         downloadedIds: Set<String> = emptySet(),
     ) = LibrarySectionViewModel(
         libraryId = "lib-1",
         sectionType = sectionType,
         libraryObserver = fakeObserver(),
-        sourceRepository = noOpSourceRepo,
+        sourceRepository = activeSourceRepo,
         tokenStorage = noOpTokenStorage,
         offlineAvailability = object : LibraryItemOfflineAvailability {
             override fun isAvailableOffline(item: LibraryItem): Boolean = item.id in downloadedIds
         },
-        connectivityObserver = connectivityObserver,
+        reachabilityObserver = reachabilityObserver,
         dispatchers = object : DispatcherProvider {
             override val main = testDispatcher
             override val mainImmediate = testDispatcher
@@ -115,7 +126,7 @@ class LibrarySectionViewModelOfflineTest {
 
     @Test
     fun whenOnlineAllInProgressItemsAreReturned() = runTest {
-        val vm = makeVm(connectivityObserver = FakeConnectivityObserver(online = true))
+        val vm = makeVm(reachabilityObserver = FakeReachabilityObserver(reachable = true))
         backgroundScope.launch { vm.items.collect {} }
         sectionFlow.value = listOf(item("a"), item("b"), item("c"))
         testDispatcher.scheduler.advanceUntilIdle()
@@ -124,7 +135,7 @@ class LibrarySectionViewModelOfflineTest {
 
     @Test
     fun whenOfflineOnlyLocallyAvailableItemsAreReturned() = runTest {
-        val vm = makeVm(connectivityObserver = FakeConnectivityObserver(online = false), downloadedIds = setOf("a"))
+        val vm = makeVm(reachabilityObserver = FakeReachabilityObserver(reachable = false), downloadedIds = setOf("a"))
         backgroundScope.launch { vm.items.collect {} }
         sectionFlow.value = listOf(item("a"), item("b"), item("c"))
         testDispatcher.scheduler.advanceUntilIdle()
@@ -133,7 +144,7 @@ class LibrarySectionViewModelOfflineTest {
 
     @Test
     fun whenOfflineAndNothingDownloadedTheListIsEmpty() = runTest {
-        val vm = makeVm(connectivityObserver = FakeConnectivityObserver(online = false))
+        val vm = makeVm(reachabilityObserver = FakeReachabilityObserver(reachable = false))
         backgroundScope.launch { vm.items.collect {} }
         sectionFlow.value = listOf(item("a"), item("b"))
         testDispatcher.scheduler.advanceUntilIdle()
@@ -142,20 +153,18 @@ class LibrarySectionViewModelOfflineTest {
 
     @Test
     fun itemsRefilterWhenConnectivityChangesFromOfflineToOnline() = runTest {
-        val connectivity = FakeConnectivityObserver(online = false)
-        val vm = makeVm(connectivityObserver = connectivity, downloadedIds = setOf("a"))
+        val reachability = FakeReachabilityObserver(reachable = false)
+        val vm = makeVm(reachabilityObserver = reachability, downloadedIds = setOf("a"))
         backgroundScope.launch { vm.items.collect {} }
         sectionFlow.value = listOf(item("a"), item("b"))
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(item("a")), vm.items.value)
 
-        connectivity.state.value = true
+        reachability.state.value = true
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(item("a"), item("b")), vm.items.value)
     }
 
-    // The offline filter must apply to every expanded section, not just In Progress — the "See all"
-    // screen is reached from Finished, Recently added and All books too, and from web-source browse.
     @Test
     fun offlineFilterAppliesToEverySectionTypeThatExpands() = runTest {
         val expandableSections = listOf(
@@ -168,7 +177,7 @@ class LibrarySectionViewModelOfflineTest {
             sectionFlow.value = emptyList()
             val vm = makeVm(
                 sectionType = sectionType,
-                connectivityObserver = FakeConnectivityObserver(online = false),
+                reachabilityObserver = FakeReachabilityObserver(reachable = false),
                 downloadedIds = setOf("a"),
             )
             backgroundScope.launch { vm.items.collect {} }

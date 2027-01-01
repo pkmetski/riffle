@@ -43,7 +43,7 @@ class FilteredBooksRenderTest {
         sourceRepository = FilteredBooksFakes.sourceRepository(),
         tokenStorage = FilteredBooksFakes.tokenStorage(),
         offlineAvailability = FilteredBooksFakes.offlineAvailability(offlineItemIds),
-        connectivityObserver = FilteredBooksFakes.connectivityObserver(online),
+        reachabilityObserver = FilteredBooksFakes.reachabilityObserver(online),
         readaloudLinkRepository = FilteredBooksFakes.readaloudLinkRepository(),
     )
 

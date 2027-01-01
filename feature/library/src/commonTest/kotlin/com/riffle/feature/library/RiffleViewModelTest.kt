@@ -3,11 +3,11 @@ package com.riffle.feature.library
 import com.riffle.core.domain.AnnotatedBook
 import com.riffle.core.domain.AnnotationsLibraryRepository
 import com.riffle.core.domain.CommitSourceResult
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.PendingSource
 import com.riffle.core.domain.SourceAuthState
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.ToReadRepository
 import com.riffle.core.domain.TokenStorage
@@ -140,31 +140,30 @@ class RiffleViewModelTest {
 
     // endregion
 
-    // region Offline
+    // region Offline — projection of SourceReachabilityObserver onto the home sections
 
     @Test
-    fun isOfflineFalseWhenConnected() = runTest(dispatcher) {
-        val connectivity = FakeConnectivityObserver(online = true)
-        val vm = makeViewModel(connectivity = connectivity)
+    fun isOfflineFalseWhenAllSourcesReachable() = runTest(dispatcher) {
+        val vm = makeViewModel(reachabilityObserver = FakeReachabilityObserver(anyUnreachable = false))
         advanceTimeBy(1)
         assertFalse(vm.isOffline.first())
         vm.viewModelScope.cancel()
     }
 
     @Test
-    fun isOfflineTrueWhenDisconnected() = runTest(dispatcher) {
-        val connectivity = FakeConnectivityObserver(online = false)
-        val vm = makeViewModel(connectivity = connectivity)
+    fun isOfflineTrueWhenReachabilityObserverReportsUnreachable() = runTest(dispatcher) {
+        // Covers both "device transport down" and "a source's server is unreachable" — the
+        // observer folds transport into anyUnreachable, so the VM reads a single signal.
+        val vm = makeViewModel(reachabilityObserver = FakeReachabilityObserver(anyUnreachable = true))
         advanceUntilIdle()
         assertTrue(vm.isOffline.first())
+        vm.viewModelScope.cancel()
     }
 
     @Test
     fun inProgressShowsOnlyLocallyAvailableItemsWhenOffline() = runTest(dispatcher) {
-        // Regression: when offline, Riffle hub must show locally-cached items regardless of
-        // readingProgress. Previously the hub showed in-progress items (0 < progress < 0.99),
-        // causing cached items with readingProgress=0.0 to be invisible even though they could
-        // be read. The offline switch now uses observeAllLibraryItemsAllSources() filtered by
+        // When offline, Riffle hub must show locally-cached items regardless of readingProgress:
+        // the offline switch uses observeAllLibraryItemsAllSources() filtered by
         // offlineAvailability.isAvailableOffline(), so only truly local items appear.
         val available = libraryItem("available", "src1")
         val unavailable = libraryItem("unavailable", "src2")
@@ -172,28 +171,29 @@ class RiffleViewModelTest {
         val observer = fakeObserver(allItemsAllSources = MutableStateFlow(allItems))
         val vm = makeViewModel(
             libraryObserver = observer,
-            connectivity = FakeConnectivityObserver(online = false),
+            reachabilityObserver = FakeReachabilityObserver(anyUnreachable = true),
             offlineAvailability = SelectiveOfflineAvailability(setOf("available")),
         )
         advanceUntilIdle()
         assertEquals(listOf("available"), vm.inProgress.first().map { it.id })
+        vm.viewModelScope.cancel()
     }
 
     @Test
     fun inProgressShowsCachedItemWithZeroProgressWhenOffline() = runTest(dispatcher) {
-        // Regression (#source-offline-display-bug): an EPUB cached locally but never opened has
-        // readingProgress=0.0 and was excluded by the in-progress SQL filter (> 0.0 AND < 0.99).
-        // When offline the hub must surface it because the user CAN read it.
+        // An EPUB cached locally but never opened has readingProgress=0.0 and is excluded by the
+        // in-progress SQL filter; when offline the hub must surface it because the user CAN read it.
         val cached = libraryItem("cached-unread", "src1", readingProgress = 0.0f)
         val uncached = libraryItem("uncached", "src1", readingProgress = 0.3f)
         val observer = fakeObserver(allItemsAllSources = MutableStateFlow(listOf(cached, uncached)))
         val vm = makeViewModel(
             libraryObserver = observer,
-            connectivity = FakeConnectivityObserver(online = false),
+            reachabilityObserver = FakeReachabilityObserver(anyUnreachable = true),
             offlineAvailability = SelectiveOfflineAvailability(setOf("cached-unread")),
         )
         advanceUntilIdle()
         assertEquals(listOf("cached-unread"), vm.inProgress.first().map { it.id })
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -202,7 +202,7 @@ class RiffleViewModelTest {
         val observer = fakeObserver(inProgressAllSources = MutableStateFlow(items))
         val vm = makeViewModel(
             libraryObserver = observer,
-            connectivity = FakeConnectivityObserver(online = true),
+            reachabilityObserver = FakeReachabilityObserver(anyUnreachable = false),
         )
         advanceTimeBy(1)
         assertEquals(listOf("A", "B"), vm.inProgress.first().map { it.id })
@@ -216,18 +216,17 @@ class RiffleViewModelTest {
         val observer = fakeObserver(continueSeriesAllSources = MutableStateFlow(items))
         val vm = makeViewModel(
             libraryObserver = observer,
-            connectivity = FakeConnectivityObserver(online = false),
+            reachabilityObserver = FakeReachabilityObserver(anyUnreachable = true),
         )
         advanceUntilIdle()
         assertTrue(vm.continueSeries.first().isEmpty())
+        vm.viewModelScope.cancel()
     }
 
     @Test
     fun toReadShowsItemsWhenOffline() = runTest(dispatcher) {
         // toRead is not gated on connectivity: the to-read list is stored locally and should
         // always be visible so the user knows what to queue for download, even without network.
-        // This pins the intentional removal of the offline filter from the toRead section —
-        // items must appear even when offline=true regardless of offlineAvailability.
         val absSource = source("s1", type = SourceType.ABS)
         val library = Library(id = "lib-s1", name = "Library", mediaType = "book", isUnsupported = false)
         val item = libraryItem("book1", "s1")
@@ -247,241 +246,38 @@ class RiffleViewModelTest {
         val vm = makeViewModel(
             libraryObserver = observer,
             sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = false),
+            reachabilityObserver = FakeReachabilityObserver(anyUnreachable = true),
             toReadRepository = toReadRepo,
             offlineAvailability = AlwaysUnavailableOfflineAvailability,
         )
         advanceUntilIdle()
         assertEquals(listOf("book1"), vm.toRead.first().map { it.id }, "toRead must show items when offline")
-    }
-
-    @Test
-    fun isOfflineTrueWhenRefreshFails() = runTest(dispatcher) {
-        // Regression: RiffleViewModel was connectivity-only; a server failure while connected
-        // (refreshForSource returns false) must also set isOffline = true.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val observer = fakeObserver(librariesBySourceId = mapOf("abs-1" to listOf(library)))
-        val sourceRepo = FakeMultiSourceRepository(listOf(absSource))
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = sourceRepo,
-            connectivity = FakeConnectivityObserver(online = true),
-            toReadRepository = FailingToReadRepository(),
-        )
-        // advanceTimeBy(1) runs all t=0 initial tasks (refresh chain, first retry) and stops
-        // before the t=10s polling delay. advanceUntilIdle() would spin forever here because the
-        // polling loop schedules an infinite sequence of delay(10s)+retryFail tasks.
-        advanceTimeBy(1)
-        assertTrue(vm.isOffline.first(), "isOffline must be true when a source refresh fails")
         vm.viewModelScope.cancel()
     }
 
     @Test
-    fun inProgressFiltersToOfflineAvailableWhenNetworkUnreachable() = runTest(dispatcher) {
-        // After the refreshForSource fix, refreshForSource returns false ONLY for genuine network
-        // failures (CatalogException.Offline / NetworkResult.Offline), not for 403 or parse errors.
-        // So _failedSourceIds being non-empty means the server is genuinely unreachable — items
-        // cannot be streamed — and inProgress must filter to locally available items, even if the
-        // connectivity observer is stuck at true (Android 13 dropped-onLost bug).
+    fun inProgressFiltersToOfflineAvailableWhenSourceUnreachable() = runTest(dispatcher) {
+        // The reachability observer reports a source unreachable (captive portal / server down)
+        // even though the device transport claims online — items cannot be streamed, so inProgress
+        // must filter to locally available items. The VM reads only the observer's folded signal.
         val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
         val cached = libraryItem("cached", "abs-1")
         val uncached = libraryItem("uncached", "abs-1")
         val allItems = MutableStateFlow(listOf(cached, uncached))
-        val observer = fakeObserver(
-            librariesBySourceId = mapOf("abs-1" to listOf(library)),
-            allItemsAllSources = allItems,
-        )
+        val observer = fakeObserver(allItemsAllSources = allItems)
         val vm = makeViewModel(
             libraryObserver = observer,
             sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = true),
-            toReadRepository = FailingToReadRepository(),
+            reachabilityObserver = FakeReachabilityObserver(anyUnreachable = true),
             offlineAvailability = SelectiveOfflineAvailability(setOf("cached")),
-        )
-        // See isOfflineTrueWhenRefreshFails for why advanceTimeBy(1) not advanceUntilIdle().
-        advanceTimeBy(1)
-        assertTrue(vm.isOffline.first(), "banner must show when network is unreachable")
-        assertEquals(
-            listOf("cached"),
-            vm.inProgress.first().map { it.id },
-            "inProgress must filter to offline-available items when server is unreachable",
-        )
-        vm.viewModelScope.cancel()
-    }
-
-    @Test
-    fun inProgressSwitchesToOfflinePathViaFailedSourcesEvenWhenConnectivityObserverStuck() = runTest(dispatcher) {
-        // Regression: on Android 13+, the onLost callback can be dropped, leaving
-        // connectivityObserver.isOnline stuck at true. Before this fix, inProgress gated directly
-        // on isOnline, so it never switched to the offline path even after _failedSourceIds was
-        // populated (e.g., by switching sources). Now inProgress gates on the combined isOffline
-        // StateFlow — the offline path activates via either signal.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val cached = libraryItem("cached", "abs-1")
-        val uncached = libraryItem("uncached", "abs-1")
-        val allItems = MutableStateFlow(listOf(cached, uncached))
-        val observer = fakeObserver(
-            librariesBySourceId = mapOf("abs-1" to listOf(library)),
-            allItemsAllSources = allItems,
-        )
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = true),  // stuck at true (Android 13 bug)
-            toReadRepository = FailingToReadRepository(),             // network unreachable
-            offlineAvailability = SelectiveOfflineAvailability(setOf("cached")),
-        )
-        advanceTimeBy(1)
-        assertEquals(
-            listOf("cached"),
-            vm.inProgress.first().map { it.id },
-            "inProgress must show only offline-available items when network is unreachable, " +
-                "regardless of what connectivityObserver.isOnline reports",
-        )
-        vm.viewModelScope.cancel()
-    }
-
-    @Test
-    fun isOfflineFalseAfterSuccessfulRefresh() = runTest(dispatcher) {
-        // A successful refresh with connectivity up must keep isOffline = false.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val observer = fakeObserver(librariesBySourceId = mapOf("abs-1" to listOf(library)))
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = true),
-            toReadRepository = FakeToReadRepository(),
-        )
-        advanceTimeBy(1)
-        assertFalse(vm.isOffline.first(), "isOffline must remain false when connected and refresh succeeds")
-        vm.viewModelScope.cancel()
-    }
-
-    @Test
-    fun isOfflineClearsOnReconnect() = runTest(dispatcher) {
-        // Regression: RiffleViewModel had no retry on reconnect, so once _failedSourceIds was set
-        // it only cleared on a source DB change (rare). On offline→online transition the banner
-        // must self-heal by retrying refreshForSource for every previously-failing source.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val observer = fakeObserver(librariesBySourceId = mapOf("abs-1" to listOf(library)))
-        val toReadRepo = ToggleableToReadRepository(initialSuccess = false)
-        val connectivity = MutableFakeConnectivityObserver(initial = false)
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = connectivity,
-            toReadRepository = toReadRepo,
         )
         advanceUntilIdle()
-        assertTrue(vm.isOffline.first(), "isOffline must be true when offline and refresh fails")
-
-        toReadRepo.succeeds = true
-        connectivity.setOnline(true)
-        advanceTimeBy(1)
-
-        assertFalse(vm.isOffline.first(), "isOffline must clear when connectivity is restored and retry succeeds")
-        vm.viewModelScope.cancel()
-    }
-
-    @Test
-    fun isOfflinePollRetryClearsFailureWhenRefreshEventuallySucceeds() = runTest(dispatcher) {
-        // Regression: without the polling retry loop, a failed refresh while online would leave the
-        // banner permanently until a source DB change. The polling loop must retry every 10s and
-        // clear _failedSourceIds when the server becomes reachable again.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val observer = fakeObserver(librariesBySourceId = mapOf("abs-1" to listOf(library)))
-        val toReadRepo = ToggleableToReadRepository(initialSuccess = false)
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = true),
-            toReadRepository = toReadRepo,
+        assertTrue(vm.isOffline.first(), "banner must show when a source is unreachable")
+        assertEquals(
+            listOf("cached"),
+            vm.inProgress.first().map { it.id },
+            "inProgress must filter to offline-available items when the source is unreachable",
         )
-        // See isOfflineTrueWhenRefreshFails for why advanceTimeBy(1) not advanceUntilIdle().
-        advanceTimeBy(1)
-        assertTrue(vm.isOffline.first(), "isOffline must be true after initial failing refresh")
-
-        toReadRepo.succeeds = true
-        advanceTimeBy(RiffleViewModel.FAILED_REFRESH_RETRY_INTERVAL_MS + 1)
-
-        assertFalse(vm.isOffline.first(), "isOffline must clear after poll retry succeeds")
-        vm.viewModelScope.cancel()
-    }
-
-    @Test
-    fun isOfflineDetectedByProbeWhenConnectivityObserverIsStuck() = runTest(dispatcher) {
-        // Samsung One UI / Android 17 airplane-mode scenario: the OS drops `onLost` for every
-        // network but keeps the `activeNetwork` handle alive with NET_CAPABILITY_INTERNET=true,
-        // so `connectivityObserver.isOnline` stays stuck at true even in airplane mode.
-        // The initial refresh at ViewModel creation succeeds (the user was online then).
-        // After CONNECTIVITY_PROBE_INTERVAL_MS, the periodic probe fires; `refreshForSource`
-        // fails (connection refused in airplane mode), `_failedSourceIds` is populated, and
-        // `isOffline` flips to true — despite the stuck connectivity observer.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val observer = fakeObserver(librariesBySourceId = mapOf("abs-1" to listOf(library)))
-        val toReadRepo = ToggleableToReadRepository(initialSuccess = true)
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = true), // stuck at true (Samsung bug)
-            toReadRepository = toReadRepo,
-        )
-        // Initial refresh succeeds — isOffline must be false.
-        advanceTimeBy(1)
-        assertFalse(vm.isOffline.first(), "isOffline must be false when initial refresh succeeds")
-
-        // Device goes into airplane mode but Samsung keeps the network handle alive.
-        // Server becomes unreachable (connection refused).
-        toReadRepo.succeeds = false
-
-        // Probe fires after CONNECTIVITY_PROBE_INTERVAL_MS; refreshForSource fails →
-        // _failedSourceIds populated → isOffline must flip to true.
-        advanceTimeBy(RiffleViewModel.CONNECTIVITY_PROBE_INTERVAL_MS + 1)
-        assertTrue(
-            vm.isOffline.first(),
-            "isOffline must flip to true after probe detects server unreachable, " +
-                "even when connectivityObserver.isOnline is stuck at true",
-        )
-        vm.viewModelScope.cancel()
-    }
-
-    @Test
-    fun isOfflineClearsWhenLibraryReEmitsAndRefreshSucceeds() = runTest(dispatcher) {
-        // Regression: with a single _refreshFailed Boolean, a failed refresh sets the flag but a
-        // subsequent successful library re-emit never cleared it — the offline banner stuck
-        // permanently. The fix uses a per-source Set so clearing one source's entry doesn't affect
-        // others, and the inner collectLatest resets the source's entry before each re-refresh.
-        val absSource = source("abs-1", type = SourceType.ABS)
-        val library = Library(id = "lib-1", name = "My Library", mediaType = "book", isUnsupported = false)
-        val librariesFlow = MutableStateFlow(listOf(library))
-        val observer = fakeObserver(librariesFlowBySourceId = mapOf("abs-1" to librariesFlow))
-        val toReadRepo = ToggleableToReadRepository(initialSuccess = false)
-        val vm = makeViewModel(
-            libraryObserver = observer,
-            sourceRepository = FakeMultiSourceRepository(listOf(absSource)),
-            connectivity = FakeConnectivityObserver(online = true),
-            toReadRepository = toReadRepo,
-        )
-        // See isOfflineTrueWhenRefreshFails for why advanceTimeBy(1) not advanceUntilIdle().
-        advanceTimeBy(1)
-        assertTrue(vm.isOffline.first(), "isOffline must be true after initial failing refresh")
-
-        // Server comes back: flip the repo to succeed and re-emit a structurally different library
-        // list (MutableStateFlow deduplicates equal values, so a new Library object is needed to
-        // trigger the inner collectLatest and clear the failure entry).
-        toReadRepo.succeeds = true
-        val libraryReloaded = Library(id = "lib-1", name = "My Library (reloaded)", mediaType = "book", isUnsupported = false)
-        librariesFlow.value = listOf(libraryReloaded)
-        advanceTimeBy(1)
-
-        assertFalse(vm.isOffline.first(), "isOffline must clear when library re-emits and refresh now succeeds")
         vm.viewModelScope.cancel()
     }
 
@@ -491,9 +287,6 @@ class RiffleViewModelTest {
 
     @Test
     fun authTokenMapPopulatedForEachSource() = runTest(dispatcher) {
-        // Regression: authTokenMap used async {} (inheriting Main) for Keychain reads, blocking the
-        // UI thread on iOS. Fix: withContext(Dispatchers.Default) for the entire associate block.
-        // This test pins that all sources' tokens are correctly loaded into authTokenMap.
         val s1 = source("src1")
         val s2 = source("src2")
         val storage = object : TokenStorage {
@@ -509,8 +302,6 @@ class RiffleViewModelTest {
             sourceRepository = FakeMultiSourceRepository(listOf(s1, s2)),
             tokenStorage = storage,
         )
-        // advanceTimeBy(1) runs all t=0 tasks and stops before the infinite polling delay.
-        // advanceUntilIdle() would spin forever because the polling loop never idles.
         advanceTimeBy(1)
         assertEquals("token-src1", vm.authTokenMap["src1"], "authTokenMap must include src1 token")
         assertEquals("token-src2", vm.authTokenMap["src2"], "authTokenMap must include src2 token")
@@ -519,8 +310,6 @@ class RiffleViewModelTest {
 
     @Test
     fun authTokenMapUsesEmptyStringForMissingToken() = runTest(dispatcher) {
-        // Pins the fallback behaviour: a source whose token read returns null must map to ""
-        // (not be absent from the map), so callers don't need null-checks.
         val s = source("src1")
         val vm = makeViewModel(sourceRepository = FakeMultiSourceRepository(listOf(s)))
         advanceTimeBy(1)
@@ -576,7 +365,6 @@ class RiffleViewModelTest {
 
     @Test
     fun reauthSourceClearsWhenMarkCleared() = runTest(dispatcher) {
-        // A successful refresh after re-login clears the mark; the banner must disappear.
         val authState = SourceAuthState()
         val vm = makeViewModel(
             sourceRepository = FakeMultiSourceRepository(listOf(source("s1"))),
@@ -594,7 +382,6 @@ class RiffleViewModelTest {
 
     @Test
     fun reauthSourceIgnoresMarkedIdNotInSourceList() = runTest(dispatcher) {
-        // A stale id for a since-removed source must not surface a banner for a non-existent source.
         val authState = SourceAuthState()
         val vm = makeViewModel(
             sourceRepository = FakeMultiSourceRepository(listOf(source("s1"))),
@@ -616,7 +403,7 @@ class RiffleViewModelTest {
         tokenStorage: TokenStorage = fakeTokenStorage(),
         toReadRepository: ToReadRepository = FakeToReadRepository(),
         annotationsRepo: AnnotationsLibraryRepository = FakeAllSourcesAnnotationsRepo(emptyList()),
-        connectivity: ConnectivityObserver = FakeConnectivityObserver(online = true),
+        reachabilityObserver: SourceReachabilityObserver = FakeReachabilityObserver(anyUnreachable = false),
         offlineAvailability: LibraryItemOfflineAvailability = AlwaysUnavailableOfflineAvailability,
         coverGridDensityStore: com.riffle.core.domain.CoverGridDensityStore = fakeCoverGridDensityStore(),
         sourceAuthState: SourceAuthState = SourceAuthState(),
@@ -626,11 +413,10 @@ class RiffleViewModelTest {
         tokenStorage = tokenStorage,
         toReadRepository = toReadRepository,
         annotationsLibraryRepository = annotationsRepo,
-        connectivityObserver = connectivity,
+        reachabilityObserver = reachabilityObserver,
         offlineAvailability = offlineAvailability,
         coverGridDensityStore = coverGridDensityStore,
         sourceAuthState = sourceAuthState,
-        probeDispatcher = dispatcher,
         tokenDispatcher = dispatcher,
     )
 
@@ -720,14 +506,12 @@ class RiffleViewModelTest {
     // endregion
 }
 
-private class FakeConnectivityObserver(online: Boolean = true) : ConnectivityObserver {
-    override val isOnline: StateFlow<Boolean> = MutableStateFlow(online)
-}
-
-private class MutableFakeConnectivityObserver(initial: Boolean) : ConnectivityObserver {
-    private val _isOnline = MutableStateFlow(initial)
-    override val isOnline: StateFlow<Boolean> = _isOnline
-    fun setOnline(value: Boolean) { _isOnline.value = value }
+private class FakeReachabilityObserver(anyUnreachable: Boolean = false) : SourceReachabilityObserver {
+    private val _anyUnreachable = MutableStateFlow(anyUnreachable)
+    override val anyUnreachable: StateFlow<Boolean> = _anyUnreachable
+    override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+    override fun isReachable(sourceId: String): StateFlow<Boolean> = MutableStateFlow(!_anyUnreachable.value)
+    override fun isReachableNow(sourceId: String): Boolean = !_anyUnreachable.value
 }
 
 private class FakeMultiSourceRepository(initial: List<Source>) : SourceRepository {
@@ -763,25 +547,6 @@ private class TrackingToReadRepository : ToReadRepository {
     override suspend fun removeFromToRead(libraryItemId: String, libraryId: String): Boolean = true
 }
 
-private class ToggleableToReadRepository(initialSuccess: Boolean) : ToReadRepository {
-    var succeeds: Boolean = initialSuccess
-    override fun observeToReadItemIds(libraryId: String): Flow<Set<String>> = flowOf(emptySet())
-    override suspend fun refresh(libraryId: String): Boolean = succeeds
-    override suspend fun refreshForSource(sourceId: String, libraryId: String): Boolean = succeeds
-    override suspend fun isInToRead(libraryItemId: String, libraryId: String): Boolean = false
-    override suspend fun addToToRead(libraryItemId: String, libraryId: String): Boolean = succeeds
-    override suspend fun removeFromToRead(libraryItemId: String, libraryId: String): Boolean = succeeds
-}
-
-private class FailingToReadRepository : ToReadRepository {
-    override fun observeToReadItemIds(libraryId: String): Flow<Set<String>> = flowOf(emptySet())
-    override suspend fun refresh(libraryId: String): Boolean = false
-    override suspend fun refreshForSource(sourceId: String, libraryId: String): Boolean = false
-    override suspend fun isInToRead(libraryItemId: String, libraryId: String): Boolean = false
-    override suspend fun addToToRead(libraryItemId: String, libraryId: String): Boolean = false
-    override suspend fun removeFromToRead(libraryItemId: String, libraryId: String): Boolean = false
-}
-
 private class FakeAllSourcesAnnotationsRepo(
     private val allBooks: List<AnnotatedBook>,
 ) : AnnotationsLibraryRepository {
@@ -798,5 +563,3 @@ private class SelectiveOfflineAvailability(availableIds: Set<String>) : LibraryI
     private val ids: Set<String> = availableIds
     override fun isAvailableOffline(item: LibraryItem): Boolean = item.id in ids
 }
-
-

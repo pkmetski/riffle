@@ -34,7 +34,9 @@ internal fun reconcileOnline(trackerOnline: Boolean, hasActiveNetwork: Boolean):
  *   Google endpoints, so the OS marks the WiFi as `INTERNET` without `VALIDATED` and Riffle would
  *   report the user permanently offline. Riffle only ever talks to the user's Audiobookshelf
  *   server, their WebDAV endpoint, and an optional Storyteller peer — none of which route through
- *   Google. Server-reachability is separately tracked by `LibraryItemsViewModel._refreshFailed`.
+ *   Google. This predicate stays coarse on purpose ("is a radio up"); actual per-source
+ *   server-reachability is probed separately by `SourceReachabilityObserver`, which replaces the
+ *   OS's generate_204 validation with a probe against the user's own server.
  * - VPN networks are excluded. VPN tunnels (e.g. Tailscale) remain active at the kernel level
  *   even in airplane mode — the tunnel interface keeps its link addresses, capabilities, and
  *   routes unchanged whether or not the VPN can actually relay traffic. Including VPNs means

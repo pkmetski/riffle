@@ -15,6 +15,7 @@ class StubAbsServer(
 ) {
 
     companion object {
+        const val TEST_SERVER_VERSION = "2.26.0"
         const val TEST_USER_ID = "test-user-id"
         const val TEST_TOKEN = "test-token"
         const val TEST_REFRESH_TOKEN = "test-refresh-token"
@@ -74,6 +75,7 @@ class StubAbsServer(
 
     private inner class StubDispatcher : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse = when {
+            request.path == "/status" -> statusResponse()
             request.path == "/login" && request.method == "POST" -> loginResponse()
             request.path == "/auth/refresh" && request.method == "POST" -> refreshResponse()
             request.path == "/api/libraries" -> librariesResponse()
@@ -100,6 +102,13 @@ class StubAbsServer(
             else -> MockResponse().setResponseCode(404)
         }
     }
+
+    // ABS's unauthenticated `/status` carries serverVersion; SourceReachabilityObserver probes it
+    // to decide a source is reachable, so the stub must serve it or the harness goes offline.
+    private fun statusResponse() = json(
+        200,
+        """{"serverVersion":"$TEST_SERVER_VERSION","isInit":true,"app":"audiobookshelf"}"""
+    )
 
     // ABS 3 (>= 2.26.0) returns a short-lived accessToken plus a rotating refreshToken in the body
     // when the client sends x-return-tokens: true (the mobile path). The legacy long-lived `token`

@@ -461,6 +461,7 @@ val appKoinModule: Module = module {
                 epubRepository = get(),
                 progressFlushScope = get(),
                 connectivityObserver = get(),
+                reachabilityObserver = get(),
                 dispatchers = get(),
                 logger = get(),
                 extractEpub = { path -> epubAnalyzer.extract(path) },

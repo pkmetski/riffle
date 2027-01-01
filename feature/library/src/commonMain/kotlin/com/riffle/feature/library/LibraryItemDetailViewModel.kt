@@ -36,7 +36,7 @@ import com.riffle.core.domain.AudioDownloadResult
 import com.riffle.core.domain.AudiobookDownloadResult
 import com.riffle.core.domain.CbzDownloadResult
 import com.riffle.core.domain.CbzRepository
-import com.riffle.core.domain.ConnectivityObserver
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.CrossEpubIndexBuildTrigger
 import com.riffle.core.domain.EbookCfiTranslatorFactory
 import com.riffle.core.domain.EpubDownloadResult
@@ -75,8 +75,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -174,6 +177,7 @@ data class DetailCapabilities(
     }
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LibraryItemDetailViewModel constructor(
     itemId: String,
     sourceId: String?,
@@ -196,7 +200,7 @@ class LibraryItemDetailViewModel constructor(
     private val audiobookCacheRepository: AudiobookCacheRepository,
     private val localAvailabilityEvents: LocalAvailabilityEvents,
     private val readaloudOfflineDownloader: ReadaloudOfflineDownloader,
-    private val connectivityObserver: ConnectivityObserver,
+    private val reachabilityObserver: SourceReachabilityObserver,
     private val downloadManager: DownloadManager,
     private val bookImportManager: BookImportManager,
     private val crossEpubIndexBuildTrigger: CrossEpubIndexBuildTrigger,
@@ -646,7 +650,7 @@ class LibraryItemDetailViewModel constructor(
                                 seriesId = seriesId,
                                 isInToRead = isInToRead,
                                 isCachedOrDownloaded = isCachedOrDownloaded,
-                                isOffline = !connectivityObserver.isOnline.value,
+                                isOffline = !reachabilityObserver.isReachableNow(item.sourceId),
                                 capabilities = capabilities,
                                 originalItem = originalItem,
                             )
@@ -774,11 +778,16 @@ class LibraryItemDetailViewModel constructor(
             }
             .launchIn(viewModelScope)
 
-        connectivityObserver.isOnline
-            .onEach { online ->
+        itemFlow
+            .map { it?.sourceId }
+            .distinctUntilChanged()
+            .flatMapLatest { sourceId ->
+                if (sourceId == null) flowOf(true) else reachabilityObserver.isReachable(sourceId)
+            }
+            .onEach { reachable ->
                 val current = _uiState.value
                 if (current is LibraryItemDetailUiState.Ready) {
-                    _uiState.value = current.copy(isOffline = !online)
+                    _uiState.value = current.copy(isOffline = !reachable)
                 }
             }
             .launchIn(viewModelScope)

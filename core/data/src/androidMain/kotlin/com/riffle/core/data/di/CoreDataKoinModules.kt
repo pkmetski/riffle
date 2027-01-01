@@ -110,6 +110,7 @@ import com.riffle.core.data.ReadingSessionRepositoryImpl
 import com.riffle.core.data.ReconcilingItemProgressPuller
 import com.riffle.core.data.SidecarClipInspector
 import com.riffle.core.data.SourceFilesCleanerImpl
+import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.SourceRepositoryImpl
 import com.riffle.core.data.StorytellerBundleAudiobookSource
 import com.riffle.core.data.StorytellerPositionSyncController
@@ -245,6 +246,7 @@ import com.riffle.core.domain.ReadingSessionRepository
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.RemoteUserIdResolver
 import com.riffle.core.domain.SourceFilesCleaner
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.StorytellerReadaloudCacheSyncer
 import com.riffle.core.domain.SyncPositionStore
@@ -785,6 +787,9 @@ private val coreDataRepositoriesModule = module {
         )
     }
     single<ConnectivityObserver> { ConnectivityObserverImpl(androidContext(), get()) }
+    single<SourceReachabilityObserver> {
+        SourceReachabilityObserverImpl(get(), get(), get(), get(), get())
+    }
     single<LocalAvailabilityEvents> { LocalAvailabilityEventsImpl() }
     single<TocRepository> { TocRepositoryImpl(get(), get()) }
     single<PublicationMetricsRepository> { PublicationMetricsRepositoryImpl(get(), get(), get(), get()) }

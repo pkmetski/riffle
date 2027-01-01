@@ -21,6 +21,7 @@ import com.riffle.core.domain.ReaderOrientation
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.SentenceQuote
 import com.riffle.core.domain.SentenceSpanReader
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SyncPositionStore
 import com.riffle.core.domain.resolveEpubHref
 import com.riffle.core.logging.Logger
@@ -74,6 +75,7 @@ class ReadaloudSession constructor(
     private val epubRepository: EpubRepository,
     private val progressFlushScope: ProgressFlushScope,
     private val connectivityObserver: ConnectivityObserver,
+    private val reachabilityObserver: SourceReachabilityObserver,
     private val dispatchers: DispatcherProvider,
     private val logger: Logger,
     private val extractEpub: suspend (bundlePath: String) -> ExtractedEpub?,
@@ -396,7 +398,7 @@ class ReadaloudSession constructor(
                 }
                 return@launch
             }
-            if (!connectivityObserver.isOnline.value) {
+            if (!reachabilityObserver.isReachableNow(audioServerId)) {
                 _readaloudBarMessage.value = "Connect to download readaloud audio"
                 return@launch
             }

@@ -8,11 +8,11 @@ import androidx.compose.ui.test.runComposeUiTest
 import com.riffle.core.domain.AnnotatedBook
 import com.riffle.core.domain.AnnotationsLibraryRepository
 import com.riffle.core.domain.CommitSourceResult
-import com.riffle.core.domain.ConnectivityObserver
 import com.riffle.core.domain.CoverGridDensityStore
 import com.riffle.core.domain.LibraryItemOfflineAvailability
 import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.PendingSource
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.SyncNamespace
 import com.riffle.core.domain.ToReadRepository
@@ -131,8 +131,12 @@ class RiffleScreenReadRouteTest {
         override suspend fun removeFromToRead(libraryItemId: String, libraryId: String): Boolean = true
     }
 
-    private val connectivityObserver = object : ConnectivityObserver {
-        override val isOnline: StateFlow<Boolean> = MutableStateFlow(true)
+    private val reachabilityObserver = object : SourceReachabilityObserver {
+        private val state = MutableStateFlow(true)
+        override val reachability: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+        override val anyUnreachable: StateFlow<Boolean> = MutableStateFlow(false)
+        override fun isReachable(sourceId: String): StateFlow<Boolean> = state
+        override fun isReachableNow(sourceId: String): Boolean = state.value
     }
 
     private lateinit var viewModel: RiffleViewModel
@@ -147,7 +151,7 @@ class RiffleScreenReadRouteTest {
             tokenStorage = tokenStorage,
             toReadRepository = toReadRepository,
             annotationsLibraryRepository = annotationsRepository,
-            connectivityObserver = connectivityObserver,
+            reachabilityObserver = reachabilityObserver,
             offlineAvailability = object : LibraryItemOfflineAvailability {
                 override fun isAvailableOffline(item: LibraryItem): Boolean = false
             },

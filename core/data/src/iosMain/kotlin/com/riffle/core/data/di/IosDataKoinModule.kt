@@ -41,6 +41,7 @@ import com.riffle.core.data.ReadaloudPreferencesStoreImpl
 import com.riffle.core.data.ReadaloudResumeStoreImpl
 import com.riffle.core.data.ReadingPositionStoreImpl
 import com.riffle.core.data.ReconcilingItemProgressPuller
+import com.riffle.core.data.SourceReachabilityObserverImpl
 import com.riffle.core.data.VolumeKeyPreferencesStoreImpl
 import com.riffle.core.data.WebSourceLibraryItemMaterializer
 import com.riffle.core.data.comic.panel.IosColorPageDecoder
@@ -113,6 +114,7 @@ import com.riffle.core.domain.ReadaloudResumeStore
 import com.riffle.core.domain.ReadingPositionStore
 import com.riffle.core.domain.ReadingSpeedStore
 import com.riffle.core.domain.SourceFilesCleaner
+import com.riffle.core.domain.SourceReachabilityObserver
 import com.riffle.core.domain.SourceRepository
 import com.riffle.core.domain.SyncPositionStore
 import com.riffle.core.domain.TokenStorage
@@ -146,6 +148,9 @@ import org.koin.dsl.module
 
 val iosDataModule = module {
     single<ConnectivityObserver> { IosConnectivityObserver() }
+    single<SourceReachabilityObserver> {
+        SourceReachabilityObserverImpl(get(), get(), get(), get(), get())
+    }
     single<TokenStorage> { IosTokenStorage() }
     single<FileStore> { IosFileStore() }
     single<SourceFilesCleaner> { IosSourceFilesCleaner(get(), get()) }
