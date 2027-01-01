@@ -1,9 +1,9 @@
-package com.riffle.app.feature.reader.highlights
+package com.riffle.feature.reader.highlights
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Pins the `@font-face` extraction + rewrite pipeline used to embed the source EPUB's fonts into
@@ -31,16 +31,16 @@ class PublisherFontFaceExtractorTest {
         """.trimIndent()
         val fontBytes = byteArrayOf(1, 2, 3, 4, 5)
         val result = PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("OEBPS/stylesheet.css" to css.toByteArray()),
+            cssFiles = listOf("OEBPS/stylesheet.css" to css.encodeToByteArray()),
             fontResolver = { path ->
                 if (path == "OEBPS/font_rsrc2H2.ttf") fontBytes else null
             },
         )
         assertTrue(
-            "expected inlined data URI in output, got: $result",
             result.contains("data:font/ttf;base64,AQIDBAU="),
+            "expected inlined data URI in output, got: $result",
         )
-        assertTrue("expected font-family preserved, got: $result", result.contains("Nimbusromno9l"))
+        assertTrue(result.contains("Nimbusromno9l"), "expected font-family preserved, got: $result")
     }
 
     @Test
@@ -52,7 +52,7 @@ class PublisherFontFaceExtractorTest {
             }
         """.trimIndent()
         val result = PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("stylesheet.css" to css.toByteArray()),
+            cssFiles = listOf("stylesheet.css" to css.encodeToByteArray()),
             fontResolver = { null },
         )
         // Rule with only unresolvable url()s must be dropped — an emitted `@font-face` with a
@@ -73,19 +73,19 @@ class PublisherFontFaceExtractorTest {
             .other { font-family: 'Real'; }
         """.trimIndent()
         val result = PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("s.css" to css.toByteArray()),
+            cssFiles = listOf("s.css" to css.encodeToByteArray()),
             fontResolver = { if (it == "font.ttf") byteArrayOf(9, 9) else null },
         )
         assertTrue(result.contains("'Real'"))
         // Commented-out rule must not leak into the output.
         assertFalse(
-            "commented-out @font-face must not be emitted; got: $result",
             result.contains("fake.ttf"),
+            "commented-out @font-face must not be emitted; got: $result",
         )
         // Non-@font-face rules must not be echoed back.
         assertFalse(
-            "non-@font-face declarations must not be echoed; got: $result",
             result.contains("color: red") || result.contains(".other"),
+            "non-@font-face declarations must not be echoed; got: $result",
         )
     }
 
@@ -96,15 +96,15 @@ class PublisherFontFaceExtractorTest {
         """.trimIndent()
         val calls = mutableListOf<String>()
         PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("OEBPS/css/stylesheet.css" to css.toByteArray()),
+            cssFiles = listOf("OEBPS/css/stylesheet.css" to css.encodeToByteArray()),
             fontResolver = { path ->
                 calls += path
                 if (path == "OEBPS/css/fonts/a.ttf") byteArrayOf(0) else null
             },
         )
         assertTrue(
-            "expected CSS-dir-resolved path (OEBPS/css/fonts/a.ttf) to be asked first; calls=$calls",
             calls.firstOrNull() == "OEBPS/css/fonts/a.ttf",
+            "expected CSS-dir-resolved path (OEBPS/css/fonts/a.ttf) to be asked first; calls=$calls",
         )
     }
 
@@ -117,7 +117,7 @@ class PublisherFontFaceExtractorTest {
             }
         """.trimIndent()
         val result = PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("s.css" to css.toByteArray()),
+            cssFiles = listOf("s.css" to css.encodeToByteArray()),
             fontResolver = { error("resolver must NOT be consulted for existing data: URIs") },
         )
         // A CSS already carrying its fonts inline is a legitimate publisher pattern
@@ -137,15 +137,15 @@ class PublisherFontFaceExtractorTest {
             @font-face { font-family: 'A'; src: url('/fonts/a.ttf'); }
         """.trimIndent()
         val result = PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("OEBPS/css/stylesheet.css" to css.toByteArray()),
+            cssFiles = listOf("OEBPS/css/stylesheet.css" to css.encodeToByteArray()),
             fontResolver = { path ->
                 // Only the OEBPS/-prefixed path resolves — mirroring the real ZIP layout.
                 if (path == "OEBPS/fonts/a.ttf") byteArrayOf(7, 7, 7) else null
             },
         )
         assertTrue(
-            "expected @font-face rule to survive via OEBPS/-prefix fallback; got: $result",
             result.contains("data:font/ttf;base64,BwcH"),
+            "expected @font-face rule to survive via OEBPS/-prefix fallback; got: $result",
         )
     }
 
@@ -153,13 +153,13 @@ class PublisherFontFaceExtractorTest {
     fun emitsEmptyStringWhenNoFontFaceRulesInAnyCssFile() {
         val css = "body { color: black; } p { margin: 0; }"
         val result = PublisherFontFaceExtractor.extract(
-            cssFiles = listOf("s.css" to css.toByteArray()),
+            cssFiles = listOf("s.css" to css.encodeToByteArray()),
             fontResolver = { null },
         )
         assertEquals(
-            "no @font-face → empty output → factory omits the <style> block entirely",
             "",
             result,
+            "no @font-face → empty output → factory omits the <style> block entirely",
         )
     }
 }

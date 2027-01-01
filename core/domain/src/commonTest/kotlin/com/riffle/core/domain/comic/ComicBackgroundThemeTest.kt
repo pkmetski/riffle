@@ -1,10 +1,8 @@
-package com.riffle.app.feature.reader.cbz
+package com.riffle.core.domain.comic
 
 import com.riffle.core.domain.ReaderTheme
-import com.riffle.core.domain.comic.asComicBackgroundTheme
-import com.riffle.core.domain.comic.resolveComicBackgroundTheme
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class ComicBackgroundThemeTest {
 

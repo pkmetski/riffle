@@ -18,7 +18,9 @@ import java.io.File
 import org.koin.test.KoinTest
 import org.koin.test.inject
 import com.riffle.feature.reader.activeTocHref
+import com.riffle.feature.reader.buildRailSegments
 import com.riffle.feature.reader.findActiveEntry
+import com.riffle.feature.reader.findActiveSegmentIndex
 
 /**
  * Integration test: extract TOC from the bundled test EPUB and verify active entry detection.

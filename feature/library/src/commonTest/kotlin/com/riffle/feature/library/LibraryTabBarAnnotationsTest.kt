@@ -1,8 +1,7 @@
-package com.riffle.app.feature.library
+package com.riffle.feature.library
 
-import com.riffle.feature.library.tabIndexForAnnotations
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * Regression pin for the Annotations tab's position in the Library Tab Bar. Per the placement
@@ -15,7 +14,7 @@ import org.junit.Test
 class LibraryTabBarAnnotationsTest {
 
     @Test
-    fun `annotations tab is at index 2, between To Read and Series`() {
+    fun `annotations tab is at index 2 between To Read and Series`() {
         assertEquals(2, tabIndexForAnnotations())
     }
 }

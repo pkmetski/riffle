@@ -1,31 +1,20 @@
-package com.riffle.app.feature.library
+package com.riffle.feature.library
 
-import com.riffle.core.data.ToReadRepository
 import com.riffle.core.domain.AudiobookChapter
-import com.riffle.core.models.EbookFormat
+import com.riffle.core.domain.SourceReachabilityObserver
+import com.riffle.core.domain.LibraryObserver
 import com.riffle.core.domain.OpenableEpubRepository
-import com.riffle.core.domain.JvmPdfRepository
+import com.riffle.core.domain.PdfRepository
+import com.riffle.core.domain.ReadingSessionRepository
+import com.riffle.core.domain.SourceRepository
+import com.riffle.core.domain.ToReadRepository
+import com.riffle.core.models.Collection
+import com.riffle.core.models.EbookFormat
 import com.riffle.core.models.Library
 import com.riffle.core.models.LibraryItem
-import com.riffle.core.domain.LibraryRefreshResult
-import com.riffle.core.domain.LibraryObserver
-import com.riffle.core.models.Collection
-import com.riffle.core.domain.ReadingSessionRepository
 import com.riffle.core.models.Series
-import com.riffle.core.domain.SourceReachabilityObserver
-import com.riffle.core.domain.SourceRepository
 import com.riffle.core.models.TocEntry
-import com.riffle.feature.library.ChaptersState
-import com.riffle.feature.library.EpubDetails
-import com.riffle.feature.library.EpubTocExtractor
-import com.riffle.feature.library.LibraryItemDetailViewModel
-import com.riffle.feature.library.PdfPageCountExtractor
-import com.riffle.feature.library.TocState
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,23 +24,18 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Before
-import org.junit.Test
-import com.riffle.feature.library.BookImportManager
-import com.riffle.feature.library.BookImportManagerImpl
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryItemDetailViewModelTocTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    @Before fun setUp() { Dispatchers.setMain(testDispatcher) }
-    @After fun tearDown() { Dispatchers.resetMain() }
-
-    // --- fakes reused from LibraryItemDetailViewModelTest pattern ---
+    @BeforeTest fun setUp() { Dispatchers.setMain(testDispatcher) }
+    @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
     private fun fakeRepo(item: LibraryItem?): LibraryObserver = object : LibraryObserver {
         override fun observeLibraries(): Flow<List<Library>> = MutableStateFlow(emptyList())
@@ -89,7 +73,7 @@ class LibraryItemDetailViewModelTocTest {
         override suspend fun commit(
             pending: com.riffle.core.domain.PendingSource,
             hiddenLibraryIds: Set<String>,
-        ): com.riffle.core.domain.CommitSourceResult = com.riffle.core.domain.CommitSourceResult.Failure(Exception())
+        ): com.riffle.core.domain.CommitSourceResult = com.riffle.core.domain.CommitSourceResult.Failure(TestIOException())
         override suspend fun setActive(sourceId: String) {}
         override suspend fun remove(sourceId: String) {}
         override suspend fun getSourceVersion(sourceId: String): String? = null
@@ -101,8 +85,8 @@ class LibraryItemDetailViewModelTocTest {
         override suspend fun deleteToken(sourceId: String) {}
     }
 
-    private val noOpPlaylistsRepository = object : com.riffle.core.data.PlaylistsRepository {
-        override fun observePlaylists(rootId: String) = flowOf(emptyList<com.riffle.core.catalog.CatalogPlaylist>())
+    private val noOpPlaylistsRepository = object : com.riffle.core.domain.PlaylistsRepository {
+        override fun observePlaylists(rootId: String) = flowOf(emptyList<com.riffle.core.models.CatalogPlaylist>())
         override suspend fun refresh(rootId: String) = true
         override suspend fun getPlaylist(rootId: String, playlistId: String) = null
         override suspend fun createPlaylist(rootId: String, name: String, initialItemId: String?) = throw UnsupportedOperationException()
@@ -129,8 +113,7 @@ class LibraryItemDetailViewModelTocTest {
         override suspend fun saveReadingPosition(sourceId: String, itemId: String, cfi: String) {}
     }
 
-    private class FakePdfRepo : JvmPdfRepository {
-        override suspend fun openPdf(item: LibraryItem): com.riffle.core.domain.PdfOpenResult = throw UnsupportedOperationException()
+    private class FakePdfRepo : PdfRepository {
         override suspend fun downloadPdf(item: LibraryItem, onProgress: (Long, Long) -> Unit): com.riffle.core.domain.PdfDownloadResult = com.riffle.core.domain.PdfDownloadResult.Success
         override suspend fun removeDownload(sourceId: String, itemId: String) {}
         override fun isDownloaded(sourceId: String, itemId: String): Boolean = false
@@ -138,32 +121,11 @@ class LibraryItemDetailViewModelTocTest {
         override suspend fun saveReadingPosition(sourceId: String, itemId: String, locatorJson: String) {}
     }
 
-    private val noOpSessionRepo = object : ReadingSessionRepository {
-        override suspend fun syncProgress(itemId: String, payload: com.riffle.core.models.SessionPayload): com.riffle.core.models.SyncSessionResult = com.riffle.core.models.SyncSessionResult.Success
-        override suspend fun runSyncCycle(itemId: String, payload: com.riffle.core.models.SessionPayload, sourceId: String?): com.riffle.core.models.ProgressSyncCycleResult = com.riffle.core.models.ProgressSyncCycleResult.InSync
-        override suspend fun markFinished(sourceId: String, itemId: String, finished: Boolean) {}
-        override suspend fun touchOpenTimestamp(itemId: String) {}
-    }
-
-    private fun noOpExtractUseCase(): EpubTocExtractor = mockk<EpubTocExtractor>().also { uc ->
-        coEvery { uc.extractDetails(any<LibraryItem>()) } returns
-            EpubDetails(emptyList(), null)
-    }
-
-    private fun noOpFetchUseCase(): com.riffle.feature.library.FetchAudiobookChaptersUseCase = mockk<com.riffle.feature.library.FetchAudiobookChaptersUseCase>().also { uc ->
-        coEvery { uc(any<LibraryItem>()) } returns emptyList<AudiobookChapter>()
-    }
-
     private fun makeVm(
         item: LibraryItem?,
-        epubTocExtractor: EpubTocExtractor = noOpExtractUseCase(),
-        ebookCfiTranslatorFactory: com.riffle.core.domain.EbookCfiTranslatorFactory = mockk(relaxed = true),
-        audiobookPositionStore: com.riffle.core.domain.AudiobookPositionStore = mockk(relaxed = true),
-        pdfPageCountExtractor: PdfPageCountExtractor =
-            mockk<PdfPageCountExtractor>().also { uc ->
-                coEvery { uc.extract(any<LibraryItem>()) } returns null
-            },
-        fetchAudiobookChaptersUseCase: com.riffle.feature.library.FetchAudiobookChaptersUseCase = noOpFetchUseCase(),
+        epubTocExtractor: EpubTocExtractor = NoopEpubTocExtractor(),
+        pdfPageCountExtractor: PdfPageCountExtractor = NoopPdfPageCountExtractor(),
+        fetchAudiobookChaptersUseCase: FetchAudiobookChaptersUseCase = noopFetchAudiobookChaptersUseCase(),
         readingSpeedStore: com.riffle.core.domain.ReadingSpeedStore =
             object : com.riffle.core.domain.ReadingSpeedStore {
                 override val speedSecPerPosition = flowOf(63.0)
@@ -173,19 +135,19 @@ class LibraryItemDetailViewModelTocTest {
         itemId = item?.id ?: "item-1",
         sourceId = null,
         libraryObserver = fakeRepo(item),
-        recordItemOpened = com.riffle.app.testing.NoopRecordItemOpened(),
-        updateReadingProgressUseCase = com.riffle.app.testing.NoopUpdateReadingProgress(),
-        markReadAcrossDimensions = com.riffle.app.testing.NoopMarkReadAcrossDimensions(),
+        recordItemOpened = NoopRecordItemOpened(),
+        updateReadingProgressUseCase = NoopUpdateReadingProgress(),
+        markReadAcrossDimensions = NoopMarkReadAcrossDimensions(),
         sourceRepository = noOpServerRepo,
         tokenStorage = noOpTokenStorage,
         epubRepository = FakeEpubRepo(),
-        ebookCfiTranslatorFactory = ebookCfiTranslatorFactory,
-        audiobookPositionStore = audiobookPositionStore,
+        ebookCfiTranslatorFactory = NoopEbookCfiTranslatorFactory(),
+        audiobookPositionStore = NoopAudiobookPositionStore(),
         pdfRepository = FakePdfRepo(),
         cbzRepository = NoopCbzRepository(),
         toReadRepository = noOpToReadRepository,
         playlistsRepository = noOpPlaylistsRepository,
-        readaloudLinkRepository = NoopReadaloudLinkRepository,
+        readaloudLinkRepository = DetailNoopReadaloudLinkRepository,
         readaloudAudioRepository = NoopReadaloudAudioRepository,
         audiobookDownloadRepository = NoopAudiobookDownloadRepository,
         audiobookCacheRepository = NoopAudiobookCacheRepository,
@@ -197,9 +159,9 @@ class LibraryItemDetailViewModelTocTest {
             override suspend fun download(storytellerSourceId: String, storytellerBookId: String, onProgress: (Float) -> Unit): Boolean? = null
         },
         reachabilityObserver = FakeReachabilityObserver(),
-        downloadManager = DownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher)),
+        downloadManager = DefaultDownloadManager(kotlinx.coroutines.CoroutineScope(testDispatcher)),
         bookImportManager = BookImportManagerImpl(kotlinx.coroutines.CoroutineScope(testDispatcher)),
-        crossEpubIndexBuildTrigger = object : com.riffle.core.data.CrossEpubIndexBuildTrigger {
+        crossEpubIndexBuildTrigger = object : com.riffle.core.domain.CrossEpubIndexBuildTrigger {
             override fun enqueueBuild(link: com.riffle.core.models.ReadaloudLink) {}
         },
         sidecarPrefetcher = { _, _ -> },
@@ -211,9 +173,9 @@ class LibraryItemDetailViewModelTocTest {
             override suspend fun forSource(source: com.riffle.core.models.Source): com.riffle.core.catalog.Catalog? = null
             override suspend fun forSourceId(sourceId: String): com.riffle.core.catalog.Catalog? = null
         },
-        libraryRefresher = com.riffle.app.testing.NoopLibraryRefresher,
-        saveLocalFileMetadataOverride = io.mockk.mockk(relaxed = true),
-        copyCoverImage = io.mockk.mockk(relaxed = true),
+        libraryRefresher = DetailNoopLibraryRefresher,
+        saveLocalFileMetadataOverride = NoopLocalFileMetadataOverrideSaver(),
+        copyCoverImage = NoopCoverImageCopier(),
         readingSpeedStore = readingSpeedStore,
         webSourceLibraryItemUpserter = object : com.riffle.feature.library.WebSourceLibraryItemUpserter {
             override suspend fun upsert(sourceId: String, item: com.riffle.core.catalog.CatalogItem) {}
@@ -259,15 +221,10 @@ class LibraryItemDetailViewModelTocTest {
         ebookFormat = EbookFormat.Pdf,
     )
 
-    // --- tests ---
-
     @Test
     fun `tocState transitions to Ready with entries for EPUB item`() = runTest {
         val entries = listOf(TocEntry("Chapter 1", "ch1.html"), TocEntry("Chapter 2", "ch2.html"))
-        val extractUseCase = mockk<EpubTocExtractor>().also { uc ->
-            coEvery { uc.extractDetails(any<LibraryItem>()) } returns
-                EpubDetails(entries, totalPositions = 120)
-        }
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(entries, totalPositions = 120))
 
         val vm = makeVm(item = epubItem, epubTocExtractor = extractUseCase)
         backgroundScope.launch { vm.tocState.collect {} }
@@ -286,10 +243,7 @@ class LibraryItemDetailViewModelTocTest {
                 speed.value = newSecPerPosition
             }
         }
-        val extractUseCase = mockk<EpubTocExtractor>().also { useCase ->
-            coEvery { useCase.extractDetails(epubItem) } returns
-                EpubDetails(emptyList(), totalPositions = 120)
-        }
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(emptyList(), totalPositions = 120))
         val vm = makeVm(
             item = epubItem,
             epubTocExtractor = extractUseCase,
@@ -307,10 +261,7 @@ class LibraryItemDetailViewModelTocTest {
 
     @Test
     fun `estimatedTotalReadingTimeSec is null when totalPositions is unknown`() = runTest {
-        val extractUseCase = mockk<EpubTocExtractor>().also { useCase ->
-            coEvery { useCase.extractDetails(epubItem) } returns
-                EpubDetails(emptyList(), totalPositions = null)
-        }
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(emptyList(), totalPositions = null))
         val vm = makeVm(item = epubItem, epubTocExtractor = extractUseCase)
         backgroundScope.launch { vm.estimatedTotalReadingTimeSec.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
@@ -324,9 +275,7 @@ class LibraryItemDetailViewModelTocTest {
             AudiobookChapter(index = 0, startSec = 0.0, endSec = 300.0, title = "Prologue"),
             AudiobookChapter(index = 1, startSec = 300.0, endSec = 900.0, title = "Chapter 1"),
         )
-        val fetchUseCase = mockk<com.riffle.feature.library.FetchAudiobookChaptersUseCase>().also { uc ->
-            coEvery { uc(any<LibraryItem>()) } returns chapters
-        }
+        val fetchUseCase = FetchAudiobookChaptersUseCase(FakeAudiobookChapterCacheRepository(chapters))
 
         val vm = makeVm(item = audiobookItem, fetchAudiobookChaptersUseCase = fetchUseCase)
         backgroundScope.launch { vm.chaptersState.collect {} }
@@ -337,48 +286,44 @@ class LibraryItemDetailViewModelTocTest {
 
     @Test
     fun `tocState stays Loading for non-EPUB items`() = runTest {
-        val extractUseCase = mockk<EpubTocExtractor>()
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(emptyList(), totalPositions = null))
 
         val vm = makeVm(item = audioOnlyItem, epubTocExtractor = extractUseCase)
         backgroundScope.launch { vm.tocState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(TocState.Loading, vm.tocState.value)
-        coVerify(exactly = 0) { extractUseCase.extractDetails(any<LibraryItem>()) }
+        assertEquals(0, extractUseCase.extractDetailsCalls)
     }
 
     @Test
     fun `chaptersState stays Loading for EPUB-only items`() = runTest {
-        val fetchUseCase = mockk<com.riffle.feature.library.FetchAudiobookChaptersUseCase>()
+        val countingRepo = CountingAudiobookChapterCacheRepository()
+        val fetchUseCase = FetchAudiobookChaptersUseCase(countingRepo)
 
         val vm = makeVm(item = epubItem, fetchAudiobookChaptersUseCase = fetchUseCase)
         backgroundScope.launch { vm.chaptersState.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(ChaptersState.Loading, vm.chaptersState.value)
-        coVerify(exactly = 0) { fetchUseCase(any<LibraryItem>()) }
+        assertEquals(0, countingRepo.getCachedCalls)
     }
 
     @Test
     fun `pdf page count is extracted for PDF item`() = runTest {
-        val extractUseCase = mockk<PdfPageCountExtractor>().also { uc ->
-            coEvery { uc.extract(pdfItem) } returns 321
-        }
+        val extractUseCase = CountingPdfPageCountExtractor(321)
 
         val vm = makeVm(item = pdfItem, pdfPageCountExtractor = extractUseCase)
         backgroundScope.launch { vm.pdfPageCount.collect {} }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(321, vm.pdfPageCount.value)
-        coVerify(exactly = 1) { extractUseCase.extract(pdfItem) }
+        assertEquals(1, extractUseCase.extractCalls)
     }
 
     @Test
     fun `epubVersion is exposed after extractDetails completes`() = runTest {
-        val extractUseCase = mockk<EpubTocExtractor>().also { uc ->
-            coEvery { uc.extractDetails(any<LibraryItem>()) } returns
-                EpubDetails(emptyList(), totalPositions = null, epubVersion = "3.0")
-        }
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(emptyList(), totalPositions = null, epubVersion = "3.0"))
 
         val vm = makeVm(item = epubItem, epubTocExtractor = extractUseCase)
         backgroundScope.launch { vm.epubVersion.collect {} }
@@ -391,10 +336,7 @@ class LibraryItemDetailViewModelTocTest {
     fun `epubVersion sentinel empty string is converted to null before UI exposure`() = runTest {
         // The "" sentinel means "extracted, but <package> had no version attribute". The ViewModel
         // must convert it to null so the UI shows plain "EPUB" rather than "EPUB ".
-        val extractUseCase = mockk<EpubTocExtractor>().also { uc ->
-            coEvery { uc.extractDetails(any<LibraryItem>()) } returns
-                EpubDetails(emptyList(), totalPositions = null, epubVersion = "")
-        }
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(emptyList(), totalPositions = null, epubVersion = ""))
 
         val vm = makeVm(item = epubItem, epubTocExtractor = extractUseCase)
         backgroundScope.launch { vm.epubVersion.collect {} }
@@ -408,13 +350,8 @@ class LibraryItemDetailViewModelTocTest {
         val combinedItem = epubItem.copy(id = "item-combined", hasAudio = true)
         val entries = listOf(TocEntry("Chapter 1", "ch1.html"))
         val chapters = listOf(AudiobookChapter(index = 0, startSec = 0.0, endSec = 600.0, title = "Chapter 1"))
-        val extractUseCase = mockk<EpubTocExtractor>().also { uc ->
-            coEvery { uc.extractDetails(any<LibraryItem>()) } returns
-                EpubDetails(entries, totalPositions = 120)
-        }
-        val fetchUseCase = mockk<com.riffle.feature.library.FetchAudiobookChaptersUseCase>().also { uc ->
-            coEvery { uc(any<LibraryItem>()) } returns chapters
-        }
+        val extractUseCase = CountingEpubTocExtractor(EpubDetails(entries, totalPositions = 120))
+        val fetchUseCase = FetchAudiobookChaptersUseCase(FakeAudiobookChapterCacheRepository(chapters))
 
         val vm = makeVm(
             item = combinedItem,

@@ -1,9 +1,7 @@
-package com.riffle.app.feature.reader.cbz
+package com.riffle.core.domain.comic.panel
 
-import com.riffle.core.domain.comic.panel.PanelFitTransform
-import com.riffle.core.domain.comic.panel.PanelRegion
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * Pins the viewport half of the "spurious pan" contract in CbzPanelViewer: while the viewport
