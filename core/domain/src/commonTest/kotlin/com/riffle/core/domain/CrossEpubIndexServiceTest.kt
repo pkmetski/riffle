@@ -8,6 +8,9 @@ import kotlin.test.Test
 import com.riffle.core.models.ReadaloudLink
 import com.riffle.core.common.sha256
 
+private fun hexChecksum(seed: String): String =
+    sha256(seed.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
 class CrossEpubIndexServiceTest {
 
     private val link = ReadaloudLink(
@@ -19,8 +22,8 @@ class CrossEpubIndexServiceTest {
     )
 
     private val inputs = CrossEpubBuildInputs(
-        absChecksum = sha256("abs-v1".toByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, "0") },
-        storytellerChecksum = sha256("st-v1".toByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, "0") },
+        absChecksum = hexChecksum("abs-v1"),
+        storytellerChecksum = hexChecksum("st-v1"),
         absChaptersHtml = listOf("<html><body><p>Hello there.</p></body></html>"),
         storytellerChaptersHtml = listOf("<html><body><p>Hello there.</p></body></html>"),
     )
@@ -41,7 +44,7 @@ class CrossEpubIndexServiceTest {
             loadInputs = { inputs },
             store = store,
             clock = { 5000L },
-            countReadableChars = EpubTextChars::countReadableChars,
+            countReadableChars = { html -> epubChapterDomOps().readableBodyText(html).length.toLong() },
         )
 
         val outcome = service.buildOnConfirm(link)
@@ -65,7 +68,7 @@ class CrossEpubIndexServiceTest {
             loadInputs = { null }, // e.g. offline at Confirm time
             store = store,
             clock = { 5000L },
-            countReadableChars = EpubTextChars::countReadableChars,
+            countReadableChars = { html -> epubChapterDomOps().readableBodyText(html).length.toLong() },
         )
 
         val outcome = service.buildOnConfirm(link)
@@ -85,7 +88,7 @@ class CrossEpubIndexServiceTest {
             loadInputs = { loadCalls++; inputs },
             store = store,
             clock = { 9999L },
-            countReadableChars = EpubTextChars::countReadableChars,
+            countReadableChars = { html -> epubChapterDomOps().readableBodyText(html).length.toLong() },
         )
 
         val outcome = service.buildOnConfirm(link)

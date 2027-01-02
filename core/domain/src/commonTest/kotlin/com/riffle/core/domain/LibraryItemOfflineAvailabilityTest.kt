@@ -34,9 +34,9 @@ class LibraryItemOfflineAvailabilityTest {
 
     private fun availability(
         epubRepository: OpenableEpubRepository = FakeEpubRepository(),
-        pdfRepository: JvmPdfRepository = FakePdfRepository(),
-        cbzRepository: JvmCbzRepository = FakeCbzRepository(),
-        audiobookDownloadRepository: JvmAudiobookDownloadRepository = FakeAudiobookDownloadRepository(),
+        pdfRepository: PdfRepository = FakePdfRepository(),
+        cbzRepository: CbzRepository = FakeCbzRepository(),
+        audiobookDownloadRepository: AudiobookDownloadRepository = FakeAudiobookDownloadRepository(),
         bundleAudiobookSource: BundleAudiobookSource = FakeBundleAudiobookSource(),
     ) = LibraryItemOfflineAvailabilityImpl(
         epubRepository = epubRepository,
@@ -101,7 +101,7 @@ class LibraryItemOfflineAvailabilityTest {
 
     // --- Memoization (page-turn filesystem-sweep regression, see class KDoc) ---
 
-    private class CountingCbzRepository : JvmCbzRepository {
+    private class CountingCbzRepository : CbzRepository {
         var isDownloadedCalls = 0
         override fun isDownloaded(sourceId: String, itemId: String): Boolean {
             isDownloadedCalls++
@@ -118,7 +118,6 @@ class LibraryItemOfflineAvailabilityTest {
         override suspend fun supportsStreaming(sourceId: String) = false
         override suspend fun fetchStreamingPageImage(sourceId: String, itemId: String, pageIndex: Int, maxWidth: Int?) = error("unused")
         override suspend fun awaitCachedSource(item: LibraryItem): com.riffle.core.domain.CbzLocalSource? = null
-        override suspend fun awaitCachedFile(item: LibraryItem): java.io.File? = null
     }
 
     private fun cachingAvailability(
@@ -202,10 +201,9 @@ class LibraryItemOfflineAvailabilityTest {
     private class FakePdfRepository(
         private val downloaded: Boolean = false,
         private val cached: Boolean = false,
-    ) : JvmPdfRepository {
+    ) : PdfRepository {
         override fun isDownloaded(sourceId: String, itemId: String) = downloaded
         override fun isCached(sourceId: String, itemId: String) = cached
-        override suspend fun openPdf(item: LibraryItem) = error("unused")
         override suspend fun downloadPdf(
             item: LibraryItem,
             onProgress: (downloaded: Long, total: Long) -> Unit,
@@ -217,7 +215,7 @@ class LibraryItemOfflineAvailabilityTest {
     private class FakeCbzRepository(
         private val downloaded: Boolean = false,
         private val cached: Boolean = false,
-    ) : JvmCbzRepository {
+    ) : CbzRepository {
         override fun isDownloaded(sourceId: String, itemId: String) = downloaded
         override fun isCached(sourceId: String, itemId: String) = cached
         override suspend fun openCbz(item: LibraryItem) = error("unused")
@@ -230,12 +228,11 @@ class LibraryItemOfflineAvailabilityTest {
         override suspend fun supportsStreaming(sourceId: String) = false
         override suspend fun fetchStreamingPageImage(sourceId: String, itemId: String, pageIndex: Int, maxWidth: Int?) = error("unused")
         override suspend fun awaitCachedSource(item: LibraryItem): com.riffle.core.domain.CbzLocalSource? = null
-        override suspend fun awaitCachedFile(item: LibraryItem): java.io.File? = null
     }
 
     private class FakeAudiobookDownloadRepository(
         private val downloaded: Boolean = false,
-    ) : JvmAudiobookDownloadRepository {
+    ) : AudiobookDownloadRepository {
         override fun isDownloaded(sourceId: String, itemId: String) = downloaded
         override fun localSession(sourceId: String, itemId: String): AudiobookSession? = null
         override suspend fun download(
