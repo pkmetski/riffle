@@ -1,24 +1,23 @@
 package com.riffle.core.catalog.chitanka
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ChitankaScraperTest {
 
-    private fun fixture(name: String): String =
-        javaClass.classLoader!!.getResourceAsStream(name)!!.bufferedReader().readText()
+    private fun fixture(name: String): String = chitankaFixture(name)
 
     @Test
     fun `category listing yields books with covers and authors`() {
         val html = fixture("chitanka-category.html")
         val res = ChitankaScraper.parseSearchResults(html)
-        assertTrue("expected books, got ${res.items.size}", res.items.size > 5)
+        assertTrue(res.items.size > 5, "expected books, got ${res.items.size}")
         val first = res.items.first()
-        assertTrue("title should be non-empty", first.title.isNotEmpty())
-        assertTrue("book url should start with /book/", first.url.contains("/book/"))
+        assertTrue(first.title.isNotEmpty(), "title should be non-empty")
+        assertTrue(first.url.contains("/book/"), "book url should start with /book/")
         assertEquals("epub", first.format)
     }
 
@@ -31,26 +30,20 @@ class ChitankaScraperTest {
         val html = fixture("chitanka-category.html")
         val res = ChitankaScraper.parseSearchResults(html)
         val noCoverBook = res.items.find { it.url.contains("/book/1494-") }
-        assertNotNull("expected book 1494 in category results", noCoverBook)
-        assertNull(
-            "book 1494 uses Chitanka's default cover — should be null, not '…/00/0.120.png'",
-            noCoverBook!!.coverUrl,
-        )
+        assertNotNull(noCoverBook, "expected book 1494 in category results")
+        assertNull(noCoverBook!!.coverUrl, "book 1494 uses Chitanka's default cover — should be null, not '…/00/0.120.png'")
         // Sanity: a book that has a real cover should still return it.
         val withCover = res.items.find { it.url.contains("/book/3186-") }
-        assertNotNull("expected book 3186 in category results", withCover)
-        assertNotNull("book 3186 has a real cover — should not be null", withCover!!.coverUrl)
-        assertTrue(
-            "real cover URL should NOT contain the default-cover sentinel",
-            !withCover.coverUrl!!.contains("book-cover/00/0."),
-        )
+        assertNotNull(withCover, "expected book 3186 in category results")
+        assertNotNull(withCover!!.coverUrl, "book 3186 has a real cover — should not be null")
+        assertTrue(!withCover.coverUrl!!.contains("book-cover/00/0."), "real cover URL should NOT contain the default-cover sentinel")
     }
 
     @Test
     fun `categories page yields 20+ entries and are Bulgarian-sorted`() {
         val html = fixture("chitanka-categories.html")
         val cats = ChitankaScraper.parseCategories(html)
-        assertTrue("expected 20+ categories, got ${cats.size}", cats.size >= 20)
+        assertTrue(cats.size >= 20, "expected 20+ categories, got ${cats.size}")
         // All labels start with Cyrillic or contain some Bulgarian text
         assertTrue(cats.all { it.label.isNotEmpty() && it.path.startsWith("/books/category/") })
     }
@@ -59,22 +52,19 @@ class ChitankaScraperTest {
     fun `series alpha page enumerates series entries`() {
         val html = fixture("chitanka-series-alpha.html")
         val series = ChitankaScraper.parseSeriesAlphaPage(html)
-        assertTrue("expected many series entries, got ${series.size}", series.size >= 20)
+        assertTrue(series.size >= 20, "expected many series entries, got ${series.size}")
         val first = series.first()
-        assertTrue("slug should start with serie/", first.first.startsWith("serie/"))
-        assertTrue("label should be non-empty", first.second.isNotEmpty())
+        assertTrue(first.first.startsWith("serie/"), "slug should start with serie/")
+        assertTrue(first.second.isNotEmpty(), "label should be non-empty")
     }
 
     @Test
-    fun `detail page extracts title, authors, and epub download link`() {
+    fun `detail page extracts title authors and epub download link`() {
         val html = fixture("chitanka-text-detail.html")
         val d = ChitankaScraper.parseDetailPage(html, "https://chitanka.info/text/44723-abu-hasan")
-        assertTrue("title should be non-empty", d.title.isNotEmpty())
-        assertNotNull("cover should be present", d.coverUrl)
-        assertTrue(
-            "download url should be an .epub, got ${d.downloadUrl}",
-            d.downloadUrl?.endsWith(".epub") == true,
-        )
+        assertTrue(d.title.isNotEmpty(), "title should be non-empty")
+        assertNotNull(d.coverUrl, "cover should be present")
+        assertTrue(d.downloadUrl?.endsWith(".epub") == true, "download url should be an .epub, got ${d.downloadUrl}")
         assertEquals("Bulgarian", d.language)
     }
 
@@ -150,30 +140,20 @@ class ChitankaScraperTest {
         val html = fixture("chitanka-search.html")
         val res = ChitankaScraper.parseSearchResults(html)
 
-        assertEquals(
-            "expected exactly 3 items (one per book), not 6 — duplicates must be suppressed",
-            3,
-            res.items.size,
-        )
+        assertEquals(3, res.items.size, "expected exactly 3 items (one per book), not 6 — duplicates must be suppressed")
         // All surviving entries must be the /text/ variants (with authors, not the /book/ entries).
-        assertTrue(
-            "all items should have /text/ URLs, not /book/",
-            res.items.all { it.url.contains("/text/") },
-        )
+        assertTrue(res.items.all { it.url.contains("/text/") }, "all items should have /text/ URLs, not /book/")
         // Authors must be present — the book-section entries (authors = emptyList()) must have
         // been suppressed in favour of the text-section entries.
-        assertTrue(
-            "all items must carry at least one author",
-            res.items.all { it.authors.isNotEmpty() },
-        )
+        assertTrue(res.items.all { it.authors.isNotEmpty() }, "all items must carry at least one author")
         // Cover from section 1 must be forwarded to the text entry via slugCoverMap.
         val abuHasan = res.items.find { it.url.contains("abu-hasan") }
-        assertNotNull("abu-hasan must be in results", abuHasan)
-        assertNotNull("abu-hasan text entry must inherit the cover from the book-section card", abuHasan!!.coverUrl)
+        assertNotNull(abuHasan, "abu-hasan must be in results")
+        assertNotNull(abuHasan!!.coverUrl, "abu-hasan text entry must inherit the cover from the book-section card")
         // Default-cover books should yield null (the sentinel is still filtered).
         val noCover = res.items.find { it.url.contains("kniga-bez-korica") }
-        assertNotNull("kniga-bez-korica must be in results", noCover)
-        assertNull("default-cover book must yield null coverUrl", noCover!!.coverUrl)
+        assertNotNull(noCover, "kniga-bez-korica must be in results")
+        assertNull(noCover!!.coverUrl, "default-cover book must yield null coverUrl")
     }
 
     @Test
@@ -186,18 +166,17 @@ class ChitankaScraperTest {
 
 class GramofoncheScraperTest {
 
-    private fun fixture(name: String): String =
-        javaClass.classLoader!!.getResourceAsStream(name)!!.bufferedReader().readText()
+    private fun fixture(name: String): String = chitankaFixture(name)
 
     @Test
     fun `prikazki listing yields audio items with cover and duration`() {
         val html = fixture("gramofonche-prikazki.html")
         val res = GramofoncheScraper.parseSearchResults(html)
-        assertTrue("expected 20+ items, got ${res.items.size}", res.items.size >= 20)
+        assertTrue(res.items.size >= 20, "expected 20+ items, got ${res.items.size}")
         val first = res.items.first()
         assertEquals("mp3", first.format)
         assertEquals(ChitankaSite.GRAMOFONCHE, first.site)
-        assertTrue("title should be non-empty", first.title.isNotEmpty())
+        assertTrue(first.title.isNotEmpty(), "title should be non-empty")
     }
 
     @Test
@@ -205,15 +184,9 @@ class GramofoncheScraperTest {
         val html = fixture("gramofonche-detail.html")
         val url = "https://gramofonche.chitanka.info/prikazki/aladin-i-vylshebnata-lampa/"
         val d = GramofoncheScraper.parseDetailPage(html, url)
-        assertTrue("title should be non-empty", d.title.isNotEmpty())
-        assertTrue(
-            "expected 1+ mp3 downloads, got ${d.downloads.size}",
-            d.downloads.isNotEmpty(),
-        )
-        assertTrue(
-            "all downloads should be mp3 urls",
-            d.downloads.all { it.url.endsWith(".mp3") },
-        )
+        assertTrue(d.title.isNotEmpty(), "title should be non-empty")
+        assertTrue(d.downloads.isNotEmpty(), "expected 1+ mp3 downloads, got ${d.downloads.size}")
+        assertTrue(d.downloads.all { it.url.endsWith(".mp3") }, "all downloads should be mp3 urls")
         assertEquals("Bulgarian", d.language)
         assertEquals("mp3", d.format)
 
@@ -221,14 +194,8 @@ class GramofoncheScraperTest {
         // — `.text()` collapses `<br>` to a space, so the earlier `[^\n]+` regex was
         // swallowing every subsequent metadata field into the author/narrator list.
         assertEquals(listOf("Шехерезада"), d.authors)
-        assertTrue(
-            "narrators should not include stray field labels, got ${d.narrators}",
-            d.narrators.none { it.contains(":") || it.contains("издания") },
-        )
-        assertTrue(
-            "expected the first narrator to be a clean name, got ${d.narrators}",
-            d.narrators.isNotEmpty() && d.narrators.first() == "Георги Кадурин",
-        )
+        assertTrue(d.narrators.none { it.contains(":") || it.contains("издания") }, "narrators should not include stray field labels, got ${d.narrators}")
+        assertTrue(d.narrators.isNotEmpty() && d.narrators.first() == "Георги Кадурин", "expected the first narrator to be a clean name, got ${d.narrators}")
     }
 
     /**

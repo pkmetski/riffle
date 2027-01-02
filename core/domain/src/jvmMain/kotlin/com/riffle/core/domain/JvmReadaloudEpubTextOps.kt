@@ -7,5 +7,5 @@ object JvmReadaloudEpubTextOps : ReadaloudEpubTextOps {
     override fun progressionsOfElementIds(html: String, elementIds: Set<String>): Map<String, Double> =
         EpubTextChars.progressionsOfElementIds(html, elementIds)
 
-    override val sentenceSpans: SentenceSpanReader = JvmSentenceSpanReader
+    override val sentenceSpans: SentenceSpanReader = KsoupSentenceSpanReader
 }

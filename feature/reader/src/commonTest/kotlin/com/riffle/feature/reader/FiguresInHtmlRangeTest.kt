@@ -1,12 +1,14 @@
 package com.riffle.feature.reader
 
-import com.riffle.core.domain.countBodyChars
+import com.riffle.core.domain.epubChapterDomOps
 import com.riffle.core.models.EmbeddedFigure
-import org.jsoup.Jsoup
+import com.fleeksoft.ksoup.Ksoup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+private fun bodyCharCount(html: String): Long = epubChapterDomOps().readableBodyText(html).length.toLong()
 
 class FiguresInHtmlRangeTest {
 
@@ -25,7 +27,7 @@ class FiguresInHtmlRangeTest {
               <p>The overall complexity of a system.</p>
             </body></html>
         """.trimIndent()
-        val total = countBodyChars(Jsoup.parse(html).body())
+        val total = bodyCharCount(html)
         val figures = findEnclosedFiguresInHtml(html, 0, total)
         assertEquals(1, figures.size)
         assertEquals("image_rsrc2H6.jpg", figures.single().href)
@@ -80,7 +82,7 @@ class FiguresInHtmlRangeTest {
               <p>After</p>
             </body></html>
         """.trimIndent()
-        val total = countBodyChars(Jsoup.parse(html).body())
+        val total = bodyCharCount(html)
         val figures = findEnclosedFiguresInHtml(html, 0, total)
         assertEquals(1, figures.size)
         assertNull(figures.single().href)
@@ -98,7 +100,7 @@ class FiguresInHtmlRangeTest {
               <p>After</p>
             </body></html>
         """.trimIndent()
-        val total = countBodyChars(Jsoup.parse(html).body())
+        val total = bodyCharCount(html)
         val figures = findEnclosedFiguresInHtml(html, 0, total)
         assertEquals(1, figures.size)
         assertEquals("chart.png", figures.single().href)
@@ -129,13 +131,11 @@ class FiguresInHtmlRangeTest {
     // End-to-end pin using the actual chapter HTML the on-device reader loads for the exact
     // reproduction from the ticket (highlight over the "C = ΣCₚtₚ" equation in *A Philosophy of
     // Software Design*, chapter 2). Proves the walker resolves the enclosed <img> for the real
-    // production DOM — not just a synthesized fragment. Loads OEBPS/part0006.xhtml from
-    // src/jvmTest/resources/philosophy_ch2.xhtml.
+    // production DOM — not just a synthesized fragment.
     @Test
     fun `real chapter HTML — highlight over the equation captures image_rsrc2H6 as embeddedFigure`() {
-        val html = javaClass.getResourceAsStream("/philosophy_ch2.xhtml")!!
-            .bufferedReader().readText()
-        val body = Jsoup.parse(html).body()
+        val html = philosophyChapter2Html()
+        val body = Ksoup.parse(html).body()
         // Locate the enclosing paragraphs by their opening text — same anchoring the JS
         // selection tracker used before the walker fires.
         val bodyText = body.text()
@@ -161,7 +161,7 @@ class FiguresInHtmlRangeTest {
     // regression here would silently reappear if anyone reverted to `progression * totalChars`.
     @Test
     fun `on-device repro — anchor + walker finds image when progression is imprecise`() {
-        val html = javaClass.getResourceAsStream("/philosophy_ch2.xhtml")!!.bufferedReader().readText()
+        val html = philosophyChapter2Html()
         val snippet = "characterize this in a crude mathematical way:\n\n\nThe overall complexity of a system"
         val textBefore = "ave much impact on the overall complexity of the system. To "
         val (startChar, endChar) = anchorRangeToSnippet(html, snippet, textBefore, 0.1983744538679)
@@ -179,9 +179,8 @@ class FiguresInHtmlRangeTest {
     // remains active.
     @Test
     fun `progression-scaled range alone misses the image by a small margin`() {
-        val html = javaClass.getResourceAsStream("/philosophy_ch2.xhtml")!!.bufferedReader().readText()
-        val body = Jsoup.parse(html).body()
-        val totalChars = countBodyChars(body)
+        val html = philosophyChapter2Html()
+        val totalChars = bodyCharCount(html)
         val progressionStart = (0.1983744538679 * totalChars).toLong()
         val snippetLen = "characterize this in a crude mathematical way:\n\n\nThe overall complexity of a system".length
         val progressionEnd = progressionStart + snippetLen

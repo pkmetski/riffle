@@ -51,8 +51,8 @@ class PositionTranslatorTest {
         assertNotNull(recovered, "CFI for canonical")
         // Re-derive progression from the recovered CFI and assert within ~1 char
         val originalProg = CanonicalReaderPosition(canonical).chapterProgression!!
-        val docPath = extractCfiDocPath(recovered!!)!!
-        val finalProg = cfiDocPathToProgression(docPath, ch0Html)!!
+        val docPath = ksoupExtractCfiDocPath(recovered!!)!!
+        val finalProg = ksoupCfiDocPathToProgression(docPath, ch0Html)!!
         assertEquals(originalProg, finalProg, 1.0 / 100.0)
     }
 

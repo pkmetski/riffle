@@ -13,6 +13,7 @@ import com.riffle.core.domain.KsoupEpubCfiOps
 import com.riffle.core.domain.MediaOverlayClip
 import com.riffle.core.domain.WriteResult
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -58,8 +59,8 @@ class AbsProgressPeerTest {
 
     /** PATCH fails at the network. */
     private class FailPeer : ProgressPeerCapability, AudiobookProgressPeerCapability {
-        override suspend fun pushEbookProgress(itemId: String, location: String, progress: Float, isFinished: Boolean?, lastUpdateEpochMs: Long): Long? = throw java.io.IOException("boom")
-        override suspend fun pushAudiobookProgress(itemId: String, currentTimeSec: Double, durationSec: Double, isFinished: Boolean?, lastUpdateEpochMs: Long): Long? = throw java.io.IOException("boom")
+        override suspend fun pushEbookProgress(itemId: String, location: String, progress: Float, isFinished: Boolean?, lastUpdateEpochMs: Long): Long? = throw IOException("boom")
+        override suspend fun pushAudiobookProgress(itemId: String, currentTimeSec: Double, durationSec: Double, isFinished: Boolean?, lastUpdateEpochMs: Long): Long? = throw IOException("boom")
         override suspend fun pullProgress(itemId: String): CatalogProgress? = null
         override suspend fun pullAllProgress(): List<CatalogProgress> = emptyList()
     }
@@ -72,7 +73,7 @@ class AbsProgressPeerTest {
     }
 
     @Test
-    fun `ebook peer Skipped when canonical can't be translated to a CFI (deliberate no-op)`() = runTest {
+    fun `ebook peer Skipped when canonical cannot be translated to a CFI`() = runTest {
         val peer = EbookProgressPeer(ebookEp(OkPeer(stamp = 1234L)), translator, clock)
         val result = peer.tryPatch(CanonicalReaderPosition(locator("nonexistent.xhtml", 0.5)))
         assertEquals(WriteResult.Skipped, result)

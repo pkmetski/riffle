@@ -13,15 +13,18 @@ import com.riffle.core.network.NetworkAudiobookProgressPayload
 import com.riffle.core.network.NetworkEbookProgressPayload
 import com.riffle.core.network.NetworkResult
 import com.riffle.core.network.NetworkServerProgress
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+private class TestIOException(message: String) : Exception(message)
 
 class ProgressSyncCycleTest {
 
@@ -132,11 +135,12 @@ class ProgressSyncCycleTest {
         readaloudResumeStore: com.riffle.core.domain.ReadaloudResumeStore = FakeReadaloudResumeStore(),
     ) =
         ReadingSessionRepositoryImpl(
-            catalogRegistry = InlineCatalogRegistry(testAbsCatalog(sessionApi = api, libraryApi = NoopLibraryApi)),
+            catalogRegistry = buildAbsCatalogRegistry(api),
             sourceRepository = object : SourceRepository {
                 val source = Source("s1", SourceUrl.parse("http://localhost")!!, true, false, "")
                 override fun observeAll(): Flow<List<Source>> = flowOf(listOf(source))
                 override suspend fun getActive(): Source = source
+                override suspend fun getById(sourceId: String): Source? = if (sourceId == source.id) source else null
                 override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult = throw UnsupportedOperationException()
                 override suspend fun setActive(sourceId: String) = Unit
                 override suspend fun remove(sourceId: String) = Unit
@@ -149,6 +153,87 @@ class ProgressSyncCycleTest {
             clock = com.riffle.core.domain.TestClock(initialMs = 5_000L),
             connectivityObserver = TestConnectivityObserver(online = true),
         )
+
+    private fun buildAbsCatalogRegistry(api: AbsSessionApi): com.riffle.core.catalog.CatalogRegistry {
+        val source = Source("s1", SourceUrl.parse("http://localhost")!!, true, false, "")
+        val sourceRepo = object : SourceRepository {
+            override fun observeAll(): Flow<List<Source>> = flowOf(listOf(source))
+            override suspend fun getActive(): Source = source
+            override suspend fun getById(sourceId: String): Source? = if (sourceId == source.id) source else null
+            override suspend fun commit(pending: PendingSource, hiddenLibraryIds: Set<String>): CommitSourceResult = throw UnsupportedOperationException()
+            override suspend fun setActive(sourceId: String) = Unit
+            override suspend fun remove(sourceId: String) = Unit
+            override suspend fun getSourceVersion(sourceId: String): String? = null
+        }
+        return com.riffle.core.catalog.DefaultCatalogRegistry(
+            factories = mapOf(
+                com.riffle.core.models.SourceType.ABS to com.riffle.core.catalog.abs.AbsCommonCatalogFactory(
+                    libraryApi = NoopLibraryApi,
+                    sessionApi = api,
+                    serverInfoApi = NoopServerInfoApi,
+                    playbackApi = NoopPlaybackApi,
+                    bookmarkApi = NoopBookmarkApi,
+                    tokenStorage = FakeTokenStorage,
+                    deviceIdStore = FakeDeviceIdStore,
+                    clock = com.riffle.core.domain.TestClock(initialMs = 5_000L),
+                    httpClient = HttpClient(MockEngine { respond("") }),
+                ),
+            ),
+            sourceRepository = sourceRepo,
+        )
+    }
+
+    private object NoopLibraryApi : com.riffle.core.network.AbsLibraryApi {
+        override suspend fun getLibraries(baseUrl: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(emptyList<com.riffle.core.network.NetworkLibrary>())
+        override suspend fun getLibraryItems(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(emptyList<com.riffle.core.network.NetworkLibraryItem>())
+        override suspend fun getSeries(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(emptyList<com.riffle.core.network.NetworkSeries>())
+        override suspend fun getCollections(baseUrl: String, libraryId: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(emptyList<com.riffle.core.network.NetworkCollection>())
+    }
+
+    private object NoopServerInfoApi : com.riffle.core.network.AbsServerInfoApi {
+        override suspend fun getServerInfo(baseUrl: String, token: String, insecureAllowed: Boolean): String? = null
+        override suspend fun getCurrentUserId(baseUrl: String, token: String, insecureAllowed: Boolean): String? = null
+    }
+
+    private object NoopPlaybackApi : com.riffle.core.network.AbsPlaybackApi {
+        override suspend fun openPlaybackSession(
+            baseUrl: String,
+            libraryItemId: String,
+            deviceId: String,
+            token: String,
+            insecureAllowed: Boolean,
+        ): NetworkResult<com.riffle.core.network.NetworkPlaybackSession> =
+            NetworkResult.Success(
+                com.riffle.core.network.NetworkPlaybackSession(
+                    sessionId = null, tracks = emptyList(), chapters = emptyList(), currentTimeSec = 0.0, durationSec = 0.0,
+                ),
+            )
+    }
+
+    private object NoopBookmarkApi : com.riffle.core.network.AbsBookmarkApi {
+        override suspend fun createBookmark(baseUrl: String, itemId: String, timeSec: Int, title: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(com.riffle.core.network.NetworkAbsBookmark(libraryItemId = itemId, title = title, timeSec = timeSec, createdAt = 0L))
+        override suspend fun updateBookmark(baseUrl: String, itemId: String, timeSec: Int, title: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(com.riffle.core.network.NetworkAbsBookmark(libraryItemId = itemId, title = title, timeSec = timeSec, createdAt = 0L))
+        override suspend fun deleteBookmark(baseUrl: String, itemId: String, timeSec: Int, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(com.riffle.core.network.NetworkAbsBookmark(libraryItemId = itemId, title = "", timeSec = timeSec, createdAt = 0L))
+        override suspend fun listBookmarks(baseUrl: String, token: String, insecureAllowed: Boolean) =
+            NetworkResult.Success(emptyList<com.riffle.core.network.NetworkAbsBookmark>())
+    }
+
+    private object FakeTokenStorage : com.riffle.core.domain.TokenStorage {
+        override suspend fun saveToken(sourceId: String, token: String) {}
+        override suspend fun getToken(sourceId: String): String = "tok"
+        override suspend fun deleteToken(sourceId: String) {}
+    }
+
+    private object FakeDeviceIdStore : com.riffle.core.domain.DeviceIdStore {
+        override suspend fun getOrCreate(): String = "test-device"
+    }
 
     private val payload = SessionPayload("epubcfi(/6/4!/4/1:0)", 0.25f)
 
@@ -179,7 +264,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `ServerWins does not overwrite the store's payload when the server has no locator (never-opened peer)`() = runTest {
+    fun `ServerWins does not overwrite the store's payload when the server has no locator never-opened peer`() = runTest {
         // A never-opened item on the server returns an empty ebookLocation. Don't wipe the
         // locally-persisted locator with an empty string just to adopt the newer stamp — leave
         // the local payload untouched (the sync only cares about timestamps to compare).
@@ -195,7 +280,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `local-newer sends PATCH and returns LocalWins, updates localUpdatedAt from response`() = runTest {
+    fun `local-newer sends PATCH and returns LocalWins and updates localUpdatedAt from response`() = runTest {
         val localTs = 3_000L
         val serverTs = 1_000L
         val patchResponseTs = 3_100L
@@ -215,7 +300,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `LocalWins marks the row clean so the sweep does not re-push indefinitely (#528)`() = runTest {
+    fun `LocalWins marks the row clean so the sweep does not re-push indefinitely issue 528`() = runTest {
         // After a successful LocalWins, lastSyncedAt must advance to the push-returned stamp so
         // the row is no longer classified as dirty by DaoDirtyProgressLedger (localUpdatedAt >
         // lastSyncedAt). Prior code only touched localUpdatedAt, leaving lastSyncedAt stale, so
@@ -234,7 +319,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `ServerWins with empty server ebookLocation still marks row clean (#528)`() = runTest {
+    fun `ServerWins with empty server ebookLocation still marks row clean issue 528`() = runTest {
         // Fresh Device 2 with local=0, lastSyncedAt=0; server has lastUpdate=100 but no locator
         // (never-opened peer). Adopt the timestamp AND set both stamps so the row is clean —
         // prior code called updateLocalTimestamp which only advanced localUpdatedAt, leaving
@@ -253,7 +338,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `clean local adopts fresh server even when local stamp is greater — cross-device downgrade fixed (#528)`() = runTest {
+    fun `clean local adopts fresh server even when local stamp is greater cross-device downgrade fixed issue 528`() = runTest {
         // Device 2 is CLEAN — previously synced 87% at server-time 1000; hasn't been touched
         // since (localUpdatedAt == lastSyncedAt == 1000). Server has since moved to 91% at
         // server-time 1500. Sync-cycle sees the server has advanced past our last-known-sync
@@ -299,7 +384,7 @@ class ProgressSyncCycleTest {
         // unchanged; only the result label distinguishes a failed sync from a no-server state.
         val positionStore = FakePositionStore(localUpdatedAt = 5_000L, lastSyncedAt = 0L)
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unreachable"))
+            getResult = NetworkResult.Offline(TestIOException("unreachable"))
         )
 
         val result = buildRepo(api, positionStore).runSyncCycle("item-1", payload)
@@ -353,13 +438,13 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `markFinished true PATCHes ebookProgress 1 and isFinished true, clears saved position`() = runTest {
+    fun `markFinished true PATCHes ebookProgress 1 and isFinished true and clears saved position`() = runTest {
         // Read = mark complete on BOTH dimensions. isFinished=true is what flips the audio
         // `progress` to 100% (bug 1: "marking read doesn't mark the related audiobook").
         // Location is always empty on mark-as-read so the reader opens from the start.
         val positionStore = FakePositionStore(localUpdatedAt = 1_000L, storedCfi = "epubcfi(/6/8!/4/1:0)")
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
             patchResult = NetworkResult.Success(2_000L),
         )
         val repo = buildRepo(api, positionStore)
@@ -379,7 +464,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `markFinished false PATCHes ebookProgress 0 and isFinished false, clears the saved position`() = runTest {
+    fun `markFinished false PATCHes ebookProgress 0 and isFinished false and clears the saved position`() = runTest {
         // Unread = reset BOTH dimensions to 0. isFinished=false zeroes the audio currentTime/progress
         // on the source so it can't re-shadow the 0 ebookProgress on the next refresh (bug 2:
         // "marking unread restores an old progress").
@@ -387,7 +472,7 @@ class ProgressSyncCycleTest {
         val audiobookStore = FakeAudiobookPositionStore()
         val resumeStore = FakeReadaloudResumeStore()
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
             patchResult = NetworkResult.Success(2_000L),
         )
         val repo = buildRepo(api, positionStore, audiobookStore, resumeStore)
@@ -420,7 +505,7 @@ class ProgressSyncCycleTest {
         val audiobookStore = FakeAudiobookPositionStore()
         val resumeStore = FakeReadaloudResumeStore()
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
             patchResult = NetworkResult.Success(2_000L),
         )
         val repo = buildRepo(api, positionStore, audiobookStore, resumeStore)
@@ -443,7 +528,7 @@ class ProgressSyncCycleTest {
     // --- 404-equivalent (source has no progress record) ---
 
     @Test
-    fun `source returns no-progress (lastUpdate=0) with no local data returns InSync`() = runTest {
+    fun `source returns no-progress lastUpdate 0 with no local data returns InSync`() = runTest {
         // Both local and source have lastUpdate=0 — nothing to push or pull.
         val positionStore = FakePositionStore(localUpdatedAt = 0L)
         val api = FakeSessionApi(
@@ -457,7 +542,7 @@ class ProgressSyncCycleTest {
     }
 
     @Test
-    fun `source returns no-progress (lastUpdate=0) with local data returns LocalWins and sends PATCH`() = runTest {
+    fun `source returns no-progress lastUpdate 0 with local data returns LocalWins and sends PATCH`() = runTest {
         // Source has no record (mapped 404), local has been read — must push.
         val positionStore = FakePositionStore(localUpdatedAt = 5_000L, lastSyncedAt = 0L)
         val patchResponseTs = 5_100L
@@ -495,8 +580,8 @@ class ProgressSyncCycleTest {
     fun `markFinished bumps localUpdatedAt even when PATCH fails`() = runTest {
         val positionStore = FakePositionStore(localUpdatedAt = 1_000L)
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("unused")),
-            patchResult = NetworkResult.Offline(IOException("network down")),
+            getResult = NetworkResult.Offline(TestIOException("unused")),
+            patchResult = NetworkResult.Offline(TestIOException("network down")),
         )
         val repo = buildRepo(api, positionStore)
 
@@ -573,7 +658,7 @@ class ProgressSyncCycleTest {
     fun `touchOpenTimestamp is a no-op when getProgress fails`() = runTest {
         val positionStore = FakePositionStore(localUpdatedAt = 1_000L)
         val api = FakeSessionApi(
-            getResult = NetworkResult.Offline(IOException("offline")),
+            getResult = NetworkResult.Offline(TestIOException("offline")),
         )
 
         buildRepo(api, positionStore).touchOpenTimestamp("item-1")
