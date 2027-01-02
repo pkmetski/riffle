@@ -8,33 +8,29 @@ import com.riffle.core.catalog.OfflineBrowseCapability
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.models.SourceType
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.readByteArray
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RadioEsCatalogTest {
 
-    private lateinit var server: MockWebServer
+    private lateinit var server: FakeHttpServer
+    private lateinit var httpClient: HttpClient
     private lateinit var catalog: RadioEsCatalog
 
-    private fun fixture(name: String): String =
-        checkNotNull(javaClass.classLoader.getResourceAsStream(name)) { "missing fixture: $name" }
-            .bufferedReader().use { it.readText() }
-
-    @Before fun setUp() {
-        server = MockWebServer().also { it.start() }
-        val httpClient = HttpClient(OkHttp)
+    @BeforeTest
+    fun setUp() {
+        server = FakeHttpServer()
+        httpClient = HttpClient(server.engine)
         val http = RadioEsHttpClient(
             client = httpClient,
             userAgent = "Riffle/test",
@@ -44,11 +40,14 @@ class RadioEsCatalogTest {
         catalog = RadioEsCatalog(
             http = http,
             bytesClient = httpClient,
-            apiBase = server.url("").toString().trimEnd('/'),
+            apiBase = "https://radioes.test",
         )
     }
 
-    @After fun tearDown() { server.shutdown() }
+    @AfterTest
+    fun tearDown() {
+        httpClient.close()
+    }
 
     // ---- Contract ------------------------------------------------------------
 
@@ -96,26 +95,26 @@ class RadioEsCatalogTest {
     // ---- Facets -------------------------------------------------------------
 
     @Test fun `listFacets returns categories and languages from tags endpoint`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-tags.json")))
+        server.enqueue(Fixtures.TAGS)
         val facets = catalog.listFacets(RadioEsCatalog.ROOT_PODCASTS)
-        assertTrue("expected at least one category facet, got $facets", facets.isNotEmpty())
+        assertTrue(facets.isNotEmpty(), "expected at least one category facet, got $facets")
         assertTrue(facets.any { it.key == "slug:news" })
         assertTrue(facets.any { it.key == "lang:spanish" })
     }
 
     @Test fun `listFacets language facets sort after category facets`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-tags.json")))
+        server.enqueue(Fixtures.TAGS)
         val facets = catalog.listFacets(RadioEsCatalog.ROOT_PODCASTS)
         val lastCategoryOrder = facets.filter { it.key.startsWith("slug:") }.maxOf { it.sortOrder }
         val firstLanguageOrder = facets.filter { it.key.startsWith("lang:") }.minOf { it.sortOrder }
-        assertTrue("language facets should sort after category facets", firstLanguageOrder > lastCategoryOrder)
+        assertTrue(firstLanguageOrder > lastCategoryOrder, "language facets should sort after category facets")
     }
 
     @Test fun `listFacets caches result after first fetch`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-tags.json")))
+        server.enqueue(Fixtures.TAGS)
         catalog.listFacets(RadioEsCatalog.ROOT_PODCASTS)
         catalog.listFacets(RadioEsCatalog.ROOT_PODCASTS)
-        assertEquals("server should only be hit once for facets", 1, server.requestCount)
+        assertEquals(1, server.requestCount, "server should only be hit once for facets")
     }
 
     @Test fun `listFacets returns empty for unknown root`() = runTest {
@@ -125,85 +124,85 @@ class RadioEsCatalogTest {
     // ---- Browse -------------------------------------------------------------
 
     @Test fun `browse hits category charts endpoint with correct offset`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         catalog.browse(rootId = RadioEsCatalog.ROOT_PODCASTS, page = 0, pageSize = 20)
-        val request = server.takeRequest()
+        val path = server.requests.first().pathAndQuery()
         assertTrue(
-            "path should start with /podcasts/category/podcasts/charts, got: ${request.path}",
-            request.path?.startsWith("/podcasts/category/podcasts/charts") == true,
+            path.startsWith("/podcasts/category/podcasts/charts"),
+            "path should start with /podcasts/category/podcasts/charts, got: $path",
         )
-        assertTrue("offset=0 expected, got: ${request.path}", request.path?.contains("offset=0") == true)
+        assertTrue(path.contains("offset=0"), "offset=0 expected, got: $path")
     }
 
     @Test fun `browse page 1 sends offset equal to pageSize`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         catalog.browse(rootId = RadioEsCatalog.ROOT_PODCASTS, page = 1, pageSize = 20)
-        val request = server.takeRequest()
-        assertTrue("offset=20 expected, got: ${request.path}", request.path?.contains("offset=20") == true)
+        val path = server.requests.first().pathAndQuery()
+        assertTrue(path.contains("offset=20"), "offset=20 expected, got: $path")
     }
 
     @Test fun `browse with category facet uses category slug in charts path`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         catalog.browse(
             rootId = RadioEsCatalog.ROOT_PODCASTS,
             page = 0,
             pageSize = 20,
             facet = FacetSelection(key = "slug:news"),
         )
-        val request = server.takeRequest()
+        val path = server.requests.first().pathAndQuery()
         assertTrue(
-            "/podcasts/category/news/charts expected, got: ${request.path}",
-            request.path?.startsWith("/podcasts/category/news/charts") == true,
+            path.startsWith("/podcasts/category/news/charts"),
+            "/podcasts/category/news/charts expected, got: $path",
         )
     }
 
     @Test fun `browse with language facet adds cache-discriminator and sets Accept-Language header`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         catalog.browse(
             rootId = RadioEsCatalog.ROOT_PODCASTS,
             page = 0,
             pageSize = 20,
             facet = FacetSelection(key = "lang:spanish"),
         )
-        val request = server.takeRequest()
+        val request = server.requests.first()
+        val path = request.pathAndQuery()
         assertTrue(
-            "/podcasts/category/podcasts/charts with _lang=spanish expected, got: ${request.path}",
-            request.path?.startsWith("/podcasts/category/podcasts/charts") == true &&
-                request.path?.contains("_lang=spanish") == true,
+            path.startsWith("/podcasts/category/podcasts/charts") && path.contains("_lang=spanish"),
+            "/podcasts/category/podcasts/charts with _lang=spanish expected, got: $path",
         )
-        assertEquals("es", request.getHeader("Accept-Language"))
+        assertEquals("es", request.header(HttpHeaders.AcceptLanguage))
     }
 
     @Test fun `browse maps podcasts to CatalogItems`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         val items = catalog.browse(rootId = RadioEsCatalog.ROOT_PODCASTS, page = 0, pageSize = 20)
         assertEquals(2, items.size)
         val daily = items.first { it.id == "the-daily" }
         assertEquals("The Daily", daily.title)
         assertEquals("The New York Times", daily.author)
         assertEquals(RadioEsCatalog.ROOT_PODCASTS, daily.rootId)
-        assertTrue("hasAudio should be true for podcasts", daily.hasAudio)
+        assertTrue(daily.hasAudio, "hasAudio should be true for podcasts")
     }
 
     // ---- Search -------------------------------------------------------------
 
     @Test fun `search sends query param`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         catalog.search(rootId = RadioEsCatalog.ROOT_PODCASTS, query = "crime", page = 0, pageSize = 20)
-        val request = server.takeRequest()
-        assertTrue("query=crime expected, got: ${request.path}", request.path?.contains("query=crime") == true)
+        val path = server.requests.first().pathAndQuery()
+        assertTrue(path.contains("query=crime"), "query=crime expected, got: $path")
     }
 
     @Test fun `search returns empty for blank query`() = runTest {
         val items = catalog.search(rootId = RadioEsCatalog.ROOT_PODCASTS, query = "  ", page = 0, pageSize = 20)
         assertTrue(items.isEmpty())
-        assertEquals("server should not be contacted for blank query", 0, server.requestCount)
+        assertEquals(0, server.requestCount, "server should not be contacted for blank query")
     }
 
     // ---- getItem ------------------------------------------------------------
 
     @Test fun `getItem fetches from podcasts detail endpoint`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-detail.json")))
+        server.enqueue(Fixtures.DETAIL)
         val item = catalog.getItem("the-daily")
         assertNotNull(item)
         assertEquals("the-daily", item!!.id)
@@ -212,7 +211,7 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `getItem returns null on empty detail response`() = runTest {
-        server.enqueue(MockResponse().setBody("[]"))
+        server.enqueue("[]")
         val item = catalog.getItem("unknown-podcast")
         assertNull(item)
     }
@@ -220,7 +219,7 @@ class RadioEsCatalogTest {
     // ---- AudiobookMediaCapability ------------------------------------------
 
     @Test fun `getTracks fetches episodes and maps to CatalogAudioTracks`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-episodes.json")))
+        server.enqueue(Fixtures.EPISODES)
         val cap = catalog as AudiobookMediaCapability
         val tracks = cap.getTracks("the-daily")
         assertEquals(2, tracks.size)
@@ -242,8 +241,8 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `openAudiobook returns stream with correct totalDurationSec`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-episodes.json")))
-        server.enqueue(MockResponse().setBody(fixture("radioes-detail.json")))
+        server.enqueue(Fixtures.EPISODES)
+        server.enqueue(Fixtures.DETAIL)
         val cap = catalog as AudiobookMediaCapability
         val stream = cap.openAudiobook("the-daily", "TestDevice")
         assertNotNull(stream)
@@ -253,19 +252,18 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `openAudiobook chapter titles come from episode titles in chronological order`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-episodes.json")))
-        server.enqueue(MockResponse().setBody(fixture("radioes-detail.json")))
+        server.enqueue(Fixtures.EPISODES)
+        server.enqueue(Fixtures.DETAIL)
         val cap = catalog as AudiobookMediaCapability
         val stream = cap.openAudiobook("the-daily", "TestDevice")
         assertNotNull(stream)
-        // oldest episode first (API newest-first reversed), real titles not generic "Episode N"
         assertEquals("Episode One", stream!!.chapters[0].title)
         assertEquals("Episode Two", stream.chapters[1].title)
     }
 
     @Test fun `openAudiobook strips show name prefix from chapter titles`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-episodes-prefixed.json")))
-        server.enqueue(MockResponse().setBody(fixture("radioes-detail.json")))
+        server.enqueue(Fixtures.EPISODES_PREFIXED)
+        server.enqueue(Fixtures.DETAIL)
         val cap = catalog as AudiobookMediaCapability
         val stream = cap.openAudiobook("the-daily", "TestDevice")
         assertNotNull(stream)
@@ -274,8 +272,8 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `getAudiobookChapters returns one chapter per episode with episode title`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-episodes.json")))
-        server.enqueue(MockResponse().setBody(fixture("radioes-detail.json")))
+        server.enqueue(Fixtures.EPISODES)
+        server.enqueue(Fixtures.DETAIL)
         val cap = catalog as AudiobookMediaCapability
         val chapters = cap.getAudiobookChapters("the-daily")
         assertEquals(2, chapters.size)
@@ -287,8 +285,8 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `getAudiobookChapters strips show name prefix from chapter titles`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-episodes-prefixed.json")))
-        server.enqueue(MockResponse().setBody(fixture("radioes-detail.json")))
+        server.enqueue(Fixtures.EPISODES_PREFIXED)
+        server.enqueue(Fixtures.DETAIL)
         val cap = catalog as AudiobookMediaCapability
         val chapters = cap.getAudiobookChapters("the-daily")
         assertEquals(2, chapters.size)
@@ -312,39 +310,35 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `browse stations hits local endpoint`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-stations.json")))
+        server.enqueue(Fixtures.STATIONS)
         catalog.browse(rootId = RadioEsCatalog.ROOT_STATIONS, page = 0, pageSize = 20)
-        val request = server.takeRequest()
-        assertTrue(
-            "/stations/local expected, got: ${request.path}",
-            request.path?.startsWith("/stations/local") == true,
-        )
+        val path = server.requests.first().pathAndQuery()
+        assertTrue(path.startsWith("/stations/local"), "/stations/local expected, got: $path")
     }
 
     @Test fun `browse stations maps to CatalogItems with isLiveStream true`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-stations.json")))
+        server.enqueue(Fixtures.STATIONS)
         val items = catalog.browse(rootId = RadioEsCatalog.ROOT_STATIONS, page = 0, pageSize = 20)
         assertEquals(2, items.size)
         val cope = items.first { it.id == "s:cope-madrid" }
         assertEquals("COPE Madrid", cope.title)
         assertEquals("Madrid, Spain", cope.author)
-        assertTrue("isLiveStream must be true for radio stations", cope.isLiveStream)
+        assertTrue(cope.isLiveStream, "isLiveStream must be true for radio stations")
         assertEquals(RadioEsCatalog.ROOT_STATIONS, cope.rootId)
     }
 
     @Test fun `search stations hits search endpoint`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-stations.json")))
+        server.enqueue(Fixtures.STATIONS)
         catalog.search(rootId = RadioEsCatalog.ROOT_STATIONS, query = "rock", page = 0, pageSize = 20)
-        val request = server.takeRequest()
+        val path = server.requests.first().pathAndQuery()
         assertTrue(
-            "/stations/search with query=rock expected, got: ${request.path}",
-            request.path?.startsWith("/stations/search") == true &&
-                request.path?.contains("query=rock") == true,
+            path.startsWith("/stations/search") && path.contains("query=rock"),
+            "/stations/search with query=rock expected, got: $path",
         )
     }
 
     @Test fun `getItem for station id fetches from stations detail endpoint`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-station-detail.json")))
+        server.enqueue(Fixtures.STATION_DETAIL)
         val item = catalog.getItem("s:cope-madrid")
         assertNotNull(item)
         assertEquals("s:cope-madrid", item!!.id)
@@ -353,74 +347,68 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `listFacets returns country facets for stations root`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-station-tags.json")))
+        server.enqueue(Fixtures.STATION_TAGS)
         val facets = catalog.listFacets(RadioEsCatalog.ROOT_STATIONS)
-        assertTrue("expected country facets for stations, got: $facets", facets.isNotEmpty())
+        assertTrue(facets.isNotEmpty(), "expected country facets for stations, got: $facets")
         assertTrue(facets.all { it.key.startsWith("country:") })
         assertTrue(facets.any { it.key == "country:germany" })
         assertTrue(facets.any { it.key == "country:spain" })
     }
 
     @Test fun `listFacets for stations root uses stations tags endpoint not podcast tags`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-station-tags.json")))
+        server.enqueue(Fixtures.STATION_TAGS)
         catalog.listFacets(RadioEsCatalog.ROOT_STATIONS)
-        val request = server.takeRequest()
-        assertTrue(
-            "/stations/tags expected, got: ${request.path}",
-            request.path?.startsWith("/stations/tags") == true,
-        )
+        val path = server.requests.first().pathAndQuery()
+        assertTrue(path.startsWith("/stations/tags"), "/stations/tags expected, got: $path")
     }
 
     @Test fun `listFacets for stations root caches separately from podcast facets`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-tags.json")))
-        server.enqueue(MockResponse().setBody(fixture("radioes-station-tags.json")))
+        server.enqueue(Fixtures.TAGS)
+        server.enqueue(Fixtures.STATION_TAGS)
         catalog.listFacets(RadioEsCatalog.ROOT_PODCASTS)
         catalog.listFacets(RadioEsCatalog.ROOT_STATIONS)
-        assertEquals("each root should hit its own tags endpoint once", 2, server.requestCount)
+        assertEquals(2, server.requestCount, "each root should hit its own tags endpoint once")
     }
 
     @Test fun `browse stations with country facet sends search request with country name`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-stations.json")))
+        server.enqueue(Fixtures.STATIONS)
         catalog.browse(
             rootId = RadioEsCatalog.ROOT_STATIONS,
             page = 0,
             pageSize = 20,
             facet = FacetSelection(key = "country:germany"),
         )
-        val request = server.takeRequest()
+        val path = server.requests.first().pathAndQuery()
         assertTrue(
-            "/stations/search with query=Germany expected, got: ${request.path}",
-            request.path?.startsWith("/stations/search") == true &&
-                request.path?.contains("query=Germany") == true,
+            path.startsWith("/stations/search") && path.contains("query=Germany"),
+            "/stations/search with query=Germany expected, got: $path",
         )
     }
 
     @Test fun `browse stations with multi-word country facet uses space-separated name as search query`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-stations.json")))
+        server.enqueue(Fixtures.STATIONS)
         catalog.browse(
             rootId = RadioEsCatalog.ROOT_STATIONS,
             page = 0,
             pageSize = 20,
             facet = FacetSelection(key = "country:united-states"),
         )
-        val request = server.takeRequest()
+        val path = server.requests.first().pathAndQuery()
         assertTrue(
-            "/stations/search with query=United+States expected, got: ${request.path}",
-            request.path?.startsWith("/stations/search") == true &&
-                (request.path?.contains("query=United+States") == true ||
-                    request.path?.contains("query=United%20States") == true),
+            path.startsWith("/stations/search") &&
+                (path.contains("query=United+States") || path.contains("query=United%20States")),
+            "/stations/search with query=United+States expected, got: $path",
         )
     }
 
     @Test fun `browse stations with no facet uses device locale Accept-Language header`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-stations.json")))
+        server.enqueue(Fixtures.STATIONS)
         catalog.browse(rootId = RadioEsCatalog.ROOT_STATIONS, page = 0, pageSize = 20)
-        val request = server.takeRequest()
-        assertEquals("es-ES", request.getHeader("Accept-Language"))
+        assertEquals("es-ES", server.requests.first().header(HttpHeaders.AcceptLanguage))
     }
 
     @Test fun `openAudiobook for station returns single-track stream with totalDurationSec zero`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-station-detail.json")))
+        server.enqueue(Fixtures.STATION_DETAIL)
         val cap = catalog as AudiobookMediaCapability
         val stream = cap.openAudiobook("s:cope-madrid", "TestDevice")
         assertNotNull(stream)
@@ -436,16 +424,15 @@ class RadioEsCatalogTest {
     // ---- Accept-Language ----------------------------------------------------
 
     @Test fun `requests carry Accept-Language header`() = runTest {
-        server.enqueue(MockResponse().setBody(fixture("radioes-podcasts-page1.json")))
+        server.enqueue(Fixtures.PODCASTS_PAGE1)
         catalog.browse(rootId = RadioEsCatalog.ROOT_PODCASTS, page = 0, pageSize = 20)
-        val request = server.takeRequest()
-        assertEquals("es-ES", request.getHeader("Accept-Language"))
+        assertEquals("es-ES", server.requests.first().header(HttpHeaders.AcceptLanguage))
     }
 
     // ---- Connectivity -------------------------------------------------------
 
     @Test fun `connectivityCheck returns health with isReachable true on 200`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200))
+        server.enqueue(status = 200)
         val health = catalog.connectivityCheck()
         assertNotNull(health)
         assertTrue(health.isReachable)
@@ -455,8 +442,8 @@ class RadioEsCatalogTest {
 
     @Test fun `withTrackStream streams podcast episode bytes from episode URL`() = runTest {
         val audioBytes = byteArrayOf(0x49, 0x44, 0x33) // ID3 magic bytes
-        server.enqueue(MockResponse().setResponseCode(200).setBody(okio.Buffer().write(audioBytes)))
-        val trackIno = server.url("/episodes/test.mp3").toString()
+        server.enqueueBytes(audioBytes, status = 200)
+        val trackIno = "https://radioes.test/episodes/test.mp3"
         val received = catalog.withTrackStream(
             itemId = "the-daily",
             trackIno = trackIno,
@@ -476,7 +463,7 @@ class RadioEsCatalogTest {
         } catch (e: RadioEsException) {
             threwExpected = true
         }
-        assertTrue("expected RadioEsException for live stream", threwExpected)
+        assertTrue(threwExpected, "expected RadioEsException for live stream")
     }
 
     // ---- stripShowNamePrefix ------------------------------------------------
@@ -518,12 +505,194 @@ class RadioEsCatalogTest {
     }
 
     @Test fun `stripShowNamePrefix matches show name case-insensitively`() {
-        // API returns "El Espacio del Espacio" but episodes are titled "El Espacio del espacio 1x01: ..."
         assertEquals("Tráiler", RadioEsCatalog.stripShowNamePrefix("El Espacio del espacio 1x01: Tráiler", "El Espacio del Espacio"))
     }
 
     @Test fun `stripShowNamePrefix does not false-positive when show name is a prefix of a longer show name`() {
-        // "My Show" must not match "My Show5: Episode Title" — the digit immediately after the name is part of the title
         assertEquals("My Show5: Episode Title", RadioEsCatalog.stripShowNamePrefix("My Show5: Episode Title", "My Show"))
     }
+}
+
+/** Inlined copies of the former `src/jvmTest/resources/radioes-*.json` fixtures, verbatim. */
+private object Fixtures {
+    val TAGS = """
+{
+  "categories": [
+    { "systemName": "CATEGORY_NEWS", "name": "News", "slug": "news" },
+    { "systemName": "CATEGORY_TRUE_CRIME", "name": "True Crime", "slug": "true-crime" },
+    { "systemName": "CATEGORY_COMEDY", "name": "Comedy", "slug": "comedy" }
+  ],
+  "languages": [
+    { "systemName": "LANGUAGE_ENGLISH", "name": "English", "slug": "english" },
+    { "systemName": "LANGUAGE_SPANISH", "name": "Spanish", "slug": "spanish" }
+  ]
+}
+    """.trimIndent()
+
+    val PODCASTS_PAGE1 = """
+{
+  "totalCount": 52224,
+  "count": 2,
+  "offset": 0,
+  "playables": [
+    {
+      "id": "the-daily",
+      "name": "The Daily",
+      "author": "The New York Times",
+      "categories": ["News"],
+      "logo300x300": "https://podcast-images-prod.radio-assets.com/300/the-daily.jpeg",
+      "playable": true
+    },
+    {
+      "id": "serial",
+      "name": "Serial",
+      "author": "Serial Productions",
+      "categories": ["True Crime"],
+      "logo300x300": "https://podcast-images-prod.radio-assets.com/300/serial.jpeg",
+      "playable": true
+    }
+  ]
+}
+    """.trimIndent()
+
+    val DETAIL = """
+[
+  {
+    "id": "the-daily",
+    "name": "The Daily",
+    "author": "The New York Times",
+    "categories": ["News"],
+    "logo300x300": "https://podcast-images-prod.radio-assets.com/300/the-daily.jpeg",
+    "playable": true,
+    "description": "This is what the news should sound like."
+  }
+]
+    """.trimIndent()
+
+    val EPISODES = """
+{
+  "totalCount": 2,
+  "episodes": [
+    {
+      "id": "the-daily_episode-two_def456",
+      "title": "Episode Two",
+      "url": "https://dts.podtrac.com/redirect.mp3/traffic.libsyn.com/test/ep2.mp3",
+      "duration": 2400,
+      "publishDate": 1700086400,
+      "contentFormat": "audio/mpeg",
+      "description": "<p>Second episode description.</p>"
+    },
+    {
+      "id": "the-daily_episode-one_abc123",
+      "title": "Episode One",
+      "url": "https://dts.podtrac.com/redirect.mp3/traffic.libsyn.com/test/ep1.mp3",
+      "duration": 1800,
+      "publishDate": 1700000000,
+      "contentFormat": "audio/mpeg",
+      "description": "<p>First episode description.</p>"
+    }
+  ]
+}
+    """.trimIndent()
+
+    val EPISODES_PREFIXED = """
+{
+  "totalCount": 2,
+  "episodes": [
+    {
+      "id": "the-daily_episode-two_def456",
+      "title": "The Daily 2x01: Episode Two",
+      "url": "https://dts.podtrac.com/redirect.mp3/traffic.libsyn.com/test/ep2.mp3",
+      "duration": 2400,
+      "publishDate": 1700086400,
+      "contentFormat": "audio/mpeg",
+      "description": "<p>Second episode description.</p>"
+    },
+    {
+      "id": "the-daily_episode-one_abc123",
+      "title": "The Daily 1x01: Episode One",
+      "url": "https://dts.podtrac.com/redirect.mp3/traffic.libsyn.com/test/ep1.mp3",
+      "duration": 1800,
+      "publishDate": 1700000000,
+      "contentFormat": "audio/mpeg",
+      "description": "<p>First episode description.</p>"
+    }
+  ]
+}
+    """.trimIndent()
+
+    val STATIONS = """
+{
+  "totalCount": 2,
+  "playables": [
+    {
+      "id": "cope-madrid",
+      "name": "COPE Madrid",
+      "description": "Radio informativa de Madrid.",
+      "logo300x300": "https://station-images-prod.radio-assets.com/300/cope-madrid.png",
+      "topics": ["News"],
+      "city": "Madrid",
+      "country": "Spain",
+      "hasValidStreams": true,
+      "streams": [
+        { "url": "https://madrid-cope-flucast.flumotion.com/cope/madrid.mp3.m3u", "contentFormat": "audio/aac", "status": "VALID" }
+      ],
+      "type": "STATION"
+    },
+    {
+      "id": "rock-radio",
+      "name": "Rock Radio",
+      "description": null,
+      "logo300x300": null,
+      "topics": ["Rock", "Music"],
+      "city": null,
+      "country": "Germany",
+      "hasValidStreams": true,
+      "streams": [
+        { "url": "https://streams.rockradio.de/rockradio/mp3-128/stream.mp3", "contentFormat": "audio/mpeg", "status": "VALID" }
+      ],
+      "type": "STATION"
+    }
+  ]
+}
+    """.trimIndent()
+
+    val STATION_DETAIL = """
+[
+  {
+    "id": "cope-madrid",
+    "name": "COPE Madrid",
+    "description": "Radio informativa de Madrid.",
+    "logo300x300": "https://station-images-prod.radio-assets.com/300/cope-madrid.png",
+    "topics": ["News"],
+    "city": "Madrid",
+    "country": "Spain",
+    "hasValidStreams": true,
+    "streams": [
+      { "url": "https://madrid-cope-flucast.flumotion.com/cope/madrid.mp3.m3u", "contentFormat": "audio/aac", "status": "VALID" }
+    ],
+    "type": "STATION"
+  }
+]
+    """.trimIndent()
+
+    val STATION_TAGS = """
+{
+  "languages": [
+    { "systemName": "English", "name": "English", "slug": "english" },
+    { "systemName": "German", "name": "German", "slug": "german" }
+  ],
+  "topics": [
+    { "systemName": "News", "name": "News", "slug": "news" }
+  ],
+  "genres": [
+    { "systemName": "Pop", "name": "Pop", "slug": "pop" }
+  ],
+  "countries": [
+    { "systemName": "Germany", "name": "Germany", "slug": "germany", "count": 1234 },
+    { "systemName": "Spain", "name": "Spain", "slug": "spain", "count": 456 },
+    { "systemName": "United States", "name": "United States", "slug": "united-states", "count": 789 }
+  ]
+}
+    """.trimIndent()
 }

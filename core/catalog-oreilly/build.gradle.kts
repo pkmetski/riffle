@@ -26,8 +26,6 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.junit)
-            implementation(libs.okhttp.mockwebserver)
-            implementation(libs.ktor.client.okhttp)
         }
     }
 }
