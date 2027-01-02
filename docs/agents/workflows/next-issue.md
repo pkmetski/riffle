@@ -1,17 +1,35 @@
-# next-multi-platform
+# next-issue
 
 > **Agnostic workflow procedure.** This file is the single source of truth for the *steps* of this workflow and is followed by any agent (Claude Code via the `/`-command shim, or Codex/Cursor/Gemini reading `AGENTS.md`). Repo-wide **rules** — tests required before a PR, commit discipline, branch protection / never `--admin`, no empty commits, iOS/Android parity, no real book titles — live in [`AGENTS.md`](../../../AGENTS.md) and [`docs/agents/`](../) and are referenced here, not copied.
 
 ## Overview
 
-Find the lowest-numbered open GitHub issue labeled `multi-platform` with no blocking dependencies, implement it completely on Android **and** iOS in a single PR, and merge it. The issue is done only when it is closed by a merged PR. No partial work, no follow-ups, no deferred platforms.
+Find the lowest-numbered open GitHub issue — optionally restricted to a given label — with no blocking dependencies, implement it completely in a single PR, and merge it. The issue is done only when it is closed by a merged PR. No partial work, no follow-ups.
+
+## Label argument
+
+This workflow takes an **optional label** argument — the GitHub label whose open issues it picks from:
+
+```
+/next-issue <label>          # work the next open issue labeled <label>
+/next-issue multi-platform   # reproduces the original next-multi-platform behaviour
+/next-issue                  # no label filter — pick the next open issue regardless of label
+```
+
+When no argument is given, there is **no label filter**: every open issue is a candidate regardless of its labels. When a label is given, only issues carrying that label are candidates. Passing `multi-platform` reproduces the original `next-multi-platform` behaviour. Below, `<label>` means the supplied label; omit the `--label` filter entirely when none was given.
 
 ## Step 1 — Find the Next Available Issue
 
-First, list all open `multi-platform` issues that are not `in-progress`:
+First, list all open issues that are not `in-progress`. Include the `--label "<label>"` filter only when a label argument was supplied; omit it entirely otherwise:
 
 ```bash
-gh issue list --label "multi-platform" --state open \
+# With a label argument:
+gh issue list --label "<label>" --state open \
+  --json number,title,body,labels \
+  --limit 100 | jq 'sort_by(.number) | .[] | select(.labels | map(.name) | index("in-progress") | not)'
+
+# With no label argument — any open issue:
+gh issue list --state open \
   --json number,title,body,labels \
   --limit 100 | jq 'sort_by(.number) | .[] | select(.labels | map(.name) | index("in-progress") | not)'
 ```
@@ -40,7 +58,7 @@ Also scan each candidate's body and comments for `Blocked by #N`, `Depends on #N
 
 An issue is **available** when all five hold:
 1. State is open.
-2. Has the `multi-platform` label.
+2. Has the `<label>` label — skip this condition entirely when no label argument was given.
 3. Does **not** have the `in-progress` label.
 4. Does **not** have the `blocked` label.
 5. Has no open blockers — neither in `blockedBy` (GraphQL) nor in body/comment references.
@@ -58,19 +76,19 @@ Immediately after selecting issue N, before writing any code:
    gh issue edit N --add-label "in-progress"
    ```
 
-2. The current workspace branch must include the issue number. If the branch was named before the issue was selected (e.g. it is a generic name like `next-multi-platform`), rename it now:
+2. The current workspace branch must include the issue number. If the branch was named before the issue was selected (e.g. it is a generic name like `next-issue`), rename it now:
    ```bash
    git branch -m <current-name> <current-name>-N
    ```
    If you are starting fresh on `main`, create the branch with the issue number already in it:
    ```bash
-   git checkout -b pkmetski/next-multi-platform-N
+   git checkout -b pkmetski/next-issue-N
    ```
    All subsequent commits and the final PR use this renamed branch.
 
-## Step 2b — Add Per-Item Checkboxes to Parity Epics
+## Step 2b — Add Per-Item Checkboxes to Epics
 
-When the selected issue is a parity epic (issues #1235–#1244 or any issue that lists 5+ distinct behaviours, each with its own "Android evidence / iOS entry point / Acceptance" fields), **do not start implementing yet**. First add a task checklist to the issue body — one checkbox per behaviour. Edit the issue body to append a `## Tasks` section:
+When the selected issue is an **epic** — it lists 5+ distinct behaviours, each with its own acceptance criteria — **do not start implementing yet**. First add a task checklist to the issue body — one checkbox per behaviour. Edit the issue body to append a `## Tasks` section:
 
 ```bash
 # Read current body, append a Tasks section with one checkbox per item, then update
@@ -78,16 +96,16 @@ gh issue edit <epic_number> --repo pkmetski/riffle --body "$(cat <<'EOF'
 <existing body>
 
 ## Tasks
-- [ ] <one behaviour> — Android evidence: `<file:line>` · iOS entry point: `<screen/tap>` · Acceptance: `<FullyQualifiedTest#method>`
+- [ ] <one behaviour> — <the acceptance fields the epic calls for>
 - [ ] <next behaviour> — ...
 EOF
 )"
 ```
 
 Rules:
-- Each checkbox must have all three mandatory fields: *Android evidence*, *iOS entry point*, *Acceptance*.
+- Each checkbox must carry the acceptance fields the epic calls for (for parity epics: *Android evidence*, *iOS entry point*, *Acceptance*).
 - Check a box (change `- [ ]` to `- [x]`) when the corresponding PR lands; do not close the epic until all boxes are checked.
-- The PR that lands a subset must say `Part of #epic_N` (not `Closes #epic_N`); the `checkParityClosingGate` CI task enforces this.
+- The PR that lands a subset must say `Part of #epic_N` (not `Closes #epic_N`); the `checkParityClosingGate` CI task enforces this for parity epics.
 - Once all boxes are checked, a final PR may say `Closes #epic_N`.
 - If the issue already has a `## Tasks` checklist (from a previous agent), check item states and only add missing items.
 
@@ -95,18 +113,11 @@ Rules:
 
 > **NON-NEGOTIABLE COMPLETENESS RULE**
 >
-> The issue **MUST** be implemented in its **entirety** — 100% of the described scope — in a **single PR**. A partial implementation is NOT acceptable under any circumstances. Do not open a PR that defers any part of the issue to a follow-up. Do not split the work across multiple PRs. If the issue lists five changes, all five must be present. If it describes behaviour on both platforms, both platforms must exhibit that behaviour. There are no exceptions.
+> The issue **MUST** be implemented in its **entirety** — 100% of the described scope — in a **single PR**. A partial implementation is NOT acceptable under any circumstances. Do not open a PR that defers any part of the issue to a follow-up. Do not split the work across multiple PRs. If the issue lists five changes, all five must be present. If it describes behaviour on multiple platforms, every platform must exhibit that behaviour. There are no exceptions.
 
-Follow the [`work-on`](work-on.md) workflow to drive implementation. The task is **not done** until every item below is checked:
+Follow the [`work-on`](work-on.md) workflow to drive implementation. The task is **not done** until every change described in the issue body is implemented — none deferred, none omitted.
 
-**Code**
-- [ ] Every change described in the issue body is implemented — none deferred, none omitted
-- [ ] Logic shared in `commonMain` wherever possible; platform-specific code only where required
-- [ ] Android implementation complete — no stubs, no TODOs
-- [ ] iOS implementation complete — no stubs, no TODOs, no `XCTSkip`
-- [ ] No private platform copy of a derivation that already exists in `commonMain`
-- [ ] New interactive controls carry a `testTag` constant in `TestTags.kt`
-
+The repo-wide engineering rules this implementation must satisfy — logic shared in `commonMain` wherever possible, **iOS/Android parity**, no private platform copy of a shared derivation, `testTag` constants for every interactive control, and test coverage — are mandated by [`AGENTS.md`](../../../AGENTS.md) and are **audited by the [`finalize`](finalize.md) workflow (Phase 3)** before the PR opens. They are not restated here; do not duplicate that checklist — finalize is the single enforcer.
 
 ## Step 4 — Finalize and Merge
 
@@ -121,22 +132,22 @@ If `finalize` fails or stalls, diagnose and fix the root cause, then re-run it. 
 
 ## Rules
 
-**Never implement partially. Ever.** The full scope of the issue — every described change, both platforms, all tests — must be present in a single PR before it is opened. If the implementation feels too large, re-read the issue — multi-platform issues are explicitly sized to fit one PR. A PR that ships a subset of the required changes will be sent back. There is no "phase 1 / phase 2" and no follow-up ticket for the parts that were left out.
+**Never implement partially. Ever.** The full scope of the issue — every described change, every platform it names, all tests — must be present in a single PR before it is opened. If the implementation feels too large, re-read the issue. A PR that ships a subset of the required changes will be sent back. There is no "phase 1 / phase 2" and no follow-up ticket for the parts that were left out.
 
-**Never open a PR without tests.** Both Android and iOS code paths must be covered by automated tests before the PR is opened.
+**Never open a PR without tests.** Every code path the issue touches must be covered by automated tests before the PR is opened. The `finalize` parity audit (Phase 3) additionally requires the iOS and Android test counterparts to exist where the change spans both platforms.
 
 **Never stop after opening the PR.** The task is complete only when the issue is closed by the merged PR. Running the `finalize` workflow is mandatory — it is not optional, not skippable, and not replaceable with a manual `gh pr create`.
 
 **Operate fully autonomously.** Do not pause for approval on implementation choices. Make the call and move on.
 
-**Never suggest "blocked" as a reason to stop.** If something is missing on iOS, build it. If an interface exists but does nothing, implement it. See AGENTS.md: "Build it, never declare blocked."
+**Never suggest "blocked" as a reason to stop.** If something is missing on a platform, build it. If an interface exists but does nothing, implement it. See AGENTS.md: "Build it, never declare blocked."
 
 ## Common Mistakes
 
 | Mistake | Fix |
 |---------|-----|
-| Opening PR while iOS is stubbed | Implement iOS before opening PR |
+| Opening PR with part of the scope deferred | Implement the entire issue before opening the PR |
 | Running only `./gradlew test` | Also run `jvmTest riffleChecks` and both compile targets |
-| Forgetting to add new `commonTest` modules to `ios.yml` | Check `.github/workflows/ios.yml` after every new module |
+| Skipping `finalize`'s parity audit | `finalize` Phase 3 is where parity and test-counterpart gaps are caught — never bypass it |
 | Stopping after CI goes green without confirming merge | Stay until `gh issue view N --json state` returns `CLOSED` |
 | Skipping `make harness-test` because "it's just unit logic" | Run it; harness catches integration gaps invisible to unit tests |

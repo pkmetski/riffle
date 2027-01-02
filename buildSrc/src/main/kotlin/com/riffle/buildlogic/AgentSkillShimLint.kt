@@ -29,7 +29,7 @@ object AgentSkillShimLint {
     val WORKFLOW_NAMES: Set<String> = setOf(
         "finalize",
         "work-on",
-        "next-multi-platform",
+        "next-issue",
         "all-multi-platform",
         "address-panel-detection-issues",
         "check-storyteller-bundles",
