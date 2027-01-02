@@ -4,7 +4,7 @@
 
 ## Overview
 
-Run the [`next-multi-platform`](next-multi-platform.md) workflow in a continuous loop. Complete one issue (merged PR, closed issue) before starting the next. With `concurrency=N`, keep N agents running in parallel at all times — as each finishes, spawn a replacement immediately.
+Run the [`next-issue`](next-issue.md) workflow with the `multi-platform` label in a continuous loop. Complete one issue (merged PR, closed issue) before starting the next. With `concurrency=N`, keep N agents running in parallel at all times — as each finishes, spawn a replacement immediately.
 
 ## Usage
 
@@ -34,15 +34,15 @@ Call this `current_in_progress`.
 
 The invariant to maintain at all times is: **exactly N issues have the `in-progress` label** (or all remaining unblocked issues do, if fewer than N are available).
 
-Do **not** invoke `next-multi-platform` inline in the current session. Running it inline relies on a continuous call stack that is broken the moment `finalize` uses `ScheduleWakeup` — those wakeups spawn fresh top-level invocations with no memory of the outer loop, so the loop silently dies. Always use background agents.
+Do **not** invoke `next-issue` inline in the current session. Running it inline relies on a continuous call stack that is broken the moment `finalize` uses `ScheduleWakeup` — those wakeups spawn fresh top-level invocations with no memory of the outer loop, so the loop silently dies. Always use background agents.
 
 Compute `slots_to_fill = N - current_in_progress`. Fill slots **one at a time** — dispatch each agent, wait for it to claim an issue (i.e. the `in-progress` count increases by 1), then dispatch the next:
 
 ```
 For i in 1..slots_to_fill:
   1. Launch Agent(
-       description: "next-multi-platform worker",
-       prompt: "Invoke the next-multi-platform skill. Run it to full completion — issue closed, PR merged. Then stop.",
+       description: "next-issue worker",
+       prompt: "Invoke the next-issue skill with the multi-platform label. Run it to full completion — issue closed, PR merged. Then stop.",
        isolation: "worktree",
        run_in_background: true
      )

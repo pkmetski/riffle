@@ -8,7 +8,7 @@ End-to-end loop for taking a task from "start" to "ready to finalize". Riffle-sh
 
 - If given `#N` or a URL, pull the issue: `gh issue view <n>`. Read the full body and any recent comments.
 - If given a freeform description, restate it back in one sentence and confirm scope before touching code when scope is ambiguous.
-- If given **"next available issue"**, **"next issue"**, or similar (no `#N`), pick the lowest-numbered open issue whose blockers are all closed. A blocker is any issue listed in the body's `Depends on:` / `Blocked by:` section, or in the GitHub `blocked-by` field from `gh issue view --json`. Skip issues with any open blocker. Also skip issues already labelled `in-progress` (claimed by another agent). Verify each candidate's dependencies via `gh issue view <n> --json state` before selecting. Once selected, confirm the pick with the user (title + one-line scope) before starting step 2 — do not silently start implementing.
+- If given **"next available issue"**, **"next issue"**, or similar (no `#N`), select a candidate using the shared [`issue-selection`](../issue-selection.md) procedure — candidate listing (with the label filter if the user named a label, otherwise none), blocker detection, the availability conditions, and ranking by unblocking power. **`work-on`'s claim policy is confirm-first:** present the pick to the user (title + one-line scope) and wait for agreement before starting step 2 — do not silently start implementing.
 - Once the issue is confirmed (either explicitly selected or the user has agreed to the pick), claim it immediately before touching any code:
   ```
   gh issue edit <n> --add-label "in-progress"
