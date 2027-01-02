@@ -56,12 +56,13 @@ gh api graphql -f query='
 
 Also scan each candidate's body and comments for `Blocked by #N`, `Depends on #N`, or `/blocked-by #N` as a secondary check — run `gh issue view N --json state` for each referenced issue number and treat any open one as a blocker.
 
-An issue is **available** when all five hold:
+An issue is **available** when all six hold:
 1. State is open.
 2. Has the `<label>` label — skip this condition entirely when no label argument was given.
 3. Does **not** have the `in-progress` label.
 4. Does **not** have the `blocked` label.
-5. Has no open blockers — neither in `blockedBy` (GraphQL) nor in body/comment references.
+5. Does **not** carry a non-actionable triage label — `wontfix`, `needs-info`, or `needs-triage` (see [`docs/agents/triage-labels.md`](../triage-labels.md)). This matters most in the no-label mode, where every open issue is otherwise a candidate: never claim an issue that was explicitly declined or is still awaiting triage.
+6. Has no open blockers — neither in `blockedBy` (GraphQL) nor in body/comment references.
 
 **Rank candidates by unblocking power first.** Use the `blocking` field from GraphQL to count how many open issues each candidate blocks. Pick the candidate with the highest count. Break ties by lowest number. Read the full issue body and all comments of the selected issue before doing anything else.
 
@@ -117,7 +118,7 @@ Rules:
 
 Follow the [`work-on`](work-on.md) workflow to drive implementation. The task is **not done** until every change described in the issue body is implemented — none deferred, none omitted.
 
-The repo-wide engineering rules this implementation must satisfy — logic shared in `commonMain` wherever possible, **iOS/Android parity**, no private platform copy of a shared derivation, `testTag` constants for every interactive control, and test coverage — are mandated by [`AGENTS.md`](../../../AGENTS.md) and are **audited by the [`finalize`](finalize.md) workflow (Phase 3)** before the PR opens. They are not restated here; do not duplicate that checklist — finalize is the single enforcer.
+The repo-wide engineering rules this implementation must satisfy — logic shared in `commonMain` wherever possible, **iOS/Android parity**, no private platform copy of a shared derivation, `testTag` constants for every interactive control, and test coverage — are mandated by [`AGENTS.md`](../../../AGENTS.md); that file is their source of truth and they are not restated here. The parity and code-duplication subset is additionally **audited by the [`finalize`](finalize.md) workflow (Phase 3)** before the PR opens, so do not duplicate that audit here.
 
 ## Step 4 — Finalize and Merge
 
