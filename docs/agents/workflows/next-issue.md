@@ -20,53 +20,11 @@ When no argument is given, there is **no label filter**: every open issue is a c
 
 ## Step 1 — Find the Next Available Issue
 
-First, list all open issues that are not `in-progress`. Include the `--label "<label>"` filter only when a label argument was supplied; omit it entirely otherwise:
+Find the single highest-ranked available issue using the shared [`issue-selection`](../issue-selection.md) procedure — candidate listing, blocker detection (GraphQL `blockedBy` + body/comment scan), the availability conditions (excluding `in-progress`/`blocked`/triage-state issues), and ranking by unblocking power. Pass it the resolved `<label>` (or no label filter when none was given).
 
-```bash
-# With a label argument:
-gh issue list --label "<label>" --state open \
-  --json number,title,body,labels \
-  --limit 100 | jq 'sort_by(.number) | .[] | select(.labels | map(.name) | index("in-progress") | not)'
+Once the selection procedure returns the top-ranked issue, read its full body and all comments before doing anything else.
 
-# With no label argument — any open issue:
-gh issue list --state open \
-  --json number,title,body,labels \
-  --limit 100 | jq 'sort_by(.number) | .[] | select(.labels | map(.name) | index("in-progress") | not)'
-```
-
-Then query the GitHub GraphQL API for the `blockedBy` and `blocking` relationships for each candidate. These fields are the authoritative source — they reflect what the GitHub UI shows under "Relationships → Blocked by". Run a single batched query:
-
-```bash
-gh api graphql -f query='
-{
-  repository(owner: "OWNER", name: "REPO") {
-    i1: issue(number: N1) {
-      number title
-      blockedBy(first: 10) { nodes { number title state } }
-      blocking(first: 10) { nodes { number title state } }
-    }
-    i2: issue(number: N2) { ... }
-  }
-}' | jq '.data.repository | to_entries[] | {
-  number: .value.number,
-  blockedBy: [.value.blockedBy.nodes[] | select(.state == "OPEN") | .number],
-  blocking: [.value.blocking.nodes[] | select(.state == "OPEN") | .number]
-}'
-```
-
-Also scan each candidate's body and comments for `Blocked by #N`, `Depends on #N`, or `/blocked-by #N` as a secondary check — run `gh issue view N --json state` for each referenced issue number and treat any open one as a blocker.
-
-An issue is **available** when all six hold:
-1. State is open.
-2. Has the `<label>` label — skip this condition entirely when no label argument was given.
-3. Does **not** have the `in-progress` label.
-4. Does **not** have the `blocked` label.
-5. Does **not** carry a non-actionable triage label — `wontfix`, `needs-info`, or `needs-triage` (see [`docs/agents/triage-labels.md`](../triage-labels.md)). This matters most in the no-label mode, where every open issue is otherwise a candidate: never claim an issue that was explicitly declined or is still awaiting triage.
-6. Has no open blockers — neither in `blockedBy` (GraphQL) nor in body/comment references.
-
-**Rank candidates by unblocking power first.** Use the `blocking` field from GraphQL to count how many open issues each candidate blocks. Pick the candidate with the highest count. Break ties by lowest number. Read the full issue body and all comments of the selected issue before doing anything else.
-
-**Claim immediately — no confirmation needed.** Once the highest-ranked unblocked candidate is identified, claim it and start implementation without pausing for user approval.
+**Claim immediately — no confirmation needed.** This is `next-issue`'s claim policy (it is where it diverges from `work-on`, which confirms first): claim the selected issue and start implementation without pausing for user approval.
 
 ## Step 2 — Mark Issue In-Progress and Set Branch/Workspace Name
 
