@@ -1,63 +1,81 @@
 package com.riffle.core.catalog.chitanka
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.test.runTest
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okio.Buffer
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class ChitankaHttpClientTest {
 
-    private lateinit var server: MockWebServer
+    private class FakeServer {
+        private data class Enqueued(val status: HttpStatusCode, val body: ByteArray, val headers: Headers)
 
-    @Before
-    fun setUp() {
-        server = MockWebServer()
-        server.start()
+        private val queue = mutableListOf<Enqueued>()
+        val requests = mutableListOf<HttpRequestData>()
+        val requestCount: Int get() = requests.size
+
+        fun enqueue(body: String = "", status: HttpStatusCode = HttpStatusCode.OK, headers: Headers = Headers.Empty) {
+            queue += Enqueued(status, body.encodeToByteArray(), headers)
+        }
+
+        fun enqueueBytes(bytes: ByteArray, status: HttpStatusCode = HttpStatusCode.OK, headers: Headers = Headers.Empty) {
+            queue += Enqueued(status, bytes, headers)
+        }
+
+        fun client(): HttpClient {
+            val engine = MockEngine { request ->
+                requests += request
+                val enqueued = queue.getOrNull(requests.size - 1)
+                    ?: error("no enqueued response for request #${requests.size - 1}")
+                respond(ByteReadChannel(enqueued.body), enqueued.status, enqueued.headers)
+            }
+            return HttpClient(engine)
+        }
     }
 
-    @After
-    fun tearDown() {
-        server.shutdown()
-    }
-
-    private fun newClient() = ChitankaHttpClient(
-        client = HttpClient(OkHttp) {},
+    private fun newClient(server: FakeServer) = ChitankaHttpClient(
+        client = server.client(),
         userAgent = "Riffle/test",
-        retryDelaysMs = listOf(0L, 0L),  // no wait in tests
+        retryDelaysMs = listOf(0L, 0L), // no wait in tests
     )
 
     @Test
     fun `succeeds on first 200`() = runTest {
-        server.enqueue(MockResponse().setBody("hello"))
-        val http = newClient()
-        val body = http.getString(server.url("/x").toString())
+        val server = FakeServer()
+        server.enqueue("hello")
+        val http = newClient(server)
+        val body = http.getString("http://chitanka.test/x")
         assertEquals("hello", body)
     }
 
     @Test
     fun `retries once on 429 then succeeds`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(429))
-        server.enqueue(MockResponse().setBody("world"))
-        val http = newClient()
-        val body = http.getString(server.url("/x").toString())
+        val server = FakeServer()
+        server.enqueue(status = HttpStatusCode.TooManyRequests)
+        server.enqueue("world")
+        val http = newClient(server)
+        val body = http.getString("http://chitanka.test/x")
         assertEquals("world", body)
         assertEquals(2, server.requestCount)
     }
 
     @Test
     fun `throws after three 429s`() = runTest {
-        repeat(3) { server.enqueue(MockResponse().setResponseCode(429)) }
-        val http = newClient()
+        val server = FakeServer()
+        repeat(3) { server.enqueue(status = HttpStatusCode.TooManyRequests) }
+        val http = newClient(server)
         try {
-            http.getString(server.url("/x").toString())
+            http.getString("http://chitanka.test/x")
             fail("expected ChitankaHttpException")
         } catch (e: ChitankaHttpException) {
             assertEquals(429, e.code)
@@ -66,10 +84,11 @@ class ChitankaHttpClientTest {
 
     @Test
     fun `non-429 error is not retried`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(500))
-        val http = newClient()
+        val server = FakeServer()
+        server.enqueue(status = HttpStatusCode.InternalServerError)
+        val http = newClient(server)
         try {
-            http.getString(server.url("/x").toString())
+            http.getString("http://chitanka.test/x")
             fail("expected exception")
         } catch (e: ChitankaHttpException) {
             assertEquals(500, e.code)
@@ -79,20 +98,22 @@ class ChitankaHttpClientTest {
 
     @Test
     fun `user-agent is sent`() = runTest {
-        server.enqueue(MockResponse().setBody("ok"))
-        val http = newClient()
-        http.getString(server.url("/x").toString())
-        val ua = server.takeRequest().getHeader("User-Agent")
-        assertTrue("expected Riffle UA, got $ua", ua?.startsWith("Riffle/") == true)
+        val server = FakeServer()
+        server.enqueue("ok")
+        val http = newClient(server)
+        http.getString("http://chitanka.test/x")
+        val ua = server.requests.first().headers[HttpHeaders.UserAgent]
+        assertTrue(ua?.startsWith("Riffle/") == true, "expected Riffle UA, got $ua")
     }
 
     @Test
     fun `ping returns true on 200 and false on 404`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200))
-        server.enqueue(MockResponse().setResponseCode(404))
-        val http = newClient()
-        assertTrue(http.ping(server.url("/x").toString()))
-        assertTrue(!http.ping(server.url("/y").toString()))
+        val server = FakeServer()
+        server.enqueue(status = HttpStatusCode.OK)
+        server.enqueue(status = HttpStatusCode.NotFound)
+        val http = newClient(server)
+        assertTrue(http.ping("http://chitanka.test/x"))
+        assertTrue(!http.ping("http://chitanka.test/y"))
     }
 
     @Test
@@ -140,7 +161,7 @@ class ChitankaHttpClientTest {
     }
 
     @Test
-    fun `parseMp3BitrateBps rejects Layer I (non-MP3)`() {
+    fun `parseMp3BitrateBps rejects Layer I non-MP3`() {
         // Layer I (layerBits=11). Byte 1: 1111 1111 = 0xFF. But 0xFF trips the sync scan too;
         // use MPEG-1 (versionBits=11) + Layer I (11): 1111 1111 -> byte1 = 0xFF is same as sync.
         // Correct: version=11, layer=11 -> byte1 bits: 111 11 11 1 = 0xFF. Ambiguous; skip.
@@ -180,7 +201,7 @@ class ChitankaHttpClientTest {
 
     @Test
     fun `findFirstMp3Frame skips false sync bytes and finds later frame`() {
-        val noise = ByteArray(5) { 0xFF.toByte() }  // 0xFF FF FF FF FF — no valid header follows
+        val noise = ByteArray(5) { 0xFF.toByte() } // 0xFF FF FF FF FF — no valid header follows
         val frame = byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0xC4.toByte())
         val f = ChitankaHttpClient.findFirstMp3Frame(noise + frame)!!
         assertEquals(5, f.frameStart)
@@ -201,14 +222,14 @@ class ChitankaHttpClientTest {
 
     @Test
     fun `parseXingFrameCount reads real Gramofonche Xing header`() {
-        // Exact bytes from https://gramofonche.chitanka.info/prikazki/…/barabanchik--baa1831.mp3
-        // at audio offset 211,149. Xing frame count = 0x0000CA4F = 51791.
+        // Exact bytes from a real Gramofonche mp3 at audio offset 211,149.
+        // Xing frame count = 0x0000CA4F = 51791.
         val real = byteArrayOf(
-            0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0xC4.toByte(),  // frame header (v1 L3 mono)
-        ) + ByteArray(17) { 0x00 } +                                       // 17-byte side info for mono
+            0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0xC4.toByte(), // frame header (v1 L3 mono)
+        ) + ByteArray(17) { 0x00 } + // 17-byte side info for mono
             byteArrayOf(
                 'X'.code.toByte(), 'i'.code.toByte(), 'n'.code.toByte(), 'g'.code.toByte(),
-                0x00, 0x00, 0x00, 0x0F,          // flags: frames + bytes + toc + quality
+                0x00, 0x00, 0x00, 0x0F, // flags: frames + bytes + toc + quality
                 0x00, 0x00, 0xCA.toByte(), 0x4F, // frame count = 51791
                 0x00, 0xB6.toByte(), 0x59, 0x61, // byte count = 11,950,433
             )
@@ -225,7 +246,7 @@ class ChitankaHttpClientTest {
         val bytes = header + ByteArray(32) { 0x00 } + byteArrayOf(
             'X'.code.toByte(), 'i'.code.toByte(), 'n'.code.toByte(), 'g'.code.toByte(),
             0x00, 0x00, 0x00, 0x01,
-            0x00, 0x00, 0x03, 0xE8.toByte(),  // 1000 frames
+            0x00, 0x00, 0x03, 0xE8.toByte(), // 1000 frames
         )
         val f = ChitankaHttpClient.findFirstMp3Frame(bytes)!!
         assertEquals(0, f.meta.channelMode) // Stereo
@@ -238,7 +259,7 @@ class ChitankaHttpClientTest {
         val bytes = header + ByteArray(17) { 0x00 } + byteArrayOf(
             'I'.code.toByte(), 'n'.code.toByte(), 'f'.code.toByte(), 'o'.code.toByte(),
             0x00, 0x00, 0x00, 0x01,
-            0x00, 0x00, 0x00, 0x64,  // 100 frames
+            0x00, 0x00, 0x00, 0x64, // 100 frames
         )
         val f = ChitankaHttpClient.findFirstMp3Frame(bytes)!!
         assertEquals(100, ChitankaHttpClient.parseXingFrameCount(bytes, f.frameStart, f.meta))
@@ -249,7 +270,7 @@ class ChitankaHttpClientTest {
         val header = byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0xC4.toByte())
         val bytes = header + ByteArray(17) { 0x00 } + byteArrayOf(
             'X'.code.toByte(), 'i'.code.toByte(), 'n'.code.toByte(), 'g'.code.toByte(),
-            0x00, 0x00, 0x00, 0x02,  // bytes flag only, no frames
+            0x00, 0x00, 0x00, 0x02, // bytes flag only, no frames
             0x00, 0x00, 0x27, 0x10,
         )
         val f = ChitankaHttpClient.findFirstMp3Frame(bytes)!!
@@ -258,69 +279,69 @@ class ChitankaHttpClientTest {
 
     @Test
     fun `probeMp3DurationSec issues two Range GETs and returns Xing-derived duration`() = runTest {
+        val server = FakeServer()
         // Stage 1: 10-byte ID3 header with syncsafe size 30 → audio starts at offset 40.
         val id3 = byteArrayOf(
             'I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(),
-            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E,   // syncsafe size = 30
+            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E, // syncsafe size = 30
         )
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(206)
-                .setHeader("Content-Range", "bytes 0-9/1000000")
-                .setBody(Buffer().write(id3)),
+        server.enqueueBytes(
+            id3,
+            status = HttpStatusCode.PartialContent,
+            headers = headersOf(HttpHeaders.ContentRange, "bytes 0-9/1000000"),
         )
         // Stage 2: audio payload — MPEG-1 L3 mono frame + Xing with 100 frames.
         val frame = byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0xC4.toByte())
         val audio = frame + ByteArray(17) { 0x00 } + byteArrayOf(
             'X'.code.toByte(), 'i'.code.toByte(), 'n'.code.toByte(), 'g'.code.toByte(),
             0x00, 0x00, 0x00, 0x01,
-            0x00, 0x00, 0x00, 0x64,  // 100 frames
+            0x00, 0x00, 0x00, 0x64, // 100 frames
         )
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(206)
-                .setHeader("Content-Range", "bytes 40-16423/1000000")
-                .setBody(Buffer().write(audio)),
+        server.enqueueBytes(
+            audio,
+            status = HttpStatusCode.PartialContent,
+            headers = headersOf(HttpHeaders.ContentRange, "bytes 40-16423/1000000"),
         )
-        val http = newClient()
-        val dur = http.probeMp3DurationSec(server.url("/track.mp3").toString())
+        val http = newClient(server)
+        val dur = http.probeMp3DurationSec("http://chitanka.test/track.mp3")
         // 100 * 1152 / 44100 = 2.6122...
         assertEquals(2.6122, dur!!, 0.001)
         assertEquals(2, server.requestCount)
-        val first = server.takeRequest()
-        assertEquals("bytes=0-9", first.getHeader("Range"))
-        val second = server.takeRequest()
-        assertEquals("bytes=40-${40 + ChitankaHttpClient.MP3_PROBE_BYTES - 1}", second.getHeader("Range"))
+        assertEquals("bytes=0-9", server.requests[0].headers[HttpHeaders.Range])
+        assertEquals(
+            "bytes=40-${40 + ChitankaHttpClient.MP3_PROBE_BYTES - 1}",
+            server.requests[1].headers[HttpHeaders.Range],
+        )
     }
 
     @Test
     fun `probeMp3DurationSec falls back to CBR math when no Xing tag`() = runTest {
+        val server = FakeServer()
         // No ID3 tag; frame at offset 0; total size 128000 bytes @ 128 kbps CBR → 8s.
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(206)
-                .setHeader("Content-Range", "bytes 0-9/128000")
-                .setBody(Buffer().write(ByteArray(10) { 0x00 })),
+        server.enqueueBytes(
+            ByteArray(10) { 0x00 },
+            status = HttpStatusCode.PartialContent,
+            headers = headersOf(HttpHeaders.ContentRange, "bytes 0-9/128000"),
         )
         val frame = byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0xC4.toByte())
         // padded so no Xing tag matches at the expected offset (17 bytes of side info)
         val audio = frame + ByteArray(200) { 0x00 }
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(206)
-                .setHeader("Content-Range", "bytes 0-16383/128000")
-                .setBody(Buffer().write(audio)),
+        server.enqueueBytes(
+            audio,
+            status = HttpStatusCode.PartialContent,
+            headers = headersOf(HttpHeaders.ContentRange, "bytes 0-16383/128000"),
         )
-        val http = newClient()
-        val dur = http.probeMp3DurationSec(server.url("/track.mp3").toString())
+        val http = newClient(server)
+        val dur = http.probeMp3DurationSec("http://chitanka.test/track.mp3")
         // audioBytes = 128000 - 0 = 128000, / 16000 bytes/sec = 8s
         assertEquals(8.0, dur!!, 0.001)
     }
 
     @Test
     fun `probeMp3DurationSec returns null on 5xx first fetch`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(500))
-        val http = newClient()
-        assertEquals(null, http.probeMp3DurationSec(server.url("/track.mp3").toString()))
+        val server = FakeServer()
+        server.enqueue(status = HttpStatusCode.InternalServerError)
+        val http = newClient(server)
+        assertEquals(null, http.probeMp3DurationSec("http://chitanka.test/track.mp3"))
     }
 }

@@ -5,27 +5,25 @@ import com.riffle.core.catalog.CatalogFileHandle
 import com.riffle.core.catalog.CfiDialect
 import com.riffle.core.catalog.SortKey
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Before
-import org.junit.Test
-import java.util.concurrent.TimeUnit
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Verifies that [KomgaCatalog] reads Komga's REST responses correctly, sends the HTTP Basic auth
@@ -33,36 +31,23 @@ import java.util.concurrent.TimeUnit
  */
 class KomgaCatalogTest {
 
-    private lateinit var server: MockWebServer
+    private lateinit var server: FakeKomgaServer
     private lateinit var catalog: KomgaCatalog
+    private val authHeader = buildBasicAuthHeader("user", "pass")
 
-    @Before fun setUp() {
-        server = MockWebServer()
-        server.start()
-        val httpClient = HttpClient(OkHttp) {}
-        val header = buildBasicAuthHeader("user", "pass")
-        val config = KomgaCatalogConfig(
-            baseUrl = server.url("/").toString().trimEnd('/'),
-            basicAuthHeader = header,
-            insecureAllowed = true,
-        )
-        catalog = KomgaCatalog(config, KomgaHttpClient(httpClient, header), httpClient)
-    }
-
-    @After fun tearDown() {
-        server.shutdown()
+    @BeforeTest fun setUp() {
+        server = FakeKomgaServer()
+        catalog = komgaCatalog(server)
     }
 
     @Test fun `listRoots maps Komga libraries to CatalogRoot`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             [
               {"id":"L1","name":"Comics","unavailable":false},
               {"id":"L2","name":"Manga","unavailable":false}
             ]
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val roots = catalog.listRoots()
@@ -73,16 +58,12 @@ class KomgaCatalogTest {
         assertEquals("book", roots[0].mediaType)
         val recorded = server.takeRequest()
         assertEquals("/api/v1/libraries", recorded.path)
-        assertEquals(
-            "Basic ${java.util.Base64.getEncoder().encodeToString("user:pass".toByteArray())}",
-            recorded.getHeader("Authorization")
-        )
+        assertEquals(authHeader, recorded.authorization)
     }
 
     @Test fun `browse decodes paged books and maps mediaType`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {
               "content": [
                 {"id":"B1","libraryId":"L1","name":"book.epub","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"Book One","authors":[{"name":"Alice","role":"writer"}]}},
@@ -91,8 +72,7 @@ class KomgaCatalogTest {
               ],
               "totalPages":1,"totalElements":3,"first":true,"last":true,"empty":false
             }
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val items = catalog.browse("L1", SortKey.TITLE)
@@ -105,7 +85,7 @@ class KomgaCatalogTest {
         assertEquals(120, items[1].pageCount)
         assertEquals(BookFormat.Pdf, items[2].ebookFormat)
         val recorded = server.takeRequest()
-        assertTrue(recorded.path!!.startsWith("/api/v1/books?library_id=L1"))
+        assertTrue(recorded.path.startsWith("/api/v1/books?library_id=L1"))
     }
 
     @Test fun `fetchFile returns Stream handle with Authorization header baked in`() = runTest {
@@ -119,32 +99,46 @@ class KomgaCatalogTest {
         assertTrue(stream.headers["Authorization"]!!.startsWith("Basic "))
     }
 
-    @Test fun `withFileStream exposes comic bytes before the response finishes`() = runBlocking {
+    @Test fun `withFileStream exposes comic bytes before the response finishes`() = runTest {
         val payload = ByteArray(256 * 1024) { (it % 251).toByte() }
-        server.enqueue(
-            MockResponse()
-                .setBody(okio.Buffer().write(payload))
-                .throttleBody(64 * 1024, 1, TimeUnit.SECONDS),
+        val head = payload.copyOfRange(0, 64 * 1024)
+        val tail = payload.copyOfRange(64 * 1024, payload.size)
+        val release = CompletableDeferred<Unit>()
+        val pipe = ByteChannel(autoFlush = true)
+        val producer = launch {
+            pipe.writeFully(head)
+            release.await()
+            pipe.writeFully(tail)
+            pipe.close()
+        }
+        val header = buildBasicAuthHeader("user", "pass")
+        val engine = MockEngine { respond(pipe, HttpStatusCode.OK) }
+        val client = HttpClient(engine)
+        val streamingCatalog = KomgaCatalog(
+            KomgaCatalogConfig(baseUrl = KOMGA_TEST_BASE_URL, basicAuthHeader = header, insecureAllowed = true),
+            KomgaHttpClient(client, header),
+            client,
         )
         val firstRead = CompletableDeferred<Int>()
 
-        val request = async(Dispatchers.IO) {
-            catalog.withFileStream("B1", BookFormat.Cbz) { stream ->
+        val request = async {
+            streamingCatalog.withFileStream("B1", BookFormat.Cbz) { stream ->
                 val buffer = ByteArray(64 * 1024)
                 val bytesRead = stream.channel.readAvailable(buffer)
                 firstRead.complete(bytesRead)
-                // Drain remaining bytes
                 stream.channel.readRemaining()
             }
         }
 
-        assertTrue(withTimeout(1_500) { firstRead.await() } > 0)
-        assertFalse("response should still be receiving throttled bytes", request.isCompleted)
+        assertTrue(firstRead.await() > 0)
+        assertFalse(request.isCompleted, "response should still be receiving throttled bytes")
+        release.complete(Unit)
         request.join()
+        producer.join()
     }
 
     @Test fun `getItem returns null on 404`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(status = 404)
 
         val item = catalog.getItem("missing")
 
@@ -185,8 +179,7 @@ class KomgaCatalogTest {
     // the sort key is stable. This assertion would flip red if the parse-through were reverted.
     @Test fun `browse populates addedAt from Komga's created timestamp`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {
               "content": [
                 {"id":"B1","libraryId":"L1","name":"one.epub","created":"2026-06-06T19:20:23Z","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"One","authors":[]}},
@@ -195,23 +188,22 @@ class KomgaCatalogTest {
               ],
               "totalPages":1,"totalElements":3,"first":true,"last":true,"empty":false
             }
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val items = catalog.browse("L1", SortKey.TITLE)
 
         // 2026-06-06T19:20:23Z → epoch ms
-        assertEquals(java.time.Instant.parse("2026-06-06T19:20:23Z").toEpochMilli(), items[0].addedAt)
-        assertEquals(java.time.Instant.parse("2025-09-14T14:05:16Z").toEpochMilli(), items[1].addedAt)
+        assertEquals(1_780_773_623_000L, items[0].addedAt)
+        // 2025-09-14T14:05:16Z → epoch ms
+        assertEquals(1_757_858_716_000L, items[1].addedAt)
         // No `created` field on the book → null; the repository stamps a `now` fallback.
         assertNull(items[2].addedAt)
     }
 
     @Test fun `listSeries uses first book thumbnail as cover cache key`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {
               "content": [
                 {"id":"B1","libraryId":"L1","seriesId":"S1","name":"one.cbz","number":1,
@@ -219,27 +211,23 @@ class KomgaCatalogTest {
               ],
               "totalPages":1,"totalElements":1,"first":true,"last":true,"empty":false
             }
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {
               "content": [
                 {"id":"S1","libraryId":"L1","name":"Series One","booksCount":1,"metadata":{"title":"Series One"}}
               ],
               "totalPages":1,"totalElements":1,"first":true,"last":true,"empty":false
             }
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val series = catalog.listSeries("L1")
 
         assertEquals(1, series.size)
-        val baseUrl = server.url("/").toString().trimEnd('/')
-        assertEquals("$baseUrl/api/v1/books/B1/thumbnail", series[0].coverUrl)
+        assertEquals("$KOMGA_TEST_BASE_URL/api/v1/books/B1/thumbnail", series[0].coverUrl)
     }
 
     @Test fun `parseIsoInstant handles null blank and malformed strings`() {
@@ -260,12 +248,12 @@ class KomgaCatalogTest {
         assertEquals(CfiDialect.PAGE_NUMBER, catalog.cfiDialect)
     }
 
-    @Test fun `pushEbookProgress PATCHes read-progress with the decoded page number and omits completed on routine saves (#528)`() = runTest {
+    @Test fun `pushEbookProgress PATCHes read-progress with the decoded page number and omits completed on routine saves issue 528`() = runTest {
         // isFinished=null is the routine reader-position save. Prior code sent `completed=false`
         // on every such save, which silently un-finished a previously-completed book on Komga
         // the first time the sweep fired. The catalog now honours the tri-state — `completed`
         // is omitted from the JSON entirely so the server-side flag stays put.
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.pushEbookProgress(
             itemId = "B1",
@@ -278,17 +266,17 @@ class KomgaCatalogTest {
         val recorded = server.takeRequest()
         assertEquals("PATCH", recorded.method)
         assertEquals("/api/v1/books/B1/read-progress", recorded.path)
-        val bodyStr = recorded.body.readUtf8()
-        assertTrue("page must be 42: $bodyStr", bodyStr.contains("\"page\":42"))
-        assertTrue("completed must NOT be sent on a routine save: $bodyStr", !bodyStr.contains("completed"))
+        val bodyStr = recorded.bodyUtf8()
+        assertTrue(bodyStr.contains("\"page\":42"), "page must be 42: $bodyStr")
+        assertTrue(!bodyStr.contains("completed"), "completed must NOT be sent on a routine save: $bodyStr")
     }
 
-    @Test fun `pushEbookProgress with isFinished=false DELETEs the Komga read-progress record (#528)`() = runTest {
+    @Test fun `pushEbookProgress with isFinished=false DELETEs the Komga read-progress record issue 528`() = runTest {
         // Mark-unread routes to Komga's DELETE endpoint. Prior code PATCHed {"completed":false}
         // with no page — Komga preserves the last-read page, so on the next pullProgress
         // readProgress = (page=N, completed=false) and toCatalogProgress computes progress=1.0f,
         // silently restoring the book to "In Progress" at 100% on every device.
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.pushEbookProgress(
             itemId = "B1",
@@ -303,7 +291,7 @@ class KomgaCatalogTest {
         assertEquals("/api/v1/books/B1/read-progress", recorded.path)
     }
 
-    @Test fun `pushEbookProgress with isFinished=false is a no-op for EPUB CFI locations (no page to send)`() = runTest {
+    @Test fun `pushEbookProgress with isFinished=false is a no-op for EPUB CFI locations with no page to send`() = runTest {
         // EPUB locators are Readium CFIs — extractPageFromLocation returns null for them. The
         // prior code fell through to the DELETE branch, wiping Komga's read-progress record on
         // every sync cycle for every in-progress EPUB book. The fix: non-empty location + no page
@@ -327,7 +315,7 @@ class KomgaCatalogTest {
         // {"position":N,"totalProgression":X}} — no fragments field. extractPageFromLocation reads
         // locations.position and returns the 1-indexed page. Regression: this PATCH must be sent,
         // not a DELETE (which was the pre-fix behaviour for all isFinished=false cases).
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.pushEbookProgress(
             itemId = "B1",
@@ -341,9 +329,9 @@ class KomgaCatalogTest {
         val recorded = server.takeRequest()
         assertEquals("PATCH", recorded.method)
         assertEquals("/api/v1/books/B1/read-progress", recorded.path)
-        val body = recorded.body.readUtf8()
-        assertTrue("body should contain page=42, got: $body", body.contains("\"page\":42"))
-        assertTrue("body should contain completed=false, got: $body", body.contains("\"completed\":false"))
+        val body = recorded.bodyUtf8()
+        assertTrue(body.contains("\"page\":42"), "body should contain page=42, got: $body")
+        assertTrue(body.contains("\"completed\":false"), "body should contain completed=false, got: $body")
     }
 
     @Test fun `pushEbookProgress with isFinished=false PATCHes completed=false when a page is available`() = runTest {
@@ -352,7 +340,7 @@ class KomgaCatalogTest {
         // WITH a page we must PATCH {page, completed:false} instead — DELETE would erase the
         // position the reader just synced, causing the sweep to restore it and the next sync to
         // delete it again in an infinite loop.
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.pushEbookProgress(
             itemId = "B1",
@@ -365,13 +353,13 @@ class KomgaCatalogTest {
         val recorded = server.takeRequest()
         assertEquals("PATCH", recorded.method)
         assertEquals("/api/v1/books/B1/read-progress", recorded.path)
-        val body = recorded.body.readUtf8()
-        assertTrue("body should contain page=42, got: $body", body.contains("\"page\":42"))
-        assertTrue("body should contain completed=false, got: $body", body.contains("\"completed\":false"))
+        val body = recorded.bodyUtf8()
+        assertTrue(body.contains("\"page\":42"), "body should contain page=42, got: $body")
+        assertTrue(body.contains("\"completed\":false"), "body should contain completed=false, got: $body")
     }
 
-    @Test fun `pushEbookProgress forwards explicit isFinished=true (mark-finished)`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(204))
+    @Test fun `pushEbookProgress forwards explicit isFinished=true for mark-finished`() = runTest {
+        server.enqueue(status = 204)
 
         catalog.pushEbookProgress(
             itemId = "B1",
@@ -381,15 +369,15 @@ class KomgaCatalogTest {
             lastUpdateEpochMs = 0L,
         )
 
-        val bodyStr = server.takeRequest().body.readUtf8()
+        val bodyStr = server.takeRequest().bodyUtf8()
         assertTrue(bodyStr.contains("\"completed\":true"))
     }
 
-    @Test fun `pushEbookProgress decodes the page from Riffle's Readium Locator JSON (position field)`() = runTest {
+    @Test fun `pushEbookProgress decodes the page from Riffle's Readium Locator JSON position field`() = runTest {
         // The PDF reader's persisted locator carries `locations.position` (1-indexed page). This
         // pins the boundary translator: without it, every Komga PDF push was a no-op (regression
         // caught on-device during #528 verification).
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
         val readerLocator = """{"href":"publication.pdf","type":"application/pdf",""" +
             """"locations":{"position":18,"fragments":["page=18"],"progression":0.032}}"""
 
@@ -401,12 +389,12 @@ class KomgaCatalogTest {
             lastUpdateEpochMs = 0L,
         )
 
-        val bodyStr = server.takeRequest().body.readUtf8()
-        assertTrue("page must decode to 18: $bodyStr", bodyStr.contains("\"page\":18"))
+        val bodyStr = server.takeRequest().bodyUtf8()
+        assertTrue(bodyStr.contains("\"page\":18"), "page must decode to 18: $bodyStr")
     }
 
     @Test fun `pushEbookProgress falls back to fragments page=N when locations position absent`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
         val readerLocator = """{"locations":{"fragments":["page=7"]}}"""
 
         catalog.pushEbookProgress(
@@ -417,8 +405,8 @@ class KomgaCatalogTest {
             lastUpdateEpochMs = 0L,
         )
 
-        val bodyStr = server.takeRequest().body.readUtf8()
-        assertTrue("page must decode to 7: $bodyStr", bodyStr.contains("\"page\":7"))
+        val bodyStr = server.takeRequest().bodyUtf8()
+        assertTrue(bodyStr.contains("\"page\":7"), "page must decode to 7: $bodyStr")
     }
 
     @Test fun `pushEbookProgress with a non-numeric location returns null without hitting Komga`() = runTest {
@@ -436,34 +424,32 @@ class KomgaCatalogTest {
         )
 
         assertNull(stamp)
-        assertEquals("no PATCH must reach Komga for an undecodable position", 0, server.requestCount)
+        assertEquals(0, server.requestCount, "no PATCH must reach Komga for an undecodable position")
     }
 
     @Test fun `pullProgress reads the book's readProgress record into CatalogProgress`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"id":"B1","libraryId":"L1","name":"book","media":{"mediaType":"application/pdf","pagesCount":200,"mediaProfile":"PDF"},
              "metadata":{"title":"Book","authors":[]},
              "readProgress":{"page":50,"completed":false,"readDate":"2026-07-01T10:00:00Z","lastModified":"2026-07-01T10:00:00Z"}}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val p = catalog.pullProgress("B1")
 
         assertNotNull(p)
-        assertEquals("B1", p!!.itemId)
         // ebookLocation carries a Readium Locator JSON — the reader consumes it directly on
         // ServerWins without any translation. Assert on the shape the PDF/CBZ Navigator reads
         // (`locations.position` + `fragments=["page=N"]`).
+        assertEquals("B1", p!!.itemId)
         val loc = p.ebookLocation!!
-        assertTrue("must be a Locator JSON, was: $loc", loc.startsWith("{"))
-        assertTrue("must carry position=50: $loc", loc.contains("\"position\":50"))
-        assertTrue("must carry page=50 fragment: $loc", loc.contains("\"page=50\""))
+        assertTrue(loc.startsWith("{"), "must be a Locator JSON, was: $loc")
+        assertTrue(loc.contains("\"position\":50"), "must carry position=50: $loc")
+        assertTrue(loc.contains("\"page=50\""), "must carry page=50 fragment: $loc")
         assertEquals(0.25f, p.ebookProgress, 1e-6f)
         assertEquals(false, p.isFinished)
-        assertEquals(java.time.Instant.parse("2026-07-01T10:00:00Z").toEpochMilli(), p.lastUpdate)
+        assertEquals(1_782_900_000_000L, p.lastUpdate)
     }
 
     @Test fun `pullProgress round-trips through pushEbookProgress — the Locator JSON decodes back to the same page`() = runTest {
@@ -471,32 +457,28 @@ class KomgaCatalogTest {
         // input to pushEbookProgress, so the sweep can PATCH the ServerWins position back without
         // losing the page.
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"id":"B1","libraryId":"L1","name":"book","media":{"pagesCount":500,"mediaProfile":"PDF"},
              "metadata":{"title":"Book","authors":[]},
              "readProgress":{"page":123,"completed":false,"lastModified":"2026-07-01T10:00:00Z"}}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         val pulled = catalog.pullProgress("B1")!!
         catalog.pushEbookProgress("B1", pulled.ebookLocation!!, pulled.ebookProgress, null, 0L)
 
         server.takeRequest() // GET /books/B1
-        val patchBody = server.takeRequest().body.readUtf8()
-        assertTrue("push must preserve page=123: $patchBody", patchBody.contains("\"page\":123"))
+        val patchBody = server.takeRequest().bodyUtf8()
+        assertTrue(patchBody.contains("\"page\":123"), "push must preserve page=123: $patchBody")
     }
 
     @Test fun `pullProgress marks completed books as finished`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"id":"B1","libraryId":"L1","name":"book","media":{"pagesCount":200},"metadata":{"title":"Book","authors":[]},
              "readProgress":{"page":200,"completed":true,"readDate":"2026-07-01T10:00:00Z","lastModified":"2026-07-01T10:00:00Z"}}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val p = catalog.pullProgress("B1")!!
@@ -505,25 +487,23 @@ class KomgaCatalogTest {
         assertNotNull(p.finishedAt)
     }
 
-    @Test fun `pullProgress returns a record even when the book has no progress (never-opened)`() = runTest {
+    @Test fun `pullProgress returns a record even when the book has no progress never-opened`() = runTest {
         // No readProgress field → dto.readProgress == null → toCatalogProgress → null.
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"id":"B1","libraryId":"L1","name":"book","media":{"pagesCount":200},"metadata":{"title":"Book","authors":[]}}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
-        assertNull("a book with no server-side progress has no CatalogProgress row", catalog.pullProgress("B1"))
+        assertNull(catalog.pullProgress("B1"), "a book with no server-side progress has no CatalogProgress row")
     }
 
-    @Test fun `pullProgress propagates network exceptions instead of swallowing them (#528)`() = runTest {
+    @Test fun `pullProgress propagates network exceptions instead of swallowing them issue 528`() = runTest {
         // Prior code caught IOException and returned null — indistinguishable from "no server
         // progress" — so ReadingSessionRepositoryImpl.runSyncCycle saw serverLastUpdate=0 and
         // LocalWins-PATCHed a stale local page over an unread network error. Letting the throw
         // propagate lets the caller's `runCatching` correctly map to Offline.
-        server.enqueue(MockResponse().setResponseCode(502))
+        server.enqueue(status = 502)
 
         try {
             catalog.pullProgress("B1")
@@ -536,24 +516,20 @@ class KomgaCatalogTest {
     @Test fun `pullAllProgress sweeps every page of in-progress books`() = runTest {
         // Two pages back-to-back; the second is marked last=true.
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"content":[
               {"id":"B1","libraryId":"L1","name":"a","media":{"pagesCount":100},"metadata":{"title":"A","authors":[]},
                "readProgress":{"page":10,"completed":false,"lastModified":"2026-07-01T10:00:00Z"}}
             ],"last":false,"totalPages":2,"totalElements":2,"empty":false,"first":true,"number":0}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"content":[
               {"id":"B2","libraryId":"L1","name":"b","media":{"pagesCount":50},"metadata":{"title":"B","authors":[]},
                "readProgress":{"page":50,"completed":true,"lastModified":"2026-07-02T10:00:00Z"}}
             ],"last":true,"totalPages":2,"totalElements":2,"empty":false,"first":false,"number":1}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
 
         val all = catalog.pullAllProgress()
@@ -565,23 +541,21 @@ class KomgaCatalogTest {
         assertTrue(all[1].isFinished)
     }
 
-    @Test fun `pullAllProgress preserves partial results when a later page fails (#528)`() = runTest {
+    @Test fun `pullAllProgress preserves partial results when a later page fails issue 528`() = runTest {
         // Page 1 succeeds with one in-progress book, page 2 5xx-errors. Prior code threw all the
         // way to LibraryRepositoryImpl which caught and returned emptyList — every never-opened
         // row was seeded at readingProgress=0 and no later refresh could fix it. Best-effort
         // partial return is strictly better: In-Progress shows what we DID pull, and the next
         // sweep picks up the tail.
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"content":[
               {"id":"B1","libraryId":"L1","name":"a","media":{"pagesCount":100},"metadata":{"title":"A","authors":[]},
                "readProgress":{"page":10,"completed":false,"lastModified":"2026-07-01T10:00:00Z"}}
             ],"last":false,"totalPages":3,"totalElements":3,"empty":false,"first":true,"number":0}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
-        server.enqueue(MockResponse().setResponseCode(502))
+        server.enqueue(status = 502)
 
         val all = catalog.pullAllProgress()
 
@@ -591,16 +565,14 @@ class KomgaCatalogTest {
 
     @Test fun `pullAllProgress preserves partial results when a page body is malformed JSON`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """
+            """
             {"content":[
               {"id":"B1","libraryId":"L1","name":"a","media":{"pagesCount":100},"metadata":{"title":"A","authors":[]},
                "readProgress":{"page":10,"completed":false,"lastModified":"2026-07-01T10:00:00Z"}}
             ],"last":false,"totalPages":3,"totalElements":3,"empty":false,"first":true,"number":0}
-                """.trimIndent()
-            )
+            """.trimIndent(),
         )
-        server.enqueue(MockResponse().setBody("not-json"))
+        server.enqueue("not-json")
 
         val all = catalog.pullAllProgress()
 
@@ -612,7 +584,7 @@ class KomgaCatalogTest {
 
     @Test fun `parseActuatorVersion extracts build version`() {
         val v = KomgaCatalog.parseActuatorVersion(
-            """{"build":{"version":"1.10.0","artifact":"komga"}}"""
+            """{"build":{"version":"1.10.0","artifact":"komga"}}""",
         )
         assertEquals("1.10.0", v)
         assertNull(KomgaCatalog.parseActuatorVersion("{}"))

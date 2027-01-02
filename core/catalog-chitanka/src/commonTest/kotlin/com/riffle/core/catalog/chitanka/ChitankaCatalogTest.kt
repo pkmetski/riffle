@@ -3,9 +3,8 @@ package com.riffle.core.catalog.chitanka
 import com.riffle.core.catalog.AudiobookMediaCapability
 import com.riffle.core.catalog.BookFormat
 import com.riffle.core.catalog.BookmarksCapability
-import com.riffle.core.catalog.CatalogFileHandle
 import com.riffle.core.catalog.CatalogAudioTrack
-import com.riffle.core.catalog.CatalogFacet
+import com.riffle.core.catalog.CatalogFileHandle
 import com.riffle.core.catalog.CollectionsCapability
 import com.riffle.core.catalog.DownloadsCapability
 import com.riffle.core.catalog.FacetSelection
@@ -20,62 +19,43 @@ import com.riffle.core.catalog.StatsCapability
 import com.riffle.core.catalog.ToReadListCapability
 import com.riffle.core.catalog.has
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readRemaining
-import java.util.concurrent.TimeUnit
-import kotlinx.io.readByteArray
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlinx.io.readByteArray
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
- * End-to-end tests against a MockWebServer that stands in for chitanka.info / gramofonche.chitanka.info.
- * The catalog is exercised via its public [Catalog] surface — URL construction and request dispatch
- * are validated by inspecting the recorded requests.
+ * End-to-end tests against a Ktor [MockEngine] that stands in for chitanka.info /
+ * gramofonche.chitanka.info. The catalog is exercised via its public Catalog surface — URL
+ * construction and request dispatch are validated by inspecting the recorded requests.
  */
 class ChitankaCatalogTest {
 
-    private lateinit var server: MockWebServer
+    private fun notFoundClient(): HttpClient =
+        HttpClient(MockEngine { respond(ByteReadChannel(ByteArray(0)), HttpStatusCode.NotFound) })
 
-    @Before
-    fun setUp() {
-        server = MockWebServer()
-        server.start()
-    }
-
-    @After
-    fun tearDown() {
-        server.shutdown()
-    }
-
-    /**
-     * Fake catalog with the BASE hosts overridden to hit the MockWebServer. We reflect over
-     * the constants… simpler: rely on ChitankaHttpClient being injected with a client we control,
-     * and dispatch by request path.
-     */
+    // No-network catalog for the pure-logic tests (capability shape, URL dispatch, static helpers).
     private fun catalog(): ChitankaCatalog {
-        val http = ChitankaHttpClient(
-            client = HttpClient(OkHttp) {},
-            userAgent = "Riffle/test",
-            retryDelaysMs = emptyList(),
-        )
-        return ChitankaCatalog(http = http, bytesClient = HttpClient(OkHttp) {})
+        val client = notFoundClient()
+        val http = ChitankaHttpClient(client = client, userAgent = "Riffle/test", retryDelaysMs = emptyList())
+        return ChitankaCatalog(http = http, bytesClient = client)
     }
 
     @Test
@@ -126,75 +106,96 @@ class ChitankaCatalogTest {
 
     /**
      * chitanka.info 429s the EPUB download URL when the request carries the default `okhttp/x.x.x`
-     * User-Agent. Browsing HTML pages via [ChitankaHttpClient] worked (that client sets a UA), so
-     * the bug only showed on Download taps. Pins the fix: every download request MUST carry the
-     * same UA + Accept-Language as the HTML client, plus a Referer so chitanka.info recognises the
-     * click as coming from a real detail-page context.
+     * User-Agent. Pins the fix: every download request MUST carry the same UA + Accept-Language as
+     * the HTML client, plus a Referer so chitanka.info recognises the click as coming from a real
+     * detail-page context.
      */
     @Test
     fun `download request carries User-Agent + Accept-Language + Referer headers`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("epub-bytes"))
+        val requests = mutableListOf<HttpRequestData>()
+        val client = HttpClient(
+            MockEngine { request ->
+                requests += request
+                respond(ByteReadChannel("epub-bytes".encodeToByteArray()), HttpStatusCode.OK)
+            },
+        )
         val cat = ChitankaCatalog(
-            http = ChitankaHttpClient(client = HttpClient(OkHttp) {}, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
-            bytesClient = HttpClient(OkHttp) {},
+            http = ChitankaHttpClient(client = client, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
+            bytesClient = client,
             userAgent = "Riffle/test",
         )
-        cat.withBytesWith429Retry(server.url("/download/foo.epub").toString(), itemId = "book/foo") { stream ->
+        cat.withBytesWith429Retry("http://dl.test/download/foo.epub", itemId = "book/foo") { stream ->
             stream.channel.readRemaining().readByteArray()
         }
-        val req = server.takeRequest()
-        assertEquals("Riffle/test", req.getHeader("User-Agent"))
-        assertEquals("bg,en;q=0.5", req.getHeader("Accept-Language"))
-        assertNotNull(req.getHeader("Referer"))
+        val req = requests.first()
+        assertEquals("Riffle/test", req.headers[HttpHeaders.UserAgent])
+        assertEquals("bg,en;q=0.5", req.headers[HttpHeaders.AcceptLanguage])
+        assertNotNull(req.headers[HttpHeaders.Referrer])
     }
 
     @Test
-    fun `download request retries on 429 with backoff, then succeeds`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(429))
-        server.enqueue(MockResponse().setResponseCode(200).setBody("epub-bytes"))
+    fun `download request retries on 429 with backoff then succeeds`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = HttpClient(
+            MockEngine { request ->
+                requests += request
+                if (requests.size == 1) {
+                    respond(ByteReadChannel(ByteArray(0)), HttpStatusCode.TooManyRequests)
+                } else {
+                    respond(ByteReadChannel("epub-bytes".encodeToByteArray()), HttpStatusCode.OK)
+                }
+            },
+        )
         val cat = ChitankaCatalog(
-            http = ChitankaHttpClient(client = HttpClient(OkHttp) {}, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
-            bytesClient = HttpClient(OkHttp) {},
+            http = ChitankaHttpClient(client = client, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
+            bytesClient = client,
             userAgent = "Riffle/test",
         )
-        cat.withBytesWith429Retry(server.url("/download/foo.epub").toString(), itemId = "book/foo") { stream ->
+        cat.withBytesWith429Retry("http://dl.test/download/foo.epub", itemId = "book/foo") { stream ->
             stream.channel.readRemaining().readByteArray()
         }
-        assertEquals(2, server.requestCount)
+        assertEquals(2, requests.size)
     }
 
     @Test
-    fun `download exposes EPUB bytes before the response finishes`() = runBlocking {
+    fun `download exposes EPUB bytes before the response finishes`() = runTest {
         val payload = ByteArray(256 * 1024) { (it % 251).toByte() }
-        server.enqueue(
-            MockResponse()
-                .setBody(okio.Buffer().write(payload))
-                .throttleBody(64 * 1024, 1, TimeUnit.SECONDS),
-        )
+        val head = payload.copyOfRange(0, 64 * 1024)
+        val tail = payload.copyOfRange(64 * 1024, payload.size)
+        val release = CompletableDeferred<Unit>()
+        val pipe = ByteChannel(autoFlush = true)
+        val producer = launch {
+            pipe.writeFully(head)
+            release.await()
+            pipe.writeFully(tail)
+            pipe.close()
+        }
+        val client = HttpClient(MockEngine { respond(pipe, HttpStatusCode.OK) })
         val cat = ChitankaCatalog(
-            http = ChitankaHttpClient(client = HttpClient(OkHttp) {}, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
-            bytesClient = HttpClient(OkHttp) {},
+            http = ChitankaHttpClient(client = client, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
+            bytesClient = client,
             userAgent = "Riffle/test",
         )
         val firstRead = CompletableDeferred<Int>()
 
-        val request = async(Dispatchers.IO) {
-            cat.withBytesWith429Retry(server.url("/download/foo.epub").toString(), itemId = "book/foo") { stream ->
+        val request = async {
+            cat.withBytesWith429Retry("http://dl.test/download/foo.epub", itemId = "book/foo") { stream ->
                 val buffer = ByteArray(64 * 1024)
-                val bytesRead = stream.channel.readAvailable(buffer)
-                firstRead.complete(bytesRead)
+                firstRead.complete(stream.channel.readAvailable(buffer))
                 stream.channel.readRemaining()
             }
         }
 
-        assertTrue(withTimeout(1_500) { firstRead.await() } > 0)
-        assertFalse("response should still be receiving throttled bytes", request.isCompleted)
+        assertTrue(firstRead.await() > 0)
+        assertFalse(request.isCompleted, "response should still be receiving throttled bytes")
+        release.complete(Unit)
         request.join()
+        producer.join()
     }
 
     @Test
     fun `getAudiobookChapters returns empty when the detail page fails to resolve`() = runTest {
-        // No MockWebServer wired for the real gramofonche host, so resolveItem returns null and
+        // The MockEngine responds 404 for the real gramofonche host, so resolveItem returns null and
         // the catalog falls back to an empty chapter list — the audiobook player's chapter drawer
         // stays empty rather than crashing.
         val cat = catalog()
@@ -203,10 +204,6 @@ class ChitankaCatalogTest {
 
     @Test
     fun `synthesizeChaptersFromTracks yields one chapter per track with cumulative timing`() {
-        // Gramofonche multi-file books (e.g. `/prikazki/14-malki-bg-prikazki--cd750-kanev-balkanton/`
-        // has 14 stories) should render each MP3 as a separate chapter in the player, mirroring
-        // Audiobookshelf's default multi-file chapter synthesis. Titles come from the anchor text
-        // of each MP3 link.
         val tracks = listOf(
             CatalogAudioTrack(
                 ino = "a", index = 0, startOffsetSec = 0.0, durationSec = 900.0,
@@ -234,8 +231,6 @@ class ChitankaCatalogTest {
 
     @Test
     fun `synthesizeChaptersFromTracks falls back to Track N when title is missing`() {
-        // A track without a title in the source anchor (or the titles list too short) still needs a
-        // non-blank chapter row so the drawer doesn't render an empty entry.
         val tracks = listOf(
             CatalogAudioTrack(
                 ino = "a", index = 0, startOffsetSec = 0.0, durationSec = 600.0,
@@ -248,8 +243,6 @@ class ChitankaCatalogTest {
 
     @Test
     fun `buildAudiobookStream populates chapters from track titles`() {
-        // Regression: openAudiobook used to hardcode chapters = emptyList(), so the chapter drawer
-        // never showed the per-story track list for multi-file gramofonche books.
         val tracks = listOf(
             CatalogAudioTrack(
                 ino = "a", index = 0, startOffsetSec = 0.0, durationSec = 900.0,
@@ -266,19 +259,10 @@ class ChitankaCatalogTest {
         assertEquals("Щъркел и лисица", stream.chapters[1].title)
     }
 
-    /**
-     * Pins the seek fix: the audiobook player's scrubber renders on the timeline's `durationSec`
-     * (see `AudiobookRepositoryImpl.openSession` and `AudiobookPlayerScreen` binding to
-     * `state.durationSec`). If [ChitankaCatalog.buildAudiobookStream] returns zero here — as it did
-     * before this fix — the scrubber has no range and seek is dead. Every getTracks entry already
-     * carries an estimated `durationSec` (HEAD Content-Length ÷ ~128 kbps); summing them gives the
-     * scrubber a non-zero draggable range.
-     */
     @Test
     fun `buildAudiobookStream sums per-track durations into totalDurationSec`() {
-        val cat = catalog()
         val tracks = listOf(
-            com.riffle.core.catalog.CatalogAudioTrack(
+            CatalogAudioTrack(
                 ino = "https://gramofonche.chitanka.info/a.mp3",
                 index = 0,
                 startOffsetSec = 0.0,
@@ -286,7 +270,7 @@ class ChitankaCatalogTest {
                 contentUrl = "https://gramofonche.chitanka.info/a.mp3",
                 mimeType = "audio/mpeg",
             ),
-            com.riffle.core.catalog.CatalogAudioTrack(
+            CatalogAudioTrack(
                 ino = "https://gramofonche.chitanka.info/b.mp3",
                 index = 1,
                 startOffsetSec = 900.0,
@@ -298,14 +282,16 @@ class ChitankaCatalogTest {
         val stream = ChitankaCatalog.buildAudiobookStream(tracks)
         assertEquals(1620.0, stream.totalDurationSec, 0.0)
         assertEquals(tracks, stream.tracks)
-        assertEquals(listOf("https://gramofonche.chitanka.info/a.mp3", "https://gramofonche.chitanka.info/b.mp3"), stream.trackUrls)
+        assertEquals(
+            listOf("https://gramofonche.chitanka.info/a.mp3", "https://gramofonche.chitanka.info/b.mp3"),
+            stream.trackUrls,
+        )
     }
 
     @Test
     fun `buildAudiobookStream on single track equals that track's duration`() {
-        val cat = catalog()
         val tracks = listOf(
-            com.riffle.core.catalog.CatalogAudioTrack(
+            CatalogAudioTrack(
                 ino = "u", index = 0, startOffsetSec = 0.0, durationSec = 3600.0,
                 contentUrl = "u", mimeType = "audio/mpeg",
             ),
@@ -315,12 +301,8 @@ class ChitankaCatalogTest {
 
     @Test
     fun `buildAudiobookStream tolerates zero-length HEAD estimates without crashing`() {
-        // headContentLength can return null (server rejects HEAD / no Content-Length header). The
-        // ChitankaCatalog.getTracks path treats that as durationSec = 0. Sum is well-defined; the
-        // scrubber still gets a legal zero-length track and doesn't NPE.
-        val cat = catalog()
         val tracks = listOf(
-            com.riffle.core.catalog.CatalogAudioTrack(
+            CatalogAudioTrack(
                 ino = "u", index = 0, startOffsetSec = 0.0, durationSec = 0.0,
                 contentUrl = "u", mimeType = "audio/mpeg",
             ),
@@ -337,9 +319,6 @@ class ChitankaCatalogTest {
 
     @Test
     fun `buildAudiobookStream totalDurationSec sums per-track durations`() {
-        // Regression: openAudiobook used to hardcode totalDurationSec = 0.0, which collapsed the
-        // audiobook player's timeline math (AbsolutePositionPlayer falls back to ExoPlayer's
-        // per-track duration when the total is 0) and left the UI's total time stuck at 0.
         val tracks = listOf(
             CatalogAudioTrack(
                 ino = "https://gramofonche.chitanka.info/prikazki/foo/a.mp3",
@@ -361,14 +340,12 @@ class ChitankaCatalogTest {
         val stream = ChitankaCatalog.buildAudiobookStream(tracks)
         assertEquals(2100.5, stream.totalDurationSec, 1e-9)
         assertEquals(tracks.map { it.contentUrl }, stream.trackUrls)
-        // Without explicit titles, chapters still fill in with "Track N" placeholders — one per
-        // track — so the chapter drawer never renders blank.
         assertEquals(2, stream.chapters.size)
         assertEquals(listOf("Track 1", "Track 2"), stream.chapters.map { it.title })
     }
 
     @Test
-    fun `getFingerprint returns null on this Source (no audio dedup)`() = runTest {
+    fun `getFingerprint returns null on this Source no audio dedup`() = runTest {
         val cat = catalog()
         assertNull(cat.getFingerprint("prikazki/anything"))
     }
@@ -376,7 +353,7 @@ class ChitankaCatalogTest {
     @Test
     fun `EDITORIAL_COLLECTIONS have distinct sortOrder from category chips`() {
         val editorialOrders = ChitankaCatalog.EDITORIAL_COLLECTIONS.map { it.sortOrder }
-        assertTrue("editorial chips should sort last", editorialOrders.all { it > 1000 })
+        assertTrue(editorialOrders.all { it > 1000 }, "editorial chips should sort last")
     }
 
     @Test
@@ -386,9 +363,7 @@ class ChitankaCatalogTest {
         assertTrue(ChitankaCatalog.CYRILLIC_LETTERS.contains("Я"))
     }
 
-    // region browseUrlFor — URL dispatch by (rootId, facet). If any of these regress,
-    // browse() silently hits the wrong endpoint and returns empty results, which is the exact
-    // "chip filter looks fine but shows no books" failure mode the browse UI would present.
+    // region browseUrlFor — URL dispatch by (rootId, facet).
 
     @Test fun `books null facet dispatches to new arrivals`() {
         val url = catalog().browseUrlFor("books", null)
@@ -431,22 +406,11 @@ class ChitankaCatalogTest {
 
     // region Gramofonche duration → audioDurationSec
 
-    /**
-     * Regression: `toCatalogItem` used to hardcode `audioDurationSec = 0.0` for every Gramofonche
-     * summary, so `LibraryItemDetailScreen`'s `audioDurationSec > 0` gate hid the total-duration
-     * line for every audiobook item. The scraper already surfaces `"Nмин"`; we just need to
-     * convert it to seconds.
-     */
     @Test fun `parseGramofoncheDurationSeconds converts minute string to seconds`() {
         assertEquals(45.0 * 60, ChitankaCatalog.parseGramofoncheDurationSeconds("45мин"), 0.0)
         assertEquals(9.0 * 60, ChitankaCatalog.parseGramofoncheDurationSeconds("9мин"), 0.0)
     }
 
-    /**
-     * Regression: the parser used to match `(\d+)мин` only, so `"1час 20мин"` yielded 20 minutes
-     * (dropping the hour) and `"2часа"` yielded 0 (hiding the total-duration row entirely). Some
-     * Gramofonche reel-tape rips exceed an hour; both shapes appear in the wild.
-     */
     @Test fun `parseGramofoncheDurationSeconds sums hours and minutes`() {
         assertEquals((3600 + 20 * 60).toDouble(), ChitankaCatalog.parseGramofoncheDurationSeconds("1час 20мин"), 0.0)
         assertEquals((3600 + 5 * 60).toDouble(), ChitankaCatalog.parseGramofoncheDurationSeconds("1часа 5 мин"), 0.0)
@@ -454,12 +418,6 @@ class ChitankaCatalogTest {
         assertEquals(3600.0, ChitankaCatalog.parseGramofoncheDurationSeconds("1 час"), 0.0)
     }
 
-    /**
-     * Regression: `getItem` returned scraped duration only. Detail pages with no `"..NNмин"`
-     * line (compilations, some reel-tape rips) yielded audioDurationSec=0, hiding the total-time
-     * row entirely. The fallback must probe per-track Xing headers in that case only — not when
-     * scraping already succeeded (probe is a full HTTP round-trip per track).
-     */
     @Test fun `resolveAudioDurationSec keeps scraped value and does not probe when nonzero`() = runTest {
         var probed = 0
         val result = ChitankaCatalog.resolveAudioDurationSec(
@@ -496,7 +454,7 @@ class ChitankaCatalogTest {
             root = ChitankaCatalog.ROOT_AUDIOBOOKS,
             scraped = 0.0,
             hasDownloads = true,
-        ) { throw java.io.IOException("boom") }
+        ) { throw RuntimeException("boom") }
         assertEquals(0.0, result, 0.0)
     }
 
@@ -511,22 +469,13 @@ class ChitankaCatalogTest {
         assertEquals(0, probed)
     }
 
-    /**
-     * Regression: `barabanchik--duhyt-v-shisheto--baa1831` scraped "43мин" total but the
-     * chapter drawer summed to ~25 min. Xing probing fell through to the 128 kbps CBR
-     * fallback on those ~72 kbps VBR files, halving the per-track durations. When probes
-     * clearly underestimate the scraped total (< [PROBE_UNDERESTIMATE_THRESHOLD]), the
-     * scraped value is authoritative and gets distributed proportionally by content-length.
-     */
     @Test fun `resolveTrackDurationsSec distributes scraped total by bytes when probes underestimate`() {
-        // Real-world fixture: barabanchik + duhyt_v_shisheto MP3 sizes and 128 kbps fallback probes.
         val probes = listOf(
-            ChitankaCatalog.Companion.TrackProbe(probedSec = 760.1, bytes = 12_161_710L),  // ~half of real 1352s
-            ChitankaCatalog.Companion.TrackProbe(probedSec = 704.9, bytes = 11_279_141L),  // ~half of real 1264s
+            ChitankaCatalog.Companion.TrackProbe(probedSec = 760.1, bytes = 12_161_710L),
+            ChitankaCatalog.Companion.TrackProbe(probedSec = 704.9, bytes = 11_279_141L),
         )
         val scraped = 43.0 * 60.0
         val result = ChitankaCatalog.resolveTrackDurationsSec(probes, scraped)
-        // Total must match scraped, distribution must be proportional to bytes.
         assertEquals(scraped, result.sum(), 0.001)
         val expectedFirst = scraped * 12_161_710.0 / (12_161_710.0 + 11_279_141.0)
         assertEquals(expectedFirst, result[0], 0.001)
@@ -537,7 +486,7 @@ class ChitankaCatalogTest {
             ChitankaCatalog.Companion.TrackProbe(probedSec = 1352.9, bytes = 12_161_710L),
             ChitankaCatalog.Companion.TrackProbe(probedSec = 1264.2, bytes = 11_279_141L),
         )
-        val scraped = 43.0 * 60.0  // 2580 s; probes sum to 2617 s (>= 90% of scraped)
+        val scraped = 43.0 * 60.0
         val result = ChitankaCatalog.resolveTrackDurationsSec(probes, scraped)
         assertEquals(listOf(1352.9, 1264.2), result)
     }
@@ -564,7 +513,7 @@ class ChitankaCatalogTest {
 
     @Test fun `resolveTrackDurationsSec falls back to CBR math when neither probe nor scraped total available`() {
         val probes = listOf(
-            ChitankaCatalog.Companion.TrackProbe(probedSec = null, bytes = 128_000L),  // 8s at 128 kbps
+            ChitankaCatalog.Companion.TrackProbe(probedSec = null, bytes = 128_000L),
             ChitankaCatalog.Companion.TrackProbe(probedSec = 42.0, bytes = 0L),
         )
         val result = ChitankaCatalog.resolveTrackDurationsSec(probes, scrapedTotalSec = 0.0)
@@ -572,23 +521,17 @@ class ChitankaCatalogTest {
         assertEquals(42.0, result[1], 0.001)
     }
 
-    /**
-     * Regression: tier-3 fallback used to evaluate `null ?: (0*8/128k) = 0.0` for a track
-     * with a failed probe AND failed HEAD. A single 0-second track in the middle collapses
-     * cumulativeStart in [tracksFor] and breaks AudiobookTracks#trackAt for every later
-     * position. Fall back to the equal-share of the scraped total for those tracks.
-     */
     @Test fun `resolveTrackDurationsSec never emits zero when scraped total is known`() {
         val probes = listOf(
             ChitankaCatalog.Companion.TrackProbe(probedSec = 300.0, bytes = 0L),
-            ChitankaCatalog.Companion.TrackProbe(probedSec = null, bytes = 0L),    // HEAD failed too
+            ChitankaCatalog.Companion.TrackProbe(probedSec = null, bytes = 0L),
             ChitankaCatalog.Companion.TrackProbe(probedSec = null, bytes = 128_000L),
         )
-        val scraped = 900.0  // 15 min total
+        val scraped = 900.0
         val result = ChitankaCatalog.resolveTrackDurationsSec(probes, scraped)
         assertEquals(300.0, result[0], 0.001)
-        assertEquals(300.0, result[1], 0.001)  // equal share of 900 / 3 tracks
-        assertEquals(8.0, result[2], 0.001)    // 128000 * 8 / 128000
+        assertEquals(300.0, result[1], 0.001)
+        assertEquals(8.0, result[2], 0.001)
     }
 
     @Test fun `resolveTrackDurationsSec returns empty for empty input`() {
@@ -603,23 +546,20 @@ class ChitankaCatalogTest {
 
     // endregion
 
-    @Test fun `search returns empty list when chitanka responds 404 (no results)`() = runTest {
+    @Test fun `search returns empty list when chitanka responds 404 no results`() = runTest {
         // chitanka.info returns HTTP 404 — not an empty HTML page — when a search query yields no
-        // results. The catalog must treat 404 as empty results rather than propagating an exception
-        // that would show a raw URL-bearing error message to the user.
-        server.enqueue(MockResponse().setResponseCode(404))
+        // results. The catalog must treat 404 as empty results rather than propagating an exception.
+        val client = HttpClient(MockEngine { respond(ByteReadChannel(ByteArray(0)), HttpStatusCode.NotFound) })
         val cat = ChitankaCatalog(
-            http = ChitankaHttpClient(client = HttpClient(OkHttp) {}, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
-            bytesClient = HttpClient(OkHttp) {},
-            baseUrl = server.url("").toString().trimEnd('/'),
+            http = ChitankaHttpClient(client = client, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
+            bytesClient = client,
+            baseUrl = "http://books.test",
         )
         val results = cat.search(rootId = ChitankaCatalog.ROOT_BOOKS, query = "нещонесъществуващо", page = 0, pageSize = 50)
         assertEquals(emptyList<com.riffle.core.catalog.CatalogItem>(), results)
     }
 
     @Test fun `books unknown facet key falls back to new arrivals`() {
-        // A facet key the catalog doesn't recognise should not silently 404 on a bogus URL —
-        // fall back to the safe default surface.
         val url = catalog().browseUrlFor("books", FacetSelection("garbage:xyz"))
         assertEquals("https://chitanka.info/new", url)
     }
@@ -627,9 +567,9 @@ class ChitankaCatalogTest {
     // endregion
 
     /**
-     * Regression for bug #7: fetchFile("book/…") threw "No EPUB link" when the /text/ page
-     * returned by chitanka.info had no direct download link. The /book/ page always has the EPUB
-     * link; the fix falls back to it when the enriching /text/ page has none.
+     * Regression for bug #7: fetchFile("book/…") threw "No EPUB link" when the /text/ page had no
+     * direct download link. The /book/ page always has the EPUB link; the fix falls back to it when
+     * the enriching /text/ page has none.
      */
     @Test
     fun `fetchFile falls back to book-page download URL when text page has no epub link`() = runTest {
@@ -645,19 +585,23 @@ class ChitankaCatalogTest {
               <h1><a class="selflink" itemprop="name">Test Book</a></h1>
             </body></html>
         """.trimIndent()
-        server.enqueue(MockResponse().setBody(bookHtml))
-        server.enqueue(MockResponse().setBody(textHtml))
-        val base = server.url("").toString().trimEnd('/')
+        val client = HttpClient(
+            MockEngine { request ->
+                val body = if (request.url.encodedPath.contains("/text/")) textHtml else bookHtml
+                respond(ByteReadChannel(body.encodeToByteArray()), HttpStatusCode.OK)
+            },
+        )
         val cat = ChitankaCatalog(
-            http = ChitankaHttpClient(client = HttpClient(OkHttp) {}, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
-            bytesClient = HttpClient(OkHttp) {},
-            baseUrl = base,
+            http = ChitankaHttpClient(client = client, userAgent = "Riffle/test", retryDelaysMs = emptyList()),
+            bytesClient = client,
+            baseUrl = "http://books.test",
         )
         val handle = cat.fetchFile("book/12345-test-book", BookFormat.Epub)
-        assertTrue("handle must be a Stream", handle is CatalogFileHandle.Stream)
+        assertTrue(handle is CatalogFileHandle.Stream, "handle must be a Stream")
+        val stream = handle as CatalogFileHandle.Stream
         assertTrue(
-            "download URL must come from /book/ page when /text/ page has no EPUB link; was ${(handle as CatalogFileHandle.Stream).url}",
-            handle.url.endsWith(".epub"),
+            stream.url.endsWith(".epub"),
+            "download URL must come from /book/ page when /text/ page has no EPUB link; was ${stream.url}",
         )
     }
 }

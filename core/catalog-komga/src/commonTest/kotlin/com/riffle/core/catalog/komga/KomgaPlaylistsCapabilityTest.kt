@@ -1,18 +1,13 @@
 package com.riffle.core.catalog.komga
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.test.runTest
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Verifies [KomgaCatalog]'s [com.riffle.core.catalog.PlaylistsCapability] implementation against
@@ -21,24 +16,12 @@ import org.junit.Test
  */
 class KomgaPlaylistsCapabilityTest {
 
-    private lateinit var server: MockWebServer
+    private lateinit var server: FakeKomgaServer
     private lateinit var catalog: KomgaCatalog
 
-    @Before fun setUp() {
-        server = MockWebServer()
-        server.start()
-        val httpClient = HttpClient(OkHttp) {}
-        val header = buildBasicAuthHeader("user", "pass")
-        val config = KomgaCatalogConfig(
-            baseUrl = server.url("/").toString().trimEnd('/'),
-            basicAuthHeader = header,
-            insecureAllowed = true,
-        )
-        catalog = KomgaCatalog(config, KomgaHttpClient(httpClient, header), httpClient)
-    }
-
-    @After fun tearDown() {
-        server.shutdown()
+    @BeforeTest fun setUp() {
+        server = FakeKomgaServer()
+        catalog = komgaCatalog(server)
     }
 
     /** Every capability path routes through `firstOwnedReadListNamed` → `currentUserId`, which
@@ -47,7 +30,7 @@ class KomgaPlaylistsCapabilityTest {
      * readlist workflow runs. Cached across calls within a single catalog, so a test only needs
      * to enqueue /me once. */
     private fun enqueueMe(id: String = "USER_ME") {
-        server.enqueue(MockResponse().setBody("""{"id":"$id"}"""))
+        server.enqueue("""{"id":"$id"}""")
     }
 
     // Regression: Komga readlists span libraries. If findPlaylist returned the raw bookIds from
@@ -58,15 +41,15 @@ class KomgaPlaylistsCapabilityTest {
         // 1st call: GET /api/v1/readlists?size=1000&page=0
         server.enqueue(
             readListPage(
-                """{"id":"RL1","name":"To Read","bookIds":["B_L1_1","B_L2_1","B_L1_2","B_L2_2"],"ownerId":"USER_ME"}"""
-            )
+                """{"id":"RL1","name":"To Read","bookIds":["B_L1_1","B_L2_1","B_L1_2","B_L2_2"],"ownerId":"USER_ME"}""",
+            ),
         )
         // 2nd call: GET /api/v1/readlists/RL1/books?library_id=L1&size=1000&page=0
         server.enqueue(
             bookPage(
                 """{"id":"B_L1_1","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"L1 book 1","authors":[]}}""",
                 """{"id":"B_L1_2","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"L1 book 2","authors":[]}}""",
-            )
+            ),
         )
 
         val playlist = catalog.findPlaylist(rootId = "L1", name = "To Read")
@@ -79,7 +62,7 @@ class KomgaPlaylistsCapabilityTest {
 
         server.takeRequest() // /users/me
         val listReq = server.takeRequest()
-        assertTrue(listReq.path!!.startsWith("/api/v1/readlists?"))
+        assertTrue(listReq.path.startsWith("/api/v1/readlists?"))
         val booksReq = server.takeRequest()
         assertEquals("/api/v1/readlists/RL1/books?library_id=L1&size=1000&page=0", booksReq.path)
     }
@@ -102,30 +85,30 @@ class KomgaPlaylistsCapabilityTest {
     // in RIFFLE_TOREAD logs against the user's server.
     @Test fun `findPlaylist skips readlist owned by another user`() = runTest {
         // 1st call inside firstOwnedReadListNamed: GET /api/v1/users/me
-        server.enqueue(MockResponse().setBody("""{"id":"USER_ME"}"""))
+        server.enqueue("""{"id":"USER_ME"}""")
         // 2nd call: GET /api/v1/readlists — the "To Read" list is owned by someone else.
         server.enqueue(
             readListPage(
-                """{"id":"RL_STRANGER","name":"To Read","bookIds":["B1"],"ownerId":"USER_OTHER"}"""
-            )
+                """{"id":"RL_STRANGER","name":"To Read","bookIds":["B1"],"ownerId":"USER_OTHER"}""",
+            ),
         )
 
         val playlist = catalog.findPlaylist(rootId = "L1", name = "To Read")
 
-        assertNull("must not hand back a readlist that will 403 on the next PATCH", playlist)
+        assertNull(playlist, "must not hand back a readlist that will 403 on the next PATCH")
     }
 
     @Test fun `findPlaylist matches readlist owned by current user`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"id":"USER_ME"}"""))
+        server.enqueue("""{"id":"USER_ME"}""")
         server.enqueue(
             readListPage(
-                """{"id":"RL_MINE","name":"To Read","bookIds":["B1"],"ownerId":"USER_ME"}"""
-            )
+                """{"id":"RL_MINE","name":"To Read","bookIds":["B1"],"ownerId":"USER_ME"}""",
+            ),
         )
         server.enqueue(
             bookPage(
-                """{"id":"B1","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"One","authors":[]}}"""
-            )
+                """{"id":"B1","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"One","authors":[]}}""",
+            ),
         )
 
         val playlist = catalog.findPlaylist(rootId = "L1", name = "To Read")
@@ -142,40 +125,40 @@ class KomgaPlaylistsCapabilityTest {
     // fallback so the user's existing items remain visible. If a subsequent PATCH returns 403,
     // ToReadRepositoryImpl handles it gracefully via its local-store fallback.
     @Test fun `findPlaylist accepts null-ownerId readlist as pre-upgrade fallback when user identity is known`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"id":"USER_ME"}"""))
+        server.enqueue("""{"id":"USER_ME"}""")
         server.enqueue(
             readListPage(
-                """{"id":"RL_OLD","name":"To Read","bookIds":["B1"]}"""
-            )
+                """{"id":"RL_OLD","name":"To Read","bookIds":["B1"]}""",
+            ),
         )
         // 3rd call: fetchReadListBookIdsInLibrary
         server.enqueue(
             bookPage(
-                """{"id":"B1","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"Old book","authors":[]}}"""
-            )
+                """{"id":"B1","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"Old book","authors":[]}}""",
+            ),
         )
 
         val playlist = catalog.findPlaylist(rootId = "L1", name = "To Read")
 
-        assertNotNull("null-ownerId readlist must be returned as pre-upgrade fallback", playlist)
+        assertNotNull(playlist, "null-ownerId readlist must be returned as pre-upgrade fallback")
         assertEquals("RL_OLD", playlist!!.id)
         assertEquals(listOf("B1"), playlist.itemIds)
     }
 
     // Exact-ownership match must win over a null-ownerId fallback when both exist.
     @Test fun `findPlaylist prefers exact-ownership match over null-ownerId readlist`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"id":"USER_ME"}"""))
+        server.enqueue("""{"id":"USER_ME"}""")
         // List contains both a null-ownerId relic and an exact-ownership match.
         server.enqueue(
             readListPage(
                 """{"id":"RL_OLD","name":"To Read","bookIds":["B_OLD"]}""",
                 """{"id":"RL_MINE","name":"To Read","bookIds":["B_MINE"],"ownerId":"USER_ME"}""",
-            )
+            ),
         )
         server.enqueue(
             bookPage(
-                """{"id":"B_MINE","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"Mine","authors":[]}}"""
-            )
+                """{"id":"B_MINE","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"Mine","authors":[]}}""",
+            ),
         )
 
         val playlist = catalog.findPlaylist(rootId = "L1", name = "To Read")
@@ -188,16 +171,14 @@ class KomgaPlaylistsCapabilityTest {
     // When the only "To Read" on the server is foreign-owned, createPlaylist must POST a fresh
     // one owned by the current user rather than returning the foreign id.
     @Test fun `createPlaylist ignores foreign-owned readlist and POSTs a new one`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"id":"USER_ME"}"""))
+        server.enqueue("""{"id":"USER_ME"}""")
         server.enqueue(
             readListPage(
-                """{"id":"RL_STRANGER","name":"To Read","bookIds":["B_OLD"],"ownerId":"USER_OTHER"}"""
-            )
+                """{"id":"RL_STRANGER","name":"To Read","bookIds":["B_OLD"],"ownerId":"USER_OTHER"}""",
+            ),
         )
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL_MINE","name":"To Read","bookIds":["B_NEW"],"ownerId":"USER_ME"}"""
-            )
+            """{"id":"RL_MINE","name":"To Read","bookIds":["B_NEW"],"ownerId":"USER_ME"}""",
         )
 
         val created = catalog.createPlaylist(rootId = "L1", name = "To Read", initialItemId = "B_NEW")
@@ -207,7 +188,7 @@ class KomgaPlaylistsCapabilityTest {
         server.takeRequest() // GET readlists
         val postReq = server.takeRequest()
         assertEquals("POST", postReq.method)
-        assertTrue(postReq.body.readUtf8().contains("\"bookIds\":[\"B_NEW\"]"))
+        assertTrue(postReq.bodyUtf8().contains("\"bookIds\":[\"B_NEW\"]"))
     }
 
     // Regression: createPlaylist must be idempotent by name so two libraries that share the same
@@ -224,7 +205,7 @@ class KomgaPlaylistsCapabilityTest {
         assertEquals("To Read", created.name)
         server.takeRequest() // /users/me
         val listReq = server.takeRequest()
-        assertTrue(listReq.path!!.startsWith("/api/v1/readlists?"))
+        assertTrue(listReq.path.startsWith("/api/v1/readlists?"))
         assertEquals("GET", listReq.method)
         // No POST — only /users/me + /readlists.
         assertEquals(2, server.requestCount)
@@ -240,9 +221,7 @@ class KomgaPlaylistsCapabilityTest {
         enqueueMe()
         server.enqueue(readListPage())
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL_NEW","name":"To Read","bookIds":["B_SEED"],"ownerId":"USER_ME"}"""
-            )
+            """{"id":"RL_NEW","name":"To Read","bookIds":["B_SEED"],"ownerId":"USER_ME"}""",
         )
 
         val created = catalog.createPlaylist(rootId = "L1", name = "To Read", initialItemId = "B_SEED")
@@ -254,9 +233,9 @@ class KomgaPlaylistsCapabilityTest {
         val postReq = server.takeRequest()
         assertEquals("POST", postReq.method)
         assertEquals("/api/v1/readlists", postReq.path)
-        val body = postReq.body.readUtf8()
-        assertTrue("POST body should contain the name", body.contains("\"name\":\"To Read\""))
-        assertTrue("POST body must seed bookIds with the initial item", body.contains("\"bookIds\":[\"B_SEED\"]"))
+        val body = postReq.bodyUtf8()
+        assertTrue(body.contains("\"name\":\"To Read\""), "POST body should contain the name")
+        assertTrue(body.contains("\"bookIds\":[\"B_SEED\"]"), "POST body must seed bookIds with the initial item")
     }
 
     // When the readlist already exists on the server and the caller supplies an initialItemId
@@ -272,10 +251,10 @@ class KomgaPlaylistsCapabilityTest {
         enqueueMe()
         server.enqueue(
             readListPage(
-                """{"id":"RL_EXISTING","name":"To Read","bookIds":["B_OLD"],"ownerId":"USER_ME"}"""
-            )
+                """{"id":"RL_EXISTING","name":"To Read","bookIds":["B_OLD"],"ownerId":"USER_ME"}""",
+            ),
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         val created = catalog.createPlaylist(rootId = "L1", name = "To Read", initialItemId = "B_SEED")
 
@@ -291,14 +270,12 @@ class KomgaPlaylistsCapabilityTest {
     // gets reverted (and logged via RIFFLE_TOREAD) rather than corrupting the shared readlist.
     @Test fun `addItemToPlaylist refuses when server-returned readlist is filtered`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":["B_VISIBLE"],"filtered":true}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":["B_VISIBLE"],"filtered":true}""",
         )
 
         try {
             catalog.addItemToPlaylist(playlistId = "RL1", itemId = "B_NEW")
-            org.junit.Assert.fail("expected refusal — a PATCH with a filtered bookIds list would erase hidden books")
+            fail("expected refusal — a PATCH with a filtered bookIds list would erase hidden books")
         } catch (e: KomgaHttpException) {
             assertEquals("GUARD", e.method)
             assertTrue(e.responseBody.contains("filtered"))
@@ -310,14 +287,12 @@ class KomgaPlaylistsCapabilityTest {
 
     @Test fun `removeItemFromPlaylist refuses when server-returned readlist is filtered`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":["B_VISIBLE","B_TARGET"],"filtered":true}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":["B_VISIBLE","B_TARGET"],"filtered":true}""",
         )
 
         try {
             catalog.removeItemFromPlaylist(playlistId = "RL1", itemId = "B_TARGET")
-            org.junit.Assert.fail("expected refusal on filtered readlist")
+            fail("expected refusal on filtered readlist")
         } catch (e: KomgaHttpException) {
             assertEquals("GUARD", e.method)
         }
@@ -331,11 +306,11 @@ class KomgaPlaylistsCapabilityTest {
     // duplicate on every operation while /me was flaky. Now /me failures throw and propagate
     // so the repo layer's runCatching logs via RIFFLE_TOREAD and reverts the optimistic add.
     @Test fun `findPlaylist throws when users me is unreachable`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(500).setBody("upstream failure"))
+        server.enqueue("upstream failure", status = 500)
 
         try {
             catalog.findPlaylist(rootId = "L1", name = "To Read")
-            org.junit.Assert.fail("expected /users/me failure to surface, not be silently swallowed")
+            fail("expected /users/me failure to surface, not be silently swallowed")
         } catch (e: KomgaHttpException) {
             assertEquals(500, e.code)
             assertTrue(e.url.endsWith("/api/v1/users/me"))
@@ -347,9 +322,9 @@ class KomgaPlaylistsCapabilityTest {
     // as a KomgaHttpException and broke the To-Read workflow entirely on those servers. Fix:
     // 404 on /users/me is treated as "ownership unknown" and we match readlists by name only
     // (old Komga never sets ownerId, so the null-ownerId predicate covers all their readlists).
-    @Test fun `findPlaylist succeeds when users me returns 404 (old Komga without the endpoint)`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"status":404,"message":"No endpoint GET /api/v1/users/me."}"""))
-        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"status":404,"message":"No endpoint GET /api/v2/users/me."}"""))
+    @Test fun `findPlaylist succeeds when users me returns 404 for old Komga without the endpoint`() = runTest {
+        server.enqueue("""{"status":404,"message":"No endpoint GET /api/v1/users/me."}""", status = 404)
+        server.enqueue("""{"status":404,"message":"No endpoint GET /api/v2/users/me."}""", status = 404)
         server.enqueue(readListPage("""{"id":"RL1","name":"To Read","bookIds":["B1"]}"""))
         server.enqueue(bookPage("""{"id":"B1","libraryId":"L1","media":{"mediaType":"application/epub+zip"},"metadata":{"title":"Book","authors":[]}}"""))
 
@@ -361,8 +336,8 @@ class KomgaPlaylistsCapabilityTest {
     }
 
     @Test fun `findPlaylist returns null for old Komga when no matching readlist exists`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(404))
-        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(status = 404)
+        server.enqueue(status = 404)
         server.enqueue(readListPage("""{"id":"RL2","name":"Favourites","bookIds":[]}"""))
 
         val playlist = catalog.findPlaylist(rootId = "L1", name = "To Read")
@@ -374,10 +349,10 @@ class KomgaPlaylistsCapabilityTest {
         enqueueMe()
         server.enqueue(
             readListPage(
-                """{"id":"RL_EXISTING","name":"To Read","bookIds":["B_OLD"],"ownerId":"USER_ME"}"""
-            )
+                """{"id":"RL_EXISTING","name":"To Read","bookIds":["B_OLD"],"ownerId":"USER_ME"}""",
+            ),
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         val created = catalog.createPlaylist(rootId = "L1", name = "To Read", initialItemId = "B_SEED")
 
@@ -387,7 +362,7 @@ class KomgaPlaylistsCapabilityTest {
         val patchReq = server.takeRequest()
         assertEquals("PATCH", patchReq.method)
         assertEquals("/api/v1/readlists/RL_EXISTING", patchReq.path)
-        assertEquals("""{"bookIds":["B_OLD","B_SEED"]}""", patchReq.body.readUtf8())
+        assertEquals("""{"bookIds":["B_OLD","B_SEED"]}""", patchReq.bodyUtf8())
     }
 
     // Regression: Komga PATCH replaces bookIds wholesale. If addItemToPlaylist forgot to include
@@ -395,11 +370,9 @@ class KomgaPlaylistsCapabilityTest {
     // vanish on the next add. Assertion: PATCH body contains both the old and new ids in order.
     @Test fun `addItemToPlaylist PATCHes with appended bookIds preserving order`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":["B1","B2"]}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":["B1","B2"]}""",
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.addItemToPlaylist(playlistId = "RL1", itemId = "B3")
 
@@ -407,15 +380,12 @@ class KomgaPlaylistsCapabilityTest {
         val patchReq = server.takeRequest()
         assertEquals("PATCH", patchReq.method)
         assertEquals("/api/v1/readlists/RL1", patchReq.path)
-        val body = patchReq.body.readUtf8()
-        assertEquals("""{"bookIds":["B1","B2","B3"]}""", body)
+        assertEquals("""{"bookIds":["B1","B2","B3"]}""", patchReq.bodyUtf8())
     }
 
     @Test fun `addItemToPlaylist is idempotent when book already present`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":["B1","B2","B3"]}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":["B1","B2","B3"]}""",
         )
 
         catalog.addItemToPlaylist(playlistId = "RL1", itemId = "B2")
@@ -427,18 +397,16 @@ class KomgaPlaylistsCapabilityTest {
 
     @Test fun `removeItemFromPlaylist PATCHes without removed book`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":["B1","B2","B3"]}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":["B1","B2","B3"]}""",
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.removeItemFromPlaylist(playlistId = "RL1", itemId = "B2")
 
         server.takeRequest() // GET
         val patchReq = server.takeRequest()
         assertEquals("PATCH", patchReq.method)
-        assertEquals("""{"bookIds":["B1","B3"]}""", patchReq.body.readUtf8())
+        assertEquals("""{"bookIds":["B1","B3"]}""", patchReq.bodyUtf8())
     }
 
     // Regression: Komga does NOT auto-delete empty readlists (ABS does). If Riffle only PATCHed
@@ -448,11 +416,9 @@ class KomgaPlaylistsCapabilityTest {
     // sweep that mirrors ABS's server-side behaviour.
     @Test fun `removeItemFromPlaylist DELETEs the readlist when the last book is removed`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":["B1"]}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":["B1"]}""",
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.removeItemFromPlaylist(playlistId = "RL1", itemId = "B1")
 
@@ -467,7 +433,7 @@ class KomgaPlaylistsCapabilityTest {
             readListPage(
                 """{"id":"RL1","name":"To Read","bookIds":["B1","B2"]}""",
                 """{"id":"RL2","name":"Favourites","bookIds":["B3"]}""",
-            )
+            ),
         )
 
         val result = catalog.listPlaylists(rootId = "L1")
@@ -487,34 +453,24 @@ class KomgaPlaylistsCapabilityTest {
     // optional fields with non-null defaults.
     @Test fun `patch body shape is exactly bookIds`() = runTest {
         server.enqueue(
-            MockResponse().setBody(
-                """{"id":"RL1","name":"To Read","bookIds":[]}"""
-            )
+            """{"id":"RL1","name":"To Read","bookIds":[]}""",
         )
-        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(status = 204)
 
         catalog.addItemToPlaylist(playlistId = "RL1", itemId = "B1")
 
         server.takeRequest()
         val patch = server.takeRequest()
-        assertEquals("""{"bookIds":["B1"]}""", patch.body.readUtf8())
+        assertEquals("""{"bookIds":["B1"]}""", patch.bodyUtf8())
     }
 
-    private fun readListPage(vararg readListsJson: String): MockResponse {
+    private fun readListPage(vararg readListsJson: String): String {
         val content = readListsJson.joinToString(",")
-        return MockResponse().setBody(
-            """{"content":[$content],"totalPages":1,"totalElements":${readListsJson.size},"first":true,"last":true,"empty":${readListsJson.isEmpty()}}"""
-        )
+        return """{"content":[$content],"totalPages":1,"totalElements":${readListsJson.size},"first":true,"last":true,"empty":${readListsJson.isEmpty()}}"""
     }
 
-    private fun bookPage(vararg booksJson: String): MockResponse {
+    private fun bookPage(vararg booksJson: String): String {
         val content = booksJson.joinToString(",")
-        return MockResponse().setBody(
-            """{"content":[$content],"totalPages":1,"totalElements":${booksJson.size},"first":true,"last":true,"empty":${booksJson.isEmpty()}}"""
-        )
+        return """{"content":[$content],"totalPages":1,"totalElements":${booksJson.size},"first":true,"last":true,"empty":${booksJson.isEmpty()}}"""
     }
-
-    @Suppress("unused") // reserved for future assertions on request auth headers
-    private fun RecordedRequest.hasBasicAuth(): Boolean =
-        getHeader("Authorization")?.startsWith("Basic ") == true
 }

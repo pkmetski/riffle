@@ -47,7 +47,7 @@ class GutenbergCatalog(
     private val http: GutenbergHttpClient,
     private val bytesClient: HttpClient = HttpClient(),
     private val userAgent: String = "Riffle",
-    // Overridable so tests can point the API + download hosts at a MockWebServer.
+    // Overridable so tests can point the API + download hosts at a Ktor MockEngine.
     private val apiBase: String = GutenbergParser.BASE,
     // Owned by the singleton factory so it survives the per-navigation catalog rebuild.
     private val listingCache: RemoteListingCache<List<CatalogItem>> = RemoteListingCache(),
