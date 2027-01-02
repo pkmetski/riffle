@@ -419,6 +419,10 @@ class JsonPanelStore constructor(
          *      border-connected white gutter, so the recovery peels the full-bleed row first, then
          *      splits each row at its staggered painted seam (issues #1560, #1530). v54 caches of such
          *      pages hold a merged splash-and-lower block (or a merged body); re-detect.
+         * v56: speech-bubble veto — a horizontal split inside a single-column panel is suppressed
+         *      when the band has no near-background row (the panel's art flanks a bubble and bridges
+         *      the band) and the band's raw-luma dark fraction sits in the bubble window (issue
+         *      #1574). v55 caches of such pages hold a face panel split at the bubble; re-detect.
          */
         internal const val CURRENT_SCHEMA_VERSION: Int = PANEL_CACHE_SCHEMA_VERSION
 

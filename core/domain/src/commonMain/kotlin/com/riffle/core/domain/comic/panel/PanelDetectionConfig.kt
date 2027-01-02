@@ -123,6 +123,29 @@ data class PanelDetectionConfig(
     val falseGapRealGutterRowFraction: Double = 0.6,
 
     /**
+     * A horizontal split is vetoed when the bbox has no vertical gutter (single column) yet every
+     * row of the chosen band still has at least this fraction of raw-luma dark pixels — i.e. no
+     * near-background row exists. A genuine inter-panel gutter (even a diagonal or border-spanned
+     * one) is mostly page background, so its lightest row has few dark pixels; a speech bubble
+     * enclosed inside one panel has the panel's artwork flanking it, so every band row stays dark.
+     * Only applied when no vertical gutter can separate that bridging artwork, so a real
+     * stacked-panel split (clean gutter, near-zero dark rows) is never affected.
+     */
+    val internalGutterBridgeMinRowContentFraction: Double = 0.38,
+
+    /**
+     * Upper bound for the speech-bubble bridge veto. Above this dark fraction the band is bridged
+     * by more than one panel-sized block of artwork (an interlocking multi-column layout where a
+     * real gutter survives only in a narrow channel), which must be split vertically first rather
+     * than merged. A speech bubble leaves a moderate light region, so its band sits in the window
+     * between the floor and this ceiling.
+     */
+    val internalGutterBridgeMaxRowContentFraction: Double = 0.48,
+
+    /** Raw luma at or below this is ink (dark) for the speech-bubble bridge veto. */
+    val internalGutterBridgeDarkLuma: Int = 160,
+
+    /**
      * An internal gutter run thicker than this fraction of the bbox's perpendicular
      * dimension is rejected as a false gutter.
      */
